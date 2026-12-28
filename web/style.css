@@ -1,22 +1,22 @@
 :root {
   --glass-bg: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.20) 0%,
-    rgba(232, 244, 255, 0.12) 48%,
-    rgba(12, 22, 34, 0.34) 100%
+    rgba(24, 38, 52, 0.42) 0%,
+    rgba(12, 24, 38, 0.46) 52%,
+    rgba(8, 18, 30, 0.56) 100%
   );
   --glass-drawer-bg: linear-gradient(
     165deg,
-    rgba(255, 255, 255, 0.17) 0%,
-    rgba(18, 30, 44, 0.44) 42%,
-    rgba(8, 18, 28, 0.62) 100%
+    rgba(20, 34, 48, 0.56) 0%,
+    rgba(10, 22, 34, 0.64) 48%,
+    rgba(6, 15, 24, 0.74) 100%
   );
-  --glass-rim: rgba(255, 255, 255, 0.34);
-  --glass-specular: rgba(255, 255, 255, 0.58);
-  --glass-sep: rgba(255, 255, 255, 0.16);
+  --glass-rim: rgba(255, 255, 255, 0.38);
+  --glass-specular: rgba(255, 255, 255, 0.64);
+  --glass-sep: rgba(255, 255, 255, 0.18);
   --text: #ffffff;
-  --text-muted: rgba(242, 248, 255, 0.80);
-  --text-shadow: 0 1px 2px rgba(0, 10, 22, 0.55);
+  --text-muted: rgba(246, 250, 255, 0.88);
+  --text-shadow: 0 1px 3px rgba(0, 8, 18, 0.72);
   --aqua: #5ee2ff;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
