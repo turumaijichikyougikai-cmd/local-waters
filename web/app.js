@@ -24,8 +24,8 @@
   showStill(HOME);
   $("screen-badge").textContent = `艦隊大水槽 · ${SCREEN}`;
 
-  // Sound: ?mute=1 is off, ?audio=1 is on, otherwise only spock (the Mac with active speakers) plays.
-  const audioOn = params.get("mute") !== "1" && (params.get("audio") === "1" || SCREEN === "spock");
+  // 3-Mac spatial surround: ON by default across all Macs unless ?mute=1 is passed.
+  const audioOn = params.get("mute") !== "1";
   const audio = new window.AquariumAudioEngine(audioOn, "keiryu");
   try {
     const saved = parseFloat(localStorage.getItem("aquarium.volume"));
@@ -100,6 +100,15 @@
     renderer?.setLighting(meta.lighting, first);
     renderer?.setTank(SCREEN, meta.habitat).catch(err => console.error(err));   // applyMeta runs again on reconnect
     showStill(meta.habitat);
+    const scr = meta.screens[SCREEN];
+    const roleIdx = meta.order.indexOf(SCREEN);
+    audio.setSpatial({
+      role: ["left", "center", "right"][roleIdx] || "center",
+      screenX: scr.x,
+      screenW: scr.w,
+      worldW: meta.world.w,
+      isPortrait: scr.orient === "portrait",
+    });
     audio.setMode(meta.sound);
 
     const mark = (attr, value) => document.querySelectorAll(`[data-${attr}]`).forEach(el => {
@@ -195,15 +204,16 @@
   // ------------------------------------------------------------------ fishing
   function sound(ev) {
     if (!audio.enabled) return;
-    if (ev.kind === "splash") audio.triggerRigSplash();
-    else if (ev.kind === "strike") audio.triggerKueStrike();
-    else if (ev.kind === "fly_cast") audio.triggerFlyCast();
-    else if (ev.kind === "fly_take") audio.triggerFlyTake(!!ev.big);
+    const wx = typeof ev.wx === "number" ? ev.wx : undefined;
+    if (ev.kind === "splash") audio.triggerRigSplash(wx);
+    else if (ev.kind === "strike") audio.triggerKueStrike(wx);
+    else if (ev.kind === "fly_cast") audio.triggerFlyCast(wx);
+    else if (ev.kind === "fly_take") audio.triggerFlyTake(!!ev.big, wx);
     else if (ev.kind === "water_change") audio.triggerWaterChange();
-    else if (ev.kind === "puff") audio.triggerPuff();
-    else if (ev.kind === "gulp") audio.triggerDrop();
-    else if (ev.kind === "mosasaurus_strike") audio.triggerMosasaurusStrike();
-    else if (ev.kind === "mosasaurus_prey" && ev.big) audio.triggerRigSplash();
+    else if (ev.kind === "puff") audio.triggerPuff(wx);
+    else if (ev.kind === "gulp") audio.triggerDrop(wx);
+    else if (ev.kind === "mosasaurus_strike") audio.triggerMosasaurusStrike(wx);
+    else if (ev.kind === "mosasaurus_prey" && ev.big) audio.triggerRigSplash(wx);
   }
 
   // Moments are held until the delayed picture reaches them, so sight and sound land together.
@@ -588,7 +598,7 @@
     const at = toWorld(sx, sy);
     if (meta.habitat === "amazon") send({ type: "feed_type", food: food || care?.tank.feed_mode || "pellet", x: at.wx, y: at.wy });
     else send({ action: "feed", ...at });
-    if (audio.enabled) audio.triggerDrop();
+    if (audio.enabled) audio.triggerDrop(at.wx);
   }
   // A tap on a puffer frightens it; everywhere else it drops food.
   function touch(sx, sy) {

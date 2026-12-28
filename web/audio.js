@@ -16,8 +16,12 @@ class AquariumAudioEngine {
     this.reverb = null;
     this.enabled = !!defaultOn;
     this.mode = initialMode;
-    this.volume = 0.72;
+    this.volume = 0.64;
     this.started = false;
+
+    // 3-Mac physical spatial surround state (updated from server meta.order)
+    this.spatial = { role: "center", screenX: 1600, screenW: 1600, worldW: 4400, isPortrait: false };
+    this._panBias = 0;
 
     this._noiseBuf = null;
     this._brownBuf = null;
@@ -261,33 +265,88 @@ class AquariumAudioEngine {
     this.layers.stream = streamGain;
   }
 
+  setSpatial(cfg) {
+    if (!cfg) return;
+    this.spatial = { ...this.spatial, ...cfg };
+    this._panBias = cfg.role === "left" ? -0.22 : cfg.role === "right" ? 0.22 : 0;
+    if (this.started) this._applyModeMix(false);
+  }
+
+  // Computes physical distance attenuation, water low-pass damping, and pan for a world-x event
+  _eventBus(wx) {
+    const ctx = this.ctx;
+    if (typeof wx !== "number" || !Number.isFinite(wx)) {
+      const g = ctx.createGain();
+      g.gain.value = 1;
+      g.connect(this.dryBus);
+      g.connect(this.wetBus);
+      return g;
+    }
+    const { screenX, screenW, worldW } = this.spatial;
+    const cx = screenX + screenW * 0.5;
+    const dx = wx - cx;
+    const normDist = Math.abs(dx) / Math.max(1, worldW * 0.45);
+    const prox = Math.max(0.20, 1.0 / (1.0 + normDist * normDist * 1.55));
+    const localPan = Math.max(-0.85, Math.min(0.85, (dx / Math.max(400, screenW)) * 0.7 + this._panBias));
+
+    const input = ctx.createGain();
+    input.gain.value = prox;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    // Far sounds lose high-frequency crispness as they travel underwater across the desk
+    lp.frequency.value = Math.max(1400, 16000 * Math.pow(prox, 1.25));
+    const pan = this._pan(localPan);
+    const drySend = ctx.createGain();
+    drySend.gain.value = 0.35 + 0.65 * prox;
+    const wetSend = ctx.createGain();
+    wetSend.gain.value = 0.65 + 0.55 * (1 - prox);
+
+    input.connect(lp);
+    lp.connect(pan);
+    pan.connect(drySend); drySend.connect(this.dryBus);
+    pan.connect(wetSend); wetSend.connect(this.wetBus);
+    return input;
+  }
+
   _applyModeMix(instant = false) {
     if (!this.ctx || !this.started) return;
     const now = this.ctx.currentTime;
     const tc = instant ? 0.05 : 0.65;
-    const targets = {
-      churaumi:    { current: 0.48, fizz: 0.13, waves: 0.0001, abyss: 0.0001, pad: 0.0001, stream: 0.0001 },
-      coral:       { current: 0.18, fizz: 0.04, waves: 0.66,   abyss: 0.0001, pad: 0.0001, stream: 0.0001 },
-      keiryu:      { current: 0.14, fizz: 0.04, waves: 0.0001, abyss: 0.0001, pad: 0.0001, stream: 0.72   },
-      whale:       { current: 0.34, fizz: 0.03, waves: 0.0001, abyss: 0.44,   pad: 0.0001, stream: 0.0001 },
-      suikinkutsu: { current: 0.24, fizz: 0.05, waves: 0.0001, abyss: 0.0001, pad: 0.0001, stream: 0.16   },
-      ambient:     { current: 0.22, fizz: 0.05, waves: 0.0001, abyss: 0.16,   pad: 0.85,   stream: 0.0001 },
-    }[this.mode] || { current: 0.44, fizz: 0.12, waves: 0.0001, abyss: 0.0001, pad: 0.0001, stream: 0.0001 };
+    const base = {
+      churaumi:    { current: 0.42, fizz: 0.13, waves: 0.0001, abyss: 0.0001, pad: 0.0001, stream: 0.0001 },
+      coral:       { current: 0.16, fizz: 0.04, waves: 0.58,   abyss: 0.0001, pad: 0.0001, stream: 0.0001 },
+      keiryu:      { current: 0.13, fizz: 0.04, waves: 0.0001, abyss: 0.0001, pad: 0.0001, stream: 0.64   },
+      whale:       { current: 0.30, fizz: 0.03, waves: 0.0001, abyss: 0.38,   pad: 0.0001, stream: 0.0001 },
+      suikinkutsu: { current: 0.21, fizz: 0.05, waves: 0.0001, abyss: 0.0001, pad: 0.0001, stream: 0.14   },
+      ambient:     { current: 0.20, fizz: 0.05, waves: 0.0001, abyss: 0.15,   pad: 0.76,   stream: 0.0001 },
+    }[this.mode] || { current: 0.38, fizz: 0.11, waves: 0.0001, abyss: 0.0001, pad: 0.0001, stream: 0.0001 };
 
-    for (const [k, v] of Object.entries(targets)) {
+    // Per-Mac surround voicing: waterfall/aeration sparkle strongest on portrait/right (picard),
+    // deep ocean bass & focal warmth anchored in center (scotty), expansive surf/ambience on left (spock).
+    const roleMul = this.spatial.isPortrait
+      ? { current: 0.78, fizz: 1.45, waves: 0.92, abyss: 0.72, pad: 0.85, stream: 1.25 }
+      : this.spatial.role === "left"
+      ? { current: 1.05, fizz: 0.65, waves: 1.12, abyss: 0.92, pad: 0.96, stream: 0.92 }
+      : this.spatial.role === "right"
+      ? { current: 0.88, fizz: 1.25, waves: 1.02, abyss: 0.82, pad: 0.90, stream: 1.12 }
+      : { current: 0.95, fizz: 0.75, waves: 0.90, abyss: 1.15, pad: 1.04, stream: 0.86 };
+
+    for (const [k, v] of Object.entries(base)) {
       const node = this.layers[k];
       if (!node) continue;
+      const target = v <= 0.0002 ? 0.0001 : v * (roleMul[k] || 1);
       node.gain.cancelScheduledValues(now);
-      node.gain.setTargetAtTime(v, now, tc);
+      node.gain.setTargetAtTime(target, now, tc);
     }
 
-    // Play an immediate signature cue when switching modes so KT hears the change instantly!
+    // Play an immediate signature cue when switching modes (staggered slightly per Mac for wide surround!)
+    const stagger = this.spatial.role === "left" ? 0 : this.spatial.role === "center" ? 280 : 560;
     if (this.enabled && !instant) {
-      if (this.mode === "whale") setTimeout(() => this._playWhaleSong(), 260);
-      else if (this.mode === "suikinkutsu") setTimeout(() => this._playSuikinkutsuDrop(true), 120);
-      else if (this.mode === "ambient") setTimeout(() => this._playAmbientChord(), 120);
-      else if (this.mode === "keiryu") setTimeout(() => this._playKajikaFrog(), 350);
-      else if (this.mode === "churaumi") setTimeout(() => this._playBubbleCluster(), 100);
+      if (this.mode === "whale" && this.spatial.role === "center") setTimeout(() => this._playWhaleSong(), 260);
+      else if (this.mode === "suikinkutsu") setTimeout(() => this._playSuikinkutsuDrop(true), 120 + stagger);
+      else if (this.mode === "ambient") setTimeout(() => this._playAmbientChord(), 120 + stagger * 0.5);
+      else if (this.mode === "keiryu" && this.spatial.role !== "center") setTimeout(() => this._playKajikaFrog(), 350 + stagger);
+      else if (this.mode === "churaumi") setTimeout(() => this._playBubbleCluster(), 100 + stagger);
     }
   }
 
@@ -320,7 +379,7 @@ class AquariumAudioEngine {
   _pan(val) {
     if (this.ctx.createStereoPanner) {
       const p = this.ctx.createStereoPanner();
-      p.pan.value = Math.max(-0.85, Math.min(0.85, val));
+      p.pan.value = Math.max(-0.88, Math.min(0.88, val + (this._panBias || 0)));
       return p;
     }
     return this.ctx.createGain();
@@ -591,9 +650,22 @@ class AquariumAudioEngine {
     });
   }
 
-  triggerDrop() {
+  triggerDrop(wx) {
     this.init();
     if (!this.ctx || !this.enabled) return;
+    if (typeof wx === "number") {
+      const { screenX, screenW, worldW } = this.spatial;
+      const dist = Math.abs(wx - (screenX + screenW * 0.5)) / Math.max(1, worldW * 0.45);
+      const prox = Math.max(0.18, 1.0 / (1.0 + dist * dist * 1.8));
+      if (this.mode === "suikinkutsu") {
+        if (prox > 0.45) this._playSuikinkutsuDrop(true);
+      } else {
+        for (let i = 0; i < 4; i++) {
+          setTimeout(() => this._playBubble(1.25 - i * 0.11, 1.15 * prox), i * 52);
+        }
+      }
+      return;
+    }
     if (this.mode === "suikinkutsu") {
       this._playSuikinkutsuDrop(true);
     } else {
@@ -604,10 +676,11 @@ class AquariumAudioEngine {
   }
 
   // Deep underwater splash when angler drops live squid rig from surface
-  triggerRigSplash() {
+  triggerRigSplash(wx) {
     this.init();
     if (!this.ctx || !this.enabled || this.ctx.state !== "running") return;
     const now = this.ctx.currentTime;
+    const out = this._eventBus(wx);
     const src = this.ctx.createBufferSource();
     src.buffer = this._pinkBuf;
     const bp = this.ctx.createBiquadFilter();
@@ -619,18 +692,19 @@ class AquariumAudioEngine {
     g.gain.setValueAtTime(0.0001, now);
     g.gain.linearRampToValueAtTime(0.28, now + 0.03);
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.62);
-    src.connect(bp); bp.connect(g); g.connect(this.dryBus); g.connect(this.wetBus);
+    src.connect(bp); bp.connect(g); g.connect(out);
     src.start(now, Math.random() * 2, 0.65);
     for (let i = 0; i < 6; i++) {
-      setTimeout(() => this._playBubble(0.8 + i * 0.14, 1.2), 60 + i * 55);
+      setTimeout(() => this._playBubble(0.8 + i * 0.14, 1.1 * out.gain.value), 60 + i * 55);
     }
   }
 
   // Heavy underwater Kue grouper strike ("Zudon!") + singing heavy reel drag ("Jijijijiii!")
-  triggerKueStrike() {
+  triggerKueStrike(wx) {
     this.init();
     if (!this.ctx || !this.enabled || this.ctx.state !== "running") return;
     const now = this.ctx.currentTime;
+    const out = this._eventBus(wx);
     // 1) Low underwater suction-thump of a giant Kue engulfing the squid
     const thump = this.ctx.createOscillator();
     thump.type = "sine";
@@ -640,7 +714,7 @@ class AquariumAudioEngine {
     tg.gain.setValueAtTime(0.0001, now);
     tg.gain.linearRampToValueAtTime(0.42, now + 0.015);
     tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
-    thump.connect(tg); tg.connect(this.dryBus); tg.connect(this.wetBus);
+    thump.connect(tg); tg.connect(out);
     thump.start(now); thump.stop(now + 0.45);
 
     // 2) Heavy big-game spinning/lever-drag reel screaming clicks ("Jiiiii-jijijiii!")
@@ -654,21 +728,22 @@ class AquariumAudioEngine {
       cg.gain.setValueAtTime(0.0001, t0);
       cg.gain.linearRampToValueAtTime(0.075, t0 + 0.002);
       cg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.018);
-      click.connect(cg); cg.connect(this.dryBus);
+      click.connect(cg); cg.connect(out);
       click.start(t0); click.stop(t0 + 0.022);
     }
 
     // 3) Burst of fighting bubbles
     for (let i = 0; i < 8; i++) {
-      setTimeout(() => this._playBubble(0.65 + Math.random() * 0.7, 1.3), 80 + i * 70);
+      setTimeout(() => this._playBubble(0.65 + Math.random() * 0.7, 1.2 * out.gain.value), 80 + i * 70);
     }
   }
 
   // Mosasaurus breaks the surface: a chest-deep blow, a guttural roar under water, then the crash and hiss of falling water
-  triggerMosasaurusStrike() {
+  triggerMosasaurusStrike(wx) {
     this.init();
     if (!this.ctx || !this.enabled || this.ctx.state !== "running") return;
     const ctx = this.ctx, now = ctx.currentTime;
+    const out = this._eventBus(wx);
     // 1) Impact
     const blow = ctx.createOscillator(), bg = ctx.createGain();
     blow.type = "sine";
@@ -677,7 +752,7 @@ class AquariumAudioEngine {
     bg.gain.setValueAtTime(0.0001, now);
     bg.gain.linearRampToValueAtTime(0.50, now + 0.02);
     bg.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
-    blow.connect(bg); bg.connect(this.dryBus); bg.connect(this.wetBus);
+    blow.connect(bg); bg.connect(out);
     blow.start(now); blow.stop(now + 1.0);
 
     // 2) Roar: two rough voices beating against each other behind a moving throat
@@ -698,7 +773,7 @@ class AquariumAudioEngine {
       osc.connect(throat);
       osc.start(now + 0.08); osc.stop(now + 1.85);
     }
-    throat.connect(rg); rg.connect(this.dryBus); rg.connect(this.wetBus);
+    throat.connect(rg); rg.connect(out);
 
     // 3) Water thrown up, then the hiss of a cloud of air
     for (const [delay, from, to, dur, amp, q] of [[0, 1500, 260, 0.9, 0.42, 0.7], [0.22, 3400, 900, 2.3, 0.10, 0.5]]) {
@@ -712,17 +787,18 @@ class AquariumAudioEngine {
       g.gain.setValueAtTime(0.0001, t0);
       g.gain.linearRampToValueAtTime(amp, t0 + 0.05);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      src.connect(bp); bp.connect(g); g.connect(this.dryBus); g.connect(this.wetBus);
+      src.connect(bp); bp.connect(g); g.connect(out);
       src.start(t0, Math.random()); src.stop(t0 + dur + 0.05);
     }
-    for (let i = 0; i < 16; i++) setTimeout(() => this._playBubble(0.45 + Math.random() * 0.8, 1.3), 160 + i * 85);
+    for (let i = 0; i < 16; i++) setTimeout(() => this._playBubble(0.45 + Math.random() * 0.8, 1.2 * out.gain.value), 160 + i * 85);
   }
 
   // Delicate fly-line cast landing ("Chapo!") on mountain river surface
-  triggerFlyCast() {
+  triggerFlyCast(wx) {
     this.init();
     if (!this.ctx || !this.enabled || this.ctx.state !== "running") return;
     const now = this.ctx.currentTime;
+    const out = this._eventBus(wx);
     const osc = this.ctx.createOscillator();
     osc.type = "sine";
     osc.frequency.setValueAtTime(520, now);
@@ -731,15 +807,16 @@ class AquariumAudioEngine {
     g.gain.setValueAtTime(0.0001, now);
     g.gain.linearRampToValueAtTime(0.09, now + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
-    osc.connect(g); g.connect(this.dryBus); g.connect(this.wetBus);
+    osc.connect(g); g.connect(out);
     osc.start(now); osc.stop(now + 0.10);
   }
 
   // Trout / Itou explosive surface rise & crisp click-pawl fly reel scream!
-  triggerFlyTake(bigFish = false) {
+  triggerFlyTake(bigFish = false, wx) {
     this.init();
     if (!this.ctx || !this.enabled || this.ctx.state !== "running") return;
     const now = this.ctx.currentTime;
+    const out = this._eventBus(wx);
     // 1) Surface splash burst ("Basha!")
     const src = this.ctx.createBufferSource();
     src.buffer = this._pinkBuf;
@@ -752,7 +829,7 @@ class AquariumAudioEngine {
     g.gain.setValueAtTime(0.0001, now);
     g.gain.linearRampToValueAtTime(bigFish ? 0.34 : 0.24, now + 0.018);
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
-    src.connect(bp); bp.connect(g); g.connect(this.dryBus); g.connect(this.wetBus);
+    src.connect(bp); bp.connect(g); g.connect(out);
     src.start(now, Math.random() * 2, 0.38);
 
     // 2) Classic click-and-pawl fly reel singing ("Chililililiii!")
@@ -767,11 +844,11 @@ class AquariumAudioEngine {
       cg.gain.setValueAtTime(0.0001, t0);
       cg.gain.linearRampToValueAtTime(0.055, t0 + 0.0015);
       cg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.014);
-      c.connect(cg); cg.connect(this.dryBus);
+      c.connect(cg); cg.connect(out);
       c.start(t0); c.stop(t0 + 0.018);
     }
     for (let i = 0; i < 6; i++) {
-      setTimeout(() => this._playBubble(1.0 + Math.random() * 0.6, 1.1), 50 + i * 65);
+      setTimeout(() => this._playBubble(1.0 + Math.random() * 0.6, 1.0 * out.gain.value), 50 + i * 65);
     }
   }
 
@@ -805,12 +882,10 @@ class AquariumAudioEngine {
   }
 
   // A pufferfish swallows water and is suddenly round: one soft rubbery "bloop"
-  triggerPuff() {
+  triggerPuff(wx) {
     this.init();
     if (!this.ctx || !this.enabled || this.ctx.state !== "running") return;
-    const ctx = this.ctx, now = ctx.currentTime, pan = this._pan(Math.random() * 0.8 - 0.4);
-    pan.connect(this.dryBus);
-    pan.connect(this.wetBus);
+    const ctx = this.ctx, now = ctx.currentTime, out = this._eventBus(wx);
     for (const [delay, f1, f2, f3, dur, amp] of [[0, 210, 130, 390, 0.26, 0.17], [0.19, 420, 330, 760, 0.12, 0.07]]) {
       const osc = ctx_osc(ctx, "sine"), g = ctx.createGain(), t0 = now + delay;
       osc.frequency.setValueAtTime(f1, t0);
@@ -819,7 +894,7 @@ class AquariumAudioEngine {
       g.gain.setValueAtTime(0.0001, t0);
       g.gain.linearRampToValueAtTime(amp, t0 + dur * 0.22);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.05);
-      osc.connect(g); g.connect(pan);
+      osc.connect(g); g.connect(out);
       osc.start(t0); osc.stop(t0 + dur + 0.07);
     }
   }
