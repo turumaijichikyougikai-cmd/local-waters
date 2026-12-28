@@ -1,10 +1,10 @@
 // Fleet aquarium: authoritative 3D fish simulation (60 Hz) + HTTP/SSE server (30 Hz).
 //
-// One process simulates a single 4400 x 1920 underwater world shared by three Macs. Six habitats:
+// One process simulates a single 4400 x 1920 underwater world shared by three Macs. Seven habitats:
 // "genryu" (a beech-forest headwater stream, the default), "kushiro" (a marshland river),
 // "iso" (a Japanese rocky shore), "reef" (a tropical coral reef), "amazon" (a planted tank whose fish
-// are raised over days and remembered on disk) and "ocean" (a blue whale, orcas and dolphins in the
-// open sea). An unseen angler now and then
+// are raised over days and remembered on disk), "ocean" (a blue whale, orcas and dolphins in the
+// open sea) and "cretaceous" (the Tethys, where a mosasaur ambushes prey at the surface). An unseen angler now and then
 // drifts a dry fly over the stream, strips a streamer through the river, or lowers a live squid for
 // the giant grouper (kue) of the rocky shore. Both rivers flow away from picard and its waterfall.
 // Threads: a simulation thread (fixed 1/60 s step) and one poll()-driven network thread.
@@ -225,14 +225,23 @@ constexpr std::array<Lair, 8> kAmazonLairs{{
     {2, 430, 1480}, {2, 560, 1330}, {2, 360, 1610},
 }};
 
+// Shelf, reef crests and the great cliff of the Cretaceous sea.
+constexpr std::array<Reef, 6> kCretaceousRocks{{
+    {0, 260, 1290, 540, 270}, {0, 900, 1390, 330, 190},
+    {1, 240, 1490, 300, 80}, {1, 1370, 1470, 330, 110},
+    {2, 1020, 1000, 420, 560}, {2, 960, 1640, 380, 420},
+}};
+
 // ---------------------------------------------------------------------------------------------
 // Species
 // ---------------------------------------------------------------------------------------------
-enum SwimMode { kCarangiform = 0, kRajiform = 1, kChelonian = 2, kReefGlider = 3, kCephalopod = 4, kCetacean = 5 };
+enum SwimMode { kCarangiform = 0, kRajiform = 1, kChelonian = 2, kReefGlider = 3, kCephalopod = 4, kCetacean = 5,
+                kPlesiosaur = 6 };
 // Lair: waits in caves. Bottom: hovers over the rocks at the foot of the reef.
 // Stream: holds in a lie with its nose to the current, then moves on to another one.
 // Leviathan: too long to turn on one monitor; sweeps through all three and comes about beyond the edge.
-enum class Habit { Cruiser, Reef, Lair, Bottom, Stream, Leviathan };
+// Drifter: hangs in the water and jets along backwards, shell first.
+enum class Habit { Cruiser, Reef, Lair, Bottom, Stream, Leviathan, Drifter };
 
 struct Species {
   const char* key;
@@ -360,6 +369,27 @@ constexpr std::array<Species, 4> kOceanSpecies{{
 }};
 enum OceanIndex { kBlueWhale = 0, kOrca = 1, kDolphin = 2 };
 
+constexpr std::array<Species, 7> kCretaceousSpecies{{
+    {"mosasaurus", "モササウルス", 1, 1150, 1280, kCarangiform, Habit::Leviathan, 98, 110, 1.0, 0.30, 1.4, 0.40,
+     0.24, 0.50, 0.76, 0.84, 0.26, 0.35, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, {1, 0, 0, 0, 0, 0}},
+    {"elasmosaurus", "エラスモサウルス", 2, 620, 720, kPlesiosaur, Habit::Cruiser, 72, 86, 1.3, 0.46, 0.62, 0.34,
+     0.10, 0.50, 0.60, 0.88, 0.32, 0.33, 0.0, 0.0, 1.0, 0.0, 0.0, 0.25, {1, 1, 0, 0, 0, 0},
+     0.0, 0.0, 0.0, 0, 0, 0, true},
+    {"archelon", "アルケロン", 2, 480, 560, kChelonian, Habit::Cruiser, 50, 62, 1.4, 0.52, 0.60, 0.40,
+     0.15, 0.56, 0.64, 0.92, 0.50, 0.38, 0.10, 0.0, 1.0, 0.0, 0.0, 0.45, {1, 1, 0, 0, 0, 0},
+     0.0, 0.0, 0.0, 0, 0, 0, true},
+    {"kronosaurus", "クロノサウルス", 1, 740, 840, kPlesiosaur, Habit::Cruiser, 76, 92, 1.3, 0.44, 0.70, 0.32,
+     0.62, 0.95, 0.45, 0.76, 0.30, 0.31, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, {1, 0, 0, 0, 0, 0},
+     0.0, 0.0, 0.0, 0, 0, 0, true},
+    {"ichthyosaurus", "イクチオサウルス", 5, 250, 310, kCarangiform, Habit::Cruiser, 184, 216, 1.6, 1.25, 0.24, 0.50,
+     0.06, 0.66, 0.76, 1.02, 0.34, 0.46, 0.35, 3.6, 0.95, 1.20, 0.75, 0.6, {5, 0, 0, 0, 0, 0}},
+    {"ammonite", "巨大アンモナイト", 7, 140, 200, kCephalopod, Habit::Drifter, 20, 30, 1.0, 0.55, 0.90, 0.10,
+     0.42, 0.93, 0.62, 0.98, 0.62, 0.40, 0.0, 0.0, 1.2, 0.0, 0.0, 0.0, {2, 1, 1, 1, 1, 1}},
+    {"xiphactinus", "シファクティヌス", 2, 380, 440, kCarangiform, Habit::Cruiser, 150, 178, 1.7, 1.00, 0.30, 0.40,
+     0.22, 0.74, 0.66, 0.92, 0.34, 0.28, 0.40, 3.4, 1.0, 0.90, 0.55, 0.8, {2, 0, 0, 0, 0, 0}},
+}};
+enum CretaceousIndex { kMosasaurus = 0, kKronosaurus = 3, kIchthyosaurus = 4 };
+
 // What the angler of a habitat fishes with.
 enum class Lure { None, Aoriika, DryFly, StreamerFly };
 constexpr std::array<std::string_view, 4> kLureNames{"", "aoriika", "dry_fly", "streamer_fly"};
@@ -379,14 +409,16 @@ struct Habitat {
   std::span<const Lair> lairs{};
   bool raising = false;                   // its fish are kept, fed and grown
   bool abyss = false;                     // no bottom in sight
+  bool primeval = false;                  // a mosasaur hunts at the surface
 };
-constexpr std::array<Habitat, 6> kHabitats{{
+constexpr std::array<Habitat, 7> kHabitats{{
     {"genryu", kGenryuSpecies, kGenryuRocks, "keiryu", Lure::DryFly, {690, 605, 250}, {650, 580, 212}, 52, kGenryuLies, 30, 50, 10},
     {"kushiro", kKushiroSpecies, kKushiroSnags, "keiryu", Lure::StreamerFly, {640, 600, 250}, {600, 570, 215}, 40, kKushiroLies, 34, 54, 10},
     {"iso", kIsoSpecies, kIsoRocks, "coral", Lure::Aoriika, {560, 560, 95}, {}, 0, {}, 38, 62, 12, kLairs},
     {"reef", kReefSpecies, kCoralReefs, "churaumi", Lure::None, {560, 560, 95}},
     {"amazon", kAmazonSpecies, kAmazonWood, "churaumi", Lure::None, {590, 590, 200}, {}, 0, {}, 0, 0, 0, kAmazonLairs, true},
     {"ocean", kOceanSpecies, {}, "whale", Lure::None, {575, 575, 130}, {}, 0, {}, 0, 0, 0, {}, false, true},
+    {"cretaceous", kCretaceousSpecies, kCretaceousRocks, "whale", Lure::None, {570, 570, 110}, {}, 0, {}, 0, 0, 0, {}, false, false, true},
 }};
 
 // ---------------------------------------------------------------------------------------------
@@ -643,9 +675,24 @@ struct Rig {
 constexpr std::array<std::string_view, 8> kRigNames{
     "IDLE", "DROPPING", "DANGLING", "STRIKE", "FIGHTING", "LANDED", "BROKE_OFF", "COOLDOWN"};
 
+// The mosasaur's ambush: something struggles at the surface, the hunter dives below it, surges up and strikes.
+struct Ambush {
+  enum class St { Idle, Stalk, Surge, Strike, Retreat };
+  St st = St::Idle;
+  double age = 0;            // seconds in this state
+  int screen = 1;
+  double x = 0, y = 0;       // the prey
+  double dir = 1;            // heading of the attack, +1 right
+  double pitchRate = 0;
+  double nextStir = 0;       // seconds until the prey splashes again
+  int waves = 0;             // shock waves still to come
+  bool active() const { return st != St::Idle; }
+};
+constexpr std::array<std::string_view, 5> kAmbushNames{"IDLE", "STALK", "SURGE", "STRIKE", "RETREAT"};
+
 // Moments the viewers should see or hear, handed to the network thread.
 struct Moment {
-  enum class Kind { Ripple, Splash, Strike, Struggle, FlyCast, FlyTake, Gulp, Frenzy, Puff, WaterChange } kind;
+  enum class Kind { Ripple, Splash, Strike, Struggle, FlyCast, FlyTake, Gulp, Frenzy, Puff, WaterChange, Prey, Breach } kind;
   double x, y, t;
   bool big = false;
 };
@@ -975,6 +1022,40 @@ class World {
   }
   bool hasAngler() const { return habitat_->lure != Lure::None; }
 
+  // Sends the mosasaur after something at the surface. False elsewhere, or while it is already hunting.
+  bool ambush() {
+    if (!primeval() || ambush_.active()) return false;
+    const auto it = std::find_if(fish_.begin(), fish_.end(), [](const Fish& q) { return q.sp == kMosasaurus; });
+    if (it == fish_.end()) return false;
+    Fish& f = *it;
+    // The best prey lies a good run-up ahead; otherwise the hunter has to come about first.
+    struct Spot { int screen; double u; };
+    constexpr std::array<Spot, 5> spots{{{1, 0.32}, {1, 0.50}, {1, 0.68}, {2, 0.30}, {2, 0.44}}};
+    const double facing = std::cos(f.yaw) >= 0 ? 1 : -1;
+    double best = 1e9;
+    for (const auto& s : spots) {
+      const auto k = static_cast<size_t>(s.screen);
+      const double x = screenX_[k] + s.u * kScreens[k].w, lead = (x - f.pos.x) * facing;
+      const double cost = (lead > 0 ? std::abs(lead - 1350) / 420 + (lead < 650 ? 7 : 0) : 3.5 + std::abs(-lead - 1500) / 420) + uni(0, 1.8);
+      if (cost >= best) continue;
+      best = cost;
+      ambush_ = Ambush{};
+      ambush_.screen = s.screen;
+      ambush_.x = x;
+      ambush_.y = kScreens[k].y + (kScreens[k].portrait ? 100 : 78);
+    }
+    ambush_.st = Ambush::St::Stalk;
+    ambush_.dir = ambush_.x >= f.pos.x ? 1 : -1;
+    ambush_.nextStir = uni(0.6, 0.9);
+    ambushTimer_ = uni(42, 68);  // from one attack to the next
+    f.turnLatch = 0;
+    moment(Moment::Kind::Prey, ambush_.x, ambush_.y, true);
+    moment(Moment::Kind::Ripple, ambush_.x, ambush_.y);
+    return true;
+  }
+  bool primeval() const { return habitat_->primeval; }
+  std::string_view ambushState() const { return kAmbushNames[static_cast<size_t>(ambush_.st)]; }
+
   std::vector<Moment> takeMoments() { return std::exchange(moments_, {}); }
 
   // Everything keeps its place on its own monitor; only the monitors trade places.
@@ -991,6 +1072,12 @@ class World {
     for (auto& p : pellets_) p.x = remap(p.x);
     const auto rs = static_cast<size_t>(rig_.screen);
     for (double* x : {&rig_.tx, &rig_.x, &rig_.run.x, &rig_.sx}) *x += screenX_[rs] - oldX[rs];
+    if (ambush_.active()) {
+      const auto as = static_cast<size_t>(ambush_.screen);
+      ambush_.x += screenX_[as] - oldX[as];
+      for (const auto& f : fish_)
+        if (f.sp == kMosasaurus && ambush_.st == Ambush::St::Stalk) ambush_.dir = ambush_.x >= f.pos.x ? 1 : -1;
+    }
     for (auto& g : groups_) g.timer = 0;
   }
   void cycleOrder() {
@@ -1024,6 +1111,7 @@ class World {
     stepPellets();
     stepGroups();
     stepRig();
+    if (primeval() && !settling_ && (ambushTimer_ -= kStep) <= 0) ambush();
     stepFish();
   }
 
@@ -1086,6 +1174,7 @@ class World {
     }
     o += "],\"raising\":";
     putRaising(o);
+    if (primeval()) { o += ",\"hunt\":"; putAmbush(o); }
     o += '}';
     return o;
   }
@@ -1126,6 +1215,7 @@ class World {
     o += "],\"rig\":";
     putRig(o);
     if (raising()) { o += ",\"raising\":"; putRaising(o); }
+    if (primeval()) { o += ",\"hunt\":"; putAmbush(o); }
     o += '}';
     return o;
   }
@@ -1158,6 +1248,7 @@ class World {
     groups_.clear();
     pellets_.clear();
     rig_ = Rig{};
+    ambush_ = Ambush{};
     rigTimer_ = 1e9;
     curious_ = frenzy_ = 0;
     layout();
@@ -1169,6 +1260,16 @@ class World {
     t_ = now;
     moments_.clear();
     rigTimer_ = habitat_->first;
+    if (primeval()) ambushTimer_ = uni(42, 68);
+  }
+
+  void putAmbush(std::string& o) const {
+    if (!ambush_.active()) { o += "null"; return; }
+    o += "{\"st\":\""; o += ambushState();
+    o += "\",\"wx\":"; putNum(o, ambush_.x, 1);
+    o += ",\"wy\":"; putNum(o, ambush_.y, 1);
+    o += ",\"age\":"; putNum(o, ambush_.age, 3);
+    o += '}';
   }
 
   void putRig(std::string& o) const {
@@ -1270,6 +1371,7 @@ class World {
           f.phase = uni(0, kTau);
           if (raising()) enroll(f, i);
           else if (habitat_->abyss) launch(f, i);
+          else if (primeval() && si == kMosasaurus) f.pos.x = std::cos(f.yaw) > 0 ? -600 : kWorldW + 600;
           fish_.push_back(f);
         }
         groups_.push_back(g);
@@ -1340,6 +1442,7 @@ class World {
     if (sp.habit == Habit::Lair) return pickLair(g, sp);
     if (sp.habit == Habit::Bottom) return pickLedge(g, sp);
     if (sp.habit == Habit::Stream) return pickLie(g, sp);
+    if (sp.habit == Habit::Drifter) return pickHover(g, sp);
     // Even a cruiser cannot fight the river all day: most journeys end nose to the current in a lie.
     g.resting = river() && !g.resting && uni(0, 1) < 0.80;
     if (g.resting) return pickLie(g, sp);
@@ -1350,6 +1453,11 @@ class World {
       if (s == here) s = order_[static_cast<size_t>(uni(0, 2.999))];
     } else if (uni(0, 1) < (sp.mode == kCarangiform && sp.stride < 0.5 ? 0.14 : 0.34)) {
       s = quietScreen();
+    }
+    const bool trench = primeval() && g.sp == kKronosaurus;  // the abyss beside picard's cliff is its home
+    if (trench) {  // long patrols out over the plain and back
+      if (here != 2) s = uni(0, 1) < 0.62 ? 2 : s;
+      else if (uni(0, 1) < 0.80) s = uni(0, 1) < 0.65 ? 1 : 0;
     }
     const auto& def = kScreens[static_cast<size_t>(s)];
     const double x0 = screenX_[static_cast<size_t>(s)];
@@ -1366,7 +1474,7 @@ class World {
       const auto [lo, hi] = band(g.goal.x);
       g.goal.y = clampd(y, lerp(lo, hi, sp.fracLo), lerp(lo, hi, sp.fracHi));
     } else {
-      g.goal.x = x0 + uni(0.12, 0.88) * def.w;
+      g.goal.x = x0 + (trench && def.portrait ? uni(0.12, 0.52) : uni(0.12, 0.88)) * def.w;
       const auto [lo, hi] = band(g.goal.x);
       double frac = uni(sp.fracLo, sp.fracHi);
       if (!sp.lane && def.portrait && uni(0, 1) < 0.5) frac = uni(0, 1) < 0.5 ? uni(0.02, 0.16) : uni(0.76, 0.97);
@@ -1415,6 +1523,17 @@ class World {
     g.goal.z = uni(sp.zLo, sp.zHi);
     g.timer = std::hypot(g.goal.x - g.centroid.x, g.goal.y - g.centroid.y) / 95.0 + (g.deep ? uni(20, 42) : uni(12, 30));
     g.turnBias = uni(0, 1) < 0.5 ? -1 : 1;
+  }
+
+  // Ammonites keep to their own waters and sink or rise there.
+  void pickHover(Group& g, const Species& sp) {
+    if (uni(0, 1) < 0.08) g.home = quietScreen();
+    const auto s = static_cast<size_t>(g.home);
+    g.goal.x = screenX_[s] + uni(0.14, 0.86) * kScreens[s].w;
+    const auto [lo, hi] = band(g.goal.x);
+    g.goal.y = lerp(lo, hi, uni(sp.fracLo, sp.fracHi));
+    g.goal.z = uni(sp.zLo, sp.zHi);
+    g.timer = uni(24, 50);
   }
 
   void pickLedge(Group& g, const Species& sp) {
@@ -2163,7 +2282,7 @@ class World {
     const size_t taker = rig_.active() && rig_.taker >= 0 ? static_cast<size_t>(rig_.taker) : n;
     const bool noticed = rig_.st != Rig::St::Dropping || rig_.age > (rig_.lure == Lure::DryFly ? 0.6 : 1.1);
     for (size_t i = 0; i < n; ++i) {
-      if (fish_[i].away > 0 || spec(fish_[i]).habit == Habit::Leviathan) continue;
+      if (fish_[i].away > 0 || spec(fish_[i]).habit == Habit::Leviathan || spec(fish_[i]).habit == Habit::Drifter) continue;
       if (i == taker && noticed) { if (!rig_.hooked() && !rig_.fly()) stalk(i); }
       else guide(i);
     }
@@ -2171,7 +2290,9 @@ class World {
       if (fish_[i].away > 0) continue;
       if (i == taker && noticed && rig_.fly() && rig_.st != Rig::St::Fighting) playFly(i);
       else if (i == taker && rig_.hooked()) fight(i);
+      else if (ambush_.active() && fish_[i].sp == kMosasaurus) pounce(fish_[i]);
       else if (spec(fish_[i]).habit == Habit::Leviathan) sweep(fish_[i]);
+      else if (spec(fish_[i]).habit == Habit::Drifter) hover(i);
       else swim(i);
     }
   }
@@ -2183,12 +2304,13 @@ class World {
     const size_t n = fish_.size();
     auto& acc = flockAcc_;
     acc.assign(n, Acc{});
+    const double sight = primeval() ? 900 : 520;  // giants have to see each other from farther away
     for (size_t i = 0; i < n; ++i) {
       for (size_t j = i + 1; j < n; ++j) {
         const Fish &a = fish_[i], &b = fish_[j];
         // Depth counts for less than its true distance: overlap on screen is what reads as a collision.
         const Vec3 d{b.pos.x - a.pos.x, b.pos.y - a.pos.y, (b.pos.z - a.pos.z) * kDepthUnits * 0.36};
-        if (std::abs(d.x) > 520 || std::abs(d.y) > 520) continue;
+        if (std::abs(d.x) > sight || std::abs(d.y) > sight) continue;
         if (spec(a).habit == Habit::Leviathan || spec(b).habit == Habit::Leviathan) continue;  // far behind everyone
         const double dist = std::max(1.0, d.len());
         const bool mates = a.group == b.group;
@@ -2223,10 +2345,11 @@ class World {
   // The whale's passage: straight through all three monitors, then a wide turn beyond the edge.
   void sweep(Fish& f) {
     const auto& sp = spec(f);
-    const bool right = std::abs(f.yaw) < kPi / 2;
+    const bool right = std::abs(f.yaw) < kPi / 2, whale = sp.mode == kCetacean;
+    const double beyond = whale ? 260 : 60;  // the mosasaur turns while its tail is still in sight
     if (f.turnLatch == 0) {
-      if (right && f.pos.x > kWorldW + 260) f.turnLatch = 1;
-      if (!right && f.pos.x < -260) f.turnLatch = -1;
+      if (right && f.pos.x > kWorldW + beyond) f.turnLatch = 1;
+      if (!right && f.pos.x < -beyond) f.turnLatch = -1;
       f.wanderYaw = right ? 0 : kPi;  // course to keep
     }
     if (f.turnLatch != 0) {
@@ -2242,15 +2365,147 @@ class World {
     const double deep = 0.5 * (sp.fracLo + sp.fracHi) + 0.5 * (sp.fracHi - sp.fracLo) * std::sin(t_ * 0.047 + f.id);
     const double climb = clampd((lerp(lo, hi, deep) - f.pos.y) * 0.10, -15, 15);
     f.vel.y += (climb - f.vel.y) * ease(kStep, 3.0);
-    f.speed += (f.cruise * (1.0 - 0.25 * std::abs(f.yawRate) / sp.turnMax) - f.speed) * ease(kStep, 4.0);
+    f.speed += (f.cruise * (1.0 - 0.25 * std::abs(f.yawRate) / sp.turnMax) - f.speed) * ease(kStep, whale ? 4.0 : 1.8);
     f.vel.x = std::cos(f.yaw) * f.speed;
     f.vel.z = 0;
     f.pitch = std::atan2(-f.vel.y, f.speed);
     f.pos.x += f.vel.x * kStep;
     f.pos.y += f.vel.y * kStep;
     f.pos.z += (f.zHome - f.pos.z) * ease(kStep, 6.0);
-    f.phase = std::fmod(f.phase + kTau * 0.16 * (f.speed / f.cruise) * kStep, kTau);
+    f.phase = std::fmod(f.phase + kTau * (whale ? 0.16 : 0.28) * (f.speed / f.cruise) * kStep, kTau);
     f.bend += (clampd(f.yawRate / sp.turnMax, -1, 1) - f.bend) * ease(kStep, 1.2);
+  }
+
+  // --- the Cretaceous sea ----------------------------------------------------------------------
+  // The whole attack: down below the prey, up at full power, through the surface, and back into the green.
+  void pounce(Fish& f) {
+    using St = Ambush::St;
+    constexpr double kTurn = 0.85;
+    Ambush& a = ambush_;
+    a.age += kStep;
+    const auto next = [&a](St st) { a.st = st; a.age = 0; };
+    const bool tall = kScreens[static_cast<size_t>(a.screen)].portrait;
+
+    const double diff = wrapPi((a.dir > 0 ? 0 : kPi) - f.yaw);
+    if (std::abs(diff) > 2.0 && f.turnLatch == 0) f.turnLatch = std::cos(f.yaw) >= 0 ? 1 : -1;  // comes about facing the viewer
+    if (std::abs(diff) < 0.7) f.turnLatch = 0;
+    const double rate = f.turnLatch ? f.turnLatch * kTurn * (1.0 + 0.8 * std::pow(std::sin(f.yaw), 2.0)) : clampd(diff * 1.3, -kTurn, kTurn);
+    f.yawRate += (rate - f.yawRate) * ease(kStep, 0.45);
+    f.yaw = wrapPi(f.yaw + f.yawRate * kStep);
+
+    const auto [lo, hi] = band(clampd(f.pos.x, 0, kWorldW));
+    const double rise = f.pos.y - a.y, aim = std::atan2(rise, std::max(1.0, (a.x - f.pos.x) * a.dir));
+    double wantPitch = 0, vWant = f.cruise, tau = 0.8, lean = 0;
+    switch (a.st) {
+      case St::Idle: return;
+      case St::Stalk: {
+        const double deep = tall ? 1400 : 1330;
+        wantPitch = clampd((f.pos.y - deep) / 380, -0.62, 0.35);
+        vWant = f.turnLatch ? 270 : 400;
+        if ((a.nextStir -= kStep) <= 0) {
+          a.nextStir = uni(0.55, 1.0);
+          const double x = a.x + uni(-46, 46);
+          moment(Moment::Kind::Prey, x, a.y);
+          moment(Moment::Kind::Ripple, x, a.y);
+        }
+        if (std::abs(diff) < 0.35 && ((aim > 0.62 && f.pos.y > deep - 170) || aim > 1.05 || a.age > 11)) next(St::Surge);
+        break;
+      }
+      case St::Surge: {
+        wantPitch = clampd(aim, 0.35, 1.12);
+        vWant = 660;
+        tau = 0.42;
+        const Vec3 m = mouth(f);
+        if (m.y > a.y + 34 && a.age < 4.5) break;
+        a.x = clampd(m.x, 20, kWorldW - 20);
+        a.waves = 3;
+        a.nextStir = 0;
+        moment(Moment::Kind::Breach, a.x, a.y, true);
+        poke(a.x, a.y);
+        next(St::Strike);
+        break;
+      }
+      case St::Strike:
+        wantPitch = 0.45;
+        vWant = 320;
+        tau = 0.35;
+        if (a.age > 0.6) next(St::Retreat);
+        break;
+      case St::Retreat: {
+        const double left = lerp(lo, hi, tall ? 0.40 : 0.48) - f.pos.y;
+        wantPitch = -0.62 * clampd(left / 300, 0, 1);
+        if ((a.dir > 0 ? f.pos.x - kWorldW : -f.pos.x) > 60) a.dir = -a.dir;  // comes about beyond the edge
+        vWant = 235;
+        lean = 0.46 * std::sin(kPi * clampd(a.age / 3.6, 0, 1));
+        if (a.age > 1.6 && std::abs(diff) < 0.5 && (left < 70 || a.age > 9)) {
+          a = Ambush{};
+          f.turnLatch = 0;
+        }
+        break;
+      }
+    }
+    if (a.waves > 0 && (a.nextStir -= kStep) <= 0) {
+      moment(Moment::Kind::Ripple, a.x, a.y, true);
+      a.nextStir = 0.24;
+      --a.waves;
+    }
+
+    a.pitchRate += (clampd((wantPitch - f.pitch) * 3.4, -1.55, 1.55) - a.pitchRate) * ease(kStep, 0.18);
+    f.pitch = clampd(f.pitch + a.pitchRate * kStep, -0.8, 1.2);
+    f.speed += (vWant - f.speed) * ease(kStep, tau);
+    f.vel = heading(f) * f.speed;
+    f.vel.z = 0;
+    f.pos.x += f.vel.x * kStep;
+    f.pos.y += f.vel.y * kStep;
+    f.pos.z += (f.zHome - f.pos.z) * ease(kStep, 6.0);
+    f.phase = std::fmod(f.phase + kTau * 0.28 * clampd(f.speed / f.cruise, 1.0, 4.6) * kStep, kTau);
+    f.bend += (clampd(f.yawRate / kTurn * 0.75 + lean * a.dir, -1, 1) - f.bend) * ease(kStep, 0.5);
+  }
+
+  // Ammonites: neutrally buoyant, they pulse along shell first and bob between two strokes.
+  void hover(size_t i) {
+    Fish& f = fish_[i];
+    const auto& sp = spec(f);
+    const auto& g = groups_[static_cast<size_t>(f.group)];
+    const double own = f.id * 2.399;
+    const Vec3 to{g.goal.x + f.offset.x - f.pos.x, g.goal.y + f.offset.y - f.pos.y, 0};
+    if (std::abs(to.x) > 130) f.wanderYaw = to.x > 0 ? kPi : 0;  // the arms trail behind
+    const double course = f.wanderYaw + (f.wanderYaw > 1 ? -1 : 1) * 0.22 * std::sin(t_ * 0.11 + own);
+    const double diff = wrapPi(course - f.yaw);
+    f.yawRate += (clampd(diff * 0.8, -sp.turnMax, sp.turnMax) - f.yawRate) * ease(kStep, sp.turnTau);
+    f.yaw = wrapPi(f.yaw + f.yawRate * kStep);
+
+    f.phase = std::fmod(f.phase + kTau * (0.40 + 0.04 * std::sin(own)) * kStep, kTau);
+    const double jet = std::pow(std::max(0.0, std::sin(f.phase)), 2.0);
+    const double vWant = f.cruise * (0.35 + 1.9 * jet) * lerp(0.25, 1.0, smooth(40, 220, std::abs(to.x)));
+    f.speed += (vWant - f.speed) * ease(kStep, 0.38);
+    const Vec3 water = current_.at(f.pos.x, f.pos.y, t_) * 0.30, room = steer_[i] * 16.0;
+    const Vec3 want{-std::cos(f.yaw) * f.speed + water.x + clampd(room.x, -34, 34),
+                    clampd(to.y * 0.07, -13, 13) + 8.5 * std::sin(t_ * 0.55 + own) - 7 * jet + water.y + clampd(room.y, -30, 30), 0};
+    f.vel += (want - f.vel) * ease(kStep, 0.35);
+    const auto [lo, hi] = band(f.pos.x);
+    const double half = f.size * sp.height * 0.5;
+    if (f.pos.y < lo + half) f.vel.y += (lo + half - f.pos.y) * 1.2 * kStep;
+    if (f.pos.y > hi - half * 0.6) f.vel.y -= (f.pos.y - hi + half * 0.6) * 1.2 * kStep;
+    f.pos.x = clampd(f.pos.x + f.vel.x * kStep, f.size * 0.4, kWorldW - f.size * 0.4);
+    f.pos.y += f.vel.y * kStep;
+    f.pos.z = clampd(f.pos.z + clampd((lerp(f.zHome, g.goal.z, 0.4) - f.pos.z) * 0.2, -0.02, 0.02) * kStep, 0.45, 1.05);
+    f.pitch = f.bend = 0;
+  }
+
+  // Nobody stays in the path of a surging mosasaur.
+  void scatter(size_t i, Vec3& D) {
+    if (ambush_.st != Ambush::St::Surge && ambush_.st != Ambush::St::Strike) return;
+    const Fish& f = fish_[i];
+    for (const auto& m : fish_) {
+      if (m.sp != kMosasaurus) continue;
+      const double dx = f.pos.x - m.pos.x, dy = f.pos.y - m.pos.y, d = std::max(1.0, std::hypot(dx, dy));
+      if (d > 950) return;
+      const double near = std::sqrt(1.0 - d / 950);
+      D = D * (1.0 - 0.6 * near) + Vec3{dx / d, dy / d * 0.7, 0} * (4.0 * near);
+      hunting_[i] = std::max(hunting_[i], near);
+      return;
+    }
   }
 
   // --- the planted tank ------------------------------------------------------------------------
@@ -2345,10 +2600,10 @@ class World {
     }
   }
 
-  // Dolphins cannot leave a ripple alone: they race over, circle it and lose interest again.
+  // Dolphins, and ichthyosaurs before them, cannot leave a ripple alone: they race over, circle it and lose interest again.
   void play(size_t i, Vec3& D) {
     const Fish& f = fish_[i];
-    if (f.sp != kDolphin || curious_ <= 0) return;
+    if (f.sp != (primeval() ? static_cast<int>(kIchthyosaurus) : static_cast<int>(kDolphin)) || curious_ <= 0) return;
     const double own = f.id * 1.047;
     const Vec3 to{curio_.x + 210 * std::cos(t_ * 1.1 + own) - f.pos.x, curio_.y + 120 * std::sin(t_ * 1.1 + own) - f.pos.y, 0};
     const double d = to.len(), keen = smooth(0, 1.5, curious_) * smooth(2600, 1500, d);
@@ -2432,14 +2687,19 @@ class World {
       D.y += ey / nl * k * (kScreens[s].portrait ? 0.3 : 1.0);
     }
 
+
     // Depth station keeping (raised in front of the reef).
     const double zHi = std::min(1.05, sp.zHi + 0.26 * lift);
-    const double zWant = clampd(lerp(f.zHome, g.goal.z, 0.35) + f.offset.z * 0.5 + 0.30 * lift, sp.zLo, zHi);
+    double zWant = clampd(lerp(f.zHome, g.goal.z, 0.35) + f.offset.z * 0.5 + 0.30 * lift, sp.zLo, zHi);
+    if (primeval() && f.sp == kKronosaurus) zWant = std::min(zWant, 0.68);  // stays in the depths, off the cliff
     D.z = D.z * 0.55 + clampd((zWant - f.pos.z) * 4.0, -0.9, 0.9);
+
+    if (primeval() && f.size > 400) D.z *= 0.45;  // giants change depth slowly and keep showing their flanks
 
     hunt(i, D);
     if (raising()) indulge(i, D);
     else if (habitat_->abyss) play(i, D);
+    else if (primeval()) { play(i, D); scatter(i, D); }
 
     // Nobody lingers near a big fish that is about to strike or fighting for its life.
     if (rig_.active() && rig_.taker >= 0 && rig_.st != Rig::St::BrokeOff && (rig_.st != Rig::St::Dropping || rig_.age > 1.1)) {
@@ -2552,7 +2812,8 @@ class World {
     const double flat = std::hypot(D.x, D.z);
     const double want = flat > 1e-6 ? std::atan2(D.z, D.x) : f.yaw;
     const double diff = wrapPi(want - f.yaw);
-    const double maxTurn = sp.turnMax * (1.0 + 0.55 * hunt) * f.agility;
+    double maxTurn = sp.turnMax * (1.0 + 0.55 * hunt) * f.agility;
+    if (primeval() && f.size > 400) maxTurn *= 1.0 + 1.3 * std::pow(std::sin(f.yaw), 2.0);  // whips round once it has begun to turn
     if (std::abs(diff) > 2.0 && f.turnLatch == 0) {
       // Swing toward whichever side has open water; schools share one side.
       const double mid = 0.5 * (sp.zLo + sp.zHi);
@@ -2644,6 +2905,7 @@ class World {
     f.pos.x = clampd(f.pos.x, -f.size * 0.75, kWorldW + f.size * 0.75);
     const double nz = f.pos.z + f.vel.z / kDepthUnits * kStep;
     f.pos.z = clampd(nz, std::min(f.pos.z, 0.45), std::max(f.pos.z, 1.05));
+    if (primeval() && f.sp == kKronosaurus) f.pos.z = std::min(f.pos.z, 0.76);
   }
 
   std::mt19937 rng_;
@@ -2676,6 +2938,8 @@ class World {
   double curious_ = 0;
   double frenzy_ = 0, frenzyTick_ = 0;  // seconds of feeding frenzy left; until its next burst of bubbles
   Vec3 frenzyAt_;
+  Ambush ambush_;
+  double ambushTimer_ = 1e9;  // seconds until the mosasaur's next attack
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -2752,9 +3016,10 @@ Payload sse(std::string_view event, std::string_view data) {
 std::string momentJson(const Moment& m, std::string_view kind) {
   std::string o = "{";
   if (!kind.empty()) { o += "\"kind\":\""; o += kind; o += "\","; }
-  if (m.kind == Moment::Kind::FlyTake) { o += "\"big\":"; o += m.big ? "true" : "false"; o += ','; }
+  if (m.kind == Moment::Kind::FlyTake || m.kind == Moment::Kind::Prey) { o += "\"big\":"; o += m.big ? "true" : "false"; o += ','; }
   o += "\"wx\":"; putNum(o, m.x, 1);
   o += ",\"wy\":"; putNum(o, m.y, 1);
+  if (m.kind == Moment::Kind::Ripple && m.big) o += ",\"power\":2.4";  // a shock wave
   o += ",\"t\":"; putNum(o, m.t, 3);
   o += '}';
   return o;
@@ -2776,6 +3041,8 @@ bool publishMoments(Hub& hub) {
       case Moment::Kind::Frenzy: hub.outbox.push_back({sse("tank", momentJson(m, "frenzy")), false}); break;
       case Moment::Kind::Puff: hub.outbox.push_back({sse("tank", momentJson(m, "puff")), false}); break;
       case Moment::Kind::WaterChange: hub.outbox.push_back({sse("tank", momentJson(m, "water_change")), false}); break;
+      case Moment::Kind::Prey: hub.outbox.push_back({sse("fishing", momentJson(m, "mosasaurus_prey")), false}); break;
+      case Moment::Kind::Breach: hub.outbox.push_back({sse("fishing", momentJson(m, "mosasaurus_strike")), false}); break;
     }
   }
   return true;
@@ -3057,6 +3324,12 @@ class Server {
           status = "409 Conflict";
           error = w.hasAngler() ? "a rig is already in the water" : "nobody fishes in this habitat";
         }
+      } else if (act == "mosasaurus_hunt") {
+        if (w.ambush()) publishMoments(hub_);
+        else {
+          status = "409 Conflict";
+          error = w.primeval() ? "the mosasaur is already hunting" : "no mosasaur in this habitat";
+        }
       } else if (act == "cycle_order") {
         w.cycleOrder();
         changed = true;
@@ -3079,6 +3352,7 @@ class Server {
         reply += "\",\"rig\":\"";
         reply += w.rigState();
         reply += '"';
+        if (w.primeval()) { reply += ",\"hunt\":\""; reply += w.ambushState(); reply += '"'; }
         if (care) { reply += ",\"raising\":"; w.putRaising(reply); }
         reply += '}';
       }

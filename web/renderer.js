@@ -12,7 +12,7 @@
   const GRID_U = 32;
   const GRID_V = 12;
   const TAU = Math.PI * 2;
-  const MODE = { CARANGIFORM: 0, RAJIFORM: 1, CHELONIAN: 2, GLIDER: 3, CEPHALOPOD: 4, CETACEAN: 5 };
+  const MODE = { CARANGIFORM: 0, RAJIFORM: 1, CHELONIAN: 2, GLIDER: 3, CEPHALOPOD: 4, CETACEAN: 5, PLESIOSAUR: 6 };
 
   // thick: half body width / length.  amp: head and tail sweep, waves along the body, envelope power.
   // pec: pectoral fin root u, v, radius, flutter.  gloss: wet-scale highlight.  beat: cruising tail-beat Hz.
@@ -57,6 +57,17 @@
     blue_whale:    { mode: 5, thick: 0.088, amp: [0.006, 0.070, 2.5, 1.90], pec: [0.68, 0.72, 0.20, 0.030], gloss: 0.26, beat: 0.16, lift: 0.050, matte: 2, lap: 0.42 },
     orca:          { mode: 5, thick: 0.108, amp: [0.010, 0.092, 2.7, 2.00], pec: [0.70, 0.74, 0.18, 0.030], gloss: 0.55, beat: 0.45, lift: 0.085, matte: 1, lap: 0.36 },
     dolphin:       { mode: 5, thick: 0.092, amp: [0.013, 0.100, 2.9, 2.00], pec: [0.68, 0.76, 0.16, 0.026], gloss: 0.55, beat: 1.00, lift: 0.080, matte: 1, lap: 0.36 },
+    // Cretaceous sea. bank: roll into a turn.  flex: how far a turn bends the body (a shell not at all).
+    mosasaurus:    { mode: 0, thick: 0.115, amp: [0.010, 0.105, 5.4, 1.55], pec: [0.64, 0.72, 0.10, 0.022], gloss: 0.36, beat: 0.28, lap: 0.28, matte: 2, trim: 0.34, bank: 0.42 },
+    // Plesiosaurs row with four wings. pec: where the neck begins, its sway, stroke of the wings, reach of a wing across its axis.
+    // limbs: shoulder and tip of the front wing, then of the hind wing (u, v).
+    elasmosaurus:  { mode: 6, thick: 0.098, amp: [0.002, 0.030, 3.4, 2.00], pec: [0.56, 0.026, 0.40, 0.085], gloss: 0.34, beat: 0.34, lap: 0.36, matte: 2, trim: 0.34, bank: 0.30, limbs: [0.535, 0.50, 0.385, 0.98, 0.285, 0.50, 0.145, 0.86] },
+    archelon:      { mode: 2, thick: 0.145, amp: [0.000, 0.00, 1.0, 1.0], pec: [0, 0, 0.1, 0],            gloss: 0.24, beat: 0.28, lap: 0.32, matte: 2, trim: 0.34 },
+    kronosaurus:   { mode: 6, thick: 0.130, amp: [0.006, 0.062, 4.0, 1.90], pec: [0.68, 0.007, 0.34, 0.090], gloss: 0.28, beat: 0.34, lap: 0.36, matte: 2, trim: 0.34, bank: 0.28, limbs: [0.63, 0.50, 0.435, 0.98, 0.29, 0.44, 0.115, 0.85] },
+    ichthyosaurus: { mode: 0, thick: 0.095, amp: [0.008, 0.125, 5.2, 2.60], pec: [0.66, 0.72, 0.09, 0.016], gloss: 0.65, beat: 1.55, lap: 0.20 },
+    // coil: the squid's rig turned round. The shell behind u = pec.x is rigid, the arms ahead of it stream out.
+    ammonite:      { mode: 4, thick: 0.150, amp: [0.000, 0.00, 1.0, 1.0], pec: [0.60, 0.050, 0, 1],       gloss: 0.42, beat: 0.40, lap: 0.20, flex: 0 },
+    xiphactinus:   { mode: 0, thick: 0.090, amp: [0.008, 0.125, 5.4, 2.40], pec: [0.70, 0.78, 0.09, 0.018], gloss: 0.92, beat: 1.45, lap: 0.20 },
   };
 
   // Colours are display-space; the shaders square them into approximate linear light.
@@ -119,12 +130,21 @@
     biolum:    { scatter: [0.008, 0.062, 0.148], murk: 0.90 },
   };
 
+  // The Tethys: warm, plankton-rich turquoise that sinks into emerald, under a golden sun.
+  const CRETACEOUS_LOOK = {
+    day:       { scatter: [0.020, 0.335, 0.345], sun: [1.06, 1.00, 0.82], ambient: [0.76, 0.97, 0.95], ray: [0.175, 0.215, 0.160], caustic: 0.95, murk: 0.66 },
+    sunset:    { scatter: [0.185, 0.230, 0.255], ray: [0.225, 0.150, 0.080], caustic: 0.75, murk: 0.75 },
+    deepnight: { scatter: [0.010, 0.074, 0.128], murk: 0.82 },
+    biolum:    { scatter: [0.008, 0.082, 0.120], murk: 0.82 },
+  };
+
   // Everything tied to the backdrop photo, in screen-local world units.
   // vents: where air escapes from the rocks.  surf: x, y, spread of the foam under breaking waves.
   // cave: x, y, radii of picard's cave, whose shade swallows whatever waits inside.
   // surface: where the photo shows the water ending (rivers); bubbles burst and motes stop there.
   // snow: share of drifting motes.  food: what the feed button drops.
   // still: file type of the photo.  abyss: no bottom to receive shadows or return light.
+  // afloat: the bottom lies too far below its giants for their shadows to reach it.
   // curtain: x range, foot and top of the wall of air bubbles.
   const HABITATS = {
     reef: {
@@ -158,6 +178,11 @@
       tank: "ocean", still: "jpg", look: OCEAN_LOOK, horizon: { landscape: 2, portrait: 2 },
       vents: {}, surf: {}, cave: null, snow: 1.25, food: "krill", abyss: true,
     },
+    cretaceous: {
+      tank: "cretaceous", still: "webp", look: CRETACEOUS_LOOK, horizon: { landscape: 0.610, portrait: 0.720 },
+      vents: { spock: [[512, 1190], [905, 1330]], scotty: [[245, 1455], [1430, 1440]], picard: [[650, 1500], [760, 1105]] },
+      surf: {}, cave: null, snow: 1.1, food: "krill", afloat: true,
+    },
   };
 
   // How the water of each habitat moves. Speeds are world units / s and point away from picard's waterfall.
@@ -173,12 +198,14 @@
     reef:    { waves: 24, drift: 9, cycle: 2.60, falls: [0, 0], refract: 0.45, shimmer: 0.20, foam: 0.0, weed: 0.0, weedHz: 0.20, bed: 7, web: 0.50, swell: 5, veins: 0, specks: 0, streaks: 0, froth: 0 },
     amazon:  { waves: 34, drift: 13, cycle: 2.30, falls: [84, 30], refract: 0.75, shimmer: 0.46, foam: 0.7, weed: 8.5, weedHz: 0.17, bed: 11, web: 0.80, swell: 4, veins: 0, specks: 0, streaks: 0, froth: 0 },
     ocean:   { waves: 52, drift: 20, cycle: 2.80, falls: [0, 0], refract: 1.25, shimmer: 0.55, foam: 0.0, weed: 0.0, weedHz: 0.12, bed: 14, web: 0.00, swell: 26, veins: 0, specks: 0, streaks: 0, froth: 0 },
+    cretaceous: { waves: 50, drift: 19, cycle: 2.70, falls: [0, 0], refract: 1.15, shimmer: 0.52, foam: 0.0, weed: 10.0, weedHz: 0.15, bed: 13, web: 0.70, swell: 15, veins: 0, specks: 0, streaks: 0, froth: 0 },
   };
 
   // Which parts of each photo move, outlined in image fractions as [weight, x, y, x, y, ...].
   // surface: seen from below, carried by the current (the trees above it only ripple).  falls: white water.
   // fixed: logs and stones among the weeds, too green for colour alone to tell apart.
   // far: height at which the surface meets its horizon.  trim: leaves cut off by the frame stay put there.
+  // crinoids: sea lilies among the stones; they sway whatever their colour, so they are outlined closely.
   // weed: where plants grow; colour decides which pixels are leaves.  bed: stone, sand and wood, which never move.
   const SCENERY = {
     genryu_spock: {
@@ -278,6 +305,29 @@
     ocean_spock: { far: 0.40, surface: [[1, 0, 0, 1, 0, 1, 0.40, 0, 0.40]] },
     ocean_scotty: { far: 0.42, surface: [[1, 0, 0, 1, 0, 1, 0.42, 0, 0.42]] },
     ocean_picard: { far: 0.32, surface: [[1, 0, 0, 1, 0, 1, 0.32, 0, 0.32]] },
+    cretaceous_spock: {
+      far: 0.34, kelp: true,
+      surface: [[1, 0, 0, 1, 0, 1, 0.34, 0.41, 0.34, 0.38, 0.25, 0.30, 0.235, 0.22, 0.235, 0.21, 0.10, 0.13, 0.075, 0.05, 0.09, 0, 0.13]],
+      weed: [[1, 0, 0.12, 0.06, 0.09, 0.13, 0.08, 0.215, 0.13, 0.215, 0.20, 0.12, 0.22, 0.13, 0.39, 0.20, 0.42, 0.20, 0.495, 0.11, 0.51, 0, 0.50],
+        [1, 0.12, 0.25, 0.34, 0.24, 0.36, 0.29, 0.29, 0.34, 0.285, 0.49, 0.13, 0.50], [0.8, 0.30, 0.34, 0.395, 0.33, 0.38, 0.48, 0.30, 0.49]],
+      crinoids: [[0.42, 0.185, 0.565, 0.205, 0.55, 0.23, 0.58, 0.215, 0.615, 0.19, 0.615], [0.42, 0.255, 0.57, 0.275, 0.555, 0.30, 0.585, 0.28, 0.615, 0.26, 0.605],
+        [0.42, 0.295, 0.60, 0.315, 0.585, 0.33, 0.62, 0.315, 0.645, 0.30, 0.635], [0.36, 0.523, 0.57, 0.545, 0.555, 0.565, 0.585, 0.555, 0.60, 0.53, 0.60]],
+      bed: [[1, 0, 0.53, 0.14, 0.52, 0.20, 0.50, 0.42, 0.51, 0.43, 0.53, 0.50, 0.56, 0.52, 0.60, 0.575, 0.615, 0.60, 0.69, 0.65, 0.76, 0.68, 0.81, 0.78, 0.82, 0.84, 0.90, 1, 0.93, 1, 1, 0, 1]],
+    },
+    cretaceous_scotty: {
+      far: 0.40, kelp: true,
+      surface: [[1, 0, 0, 1, 0, 1, 0.40, 0, 0.40]],
+      weed: [[1, 0.145, 0.91, 0.15, 0.86, 0.18, 0.845, 0.18, 0.89, 0.165, 0.915], [1, 0.05, 1, 0.06, 0.92, 0.08, 0.92, 0.08, 1], [1, 0.915, 0.90, 0.92, 0.80, 0.955, 0.79, 0.95, 0.90], [0.8, 0.83, 1, 0.85, 0.925, 0.875, 0.94, 0.88, 1]],
+      bed: [[1, 0, 0.86, 0.09, 0.86, 0.15, 0.91, 0.22, 0.90, 0.30, 0.935, 0.38, 0.97, 0.50, 0.93, 0.62, 0.90, 0.72, 0.86, 0.85, 0.82, 1, 0.76, 1, 1, 0, 1]],
+    },
+    cretaceous_picard: {
+      far: 0.32, kelp: true,
+      surface: [[1, 0, 0, 1, 0, 1, 0.115, 0.90, 0.14, 0.84, 0.18, 0.74, 0.20, 0.60, 0.235, 0.52, 0.275, 0.49, 0.31, 0, 0.32]],
+      weed: [[1, 0.755, 0.215, 0.76, 0.20, 0.80, 0.19, 0.86, 0.19, 0.85, 0.21, 0.80, 0.225], [1, 0.735, 0.355, 0.745, 0.325, 0.80, 0.345, 0.785, 0.365], [1, 0.67, 0.545, 0.68, 0.515, 0.74, 0.525, 0.755, 0.565, 0.72, 0.575],
+        [1, 0.50, 0.59, 0.51, 0.565, 0.55, 0.57, 0.56, 0.60, 0.53, 0.605], [0.8, 0.42, 0.52, 0.44, 0.50, 0.47, 0.475, 0.51, 0.475, 0.51, 0.50]],
+      crinoids: [[0.40, 0.695, 0.665, 0.715, 0.648, 0.735, 0.662, 0.73, 0.677, 0.705, 0.677], [0.40, 0.90, 0.575, 0.925, 0.562, 0.942, 0.575, 0.935, 0.587, 0.91, 0.587]],
+      bed: [[1, 0.36, 1, 0.42, 0.88, 0.43, 0.62, 0.45, 0.58, 0.43, 0.55, 0.45, 0.51, 0.51, 0.48, 0.50, 0.30, 0.57, 0.285, 0.58, 0.255, 0.70, 0.225, 0.80, 0.215, 0.86, 0.20, 0.88, 0.17, 0.94, 0.14, 1, 0.12, 1, 1]],
+    },
   };
 
   // ------------------------------------------------------------------ shaders
@@ -458,6 +508,7 @@
     uniform float uFrenzy;     // 0 calm .. 1 fighting for its life
     uniform vec2 uPuff;        // pufferfish: 0 slim .. 1 ball; radius of the ball / length
     uniform float uLift;       // cetaceans: resting height of the flukes
+    uniform vec4 uLimb[2];     // plesiosaurs: shoulder and tip of the front and the hind wing
     varying vec2 vUv;          // body uv
     varying vec2 vTex;
     varying vec2 vWorld;
@@ -546,6 +597,30 @@
         p.y += neck * 0.010 * sin(uPhase + 0.8);
         along = p.x - aMesh.x;
         up = p.y - 0.010 * sin(uPhase - 0.5) * g;
+      } else if (uSwimMode > 5.5) {
+        // Plesiosaur: four wings fly it through the water, the hind pair half a beat behind; the neck snakes ahead.
+        vec2 p = vec2(aMesh.x, up);
+        float g = mix(0.50, 1.0, clamp(uSpeedNorm, 0.0, 1.2));
+        for (int i = 0; i < 2; i++) {
+          float ph = uPhase - 2.2 * float(i);
+          vec2 root = vec2(uLimb[i].x, (0.5 - uLimb[i].y) * aspect), tip = vec2(uLimb[i].z, (0.5 - uLimb[i].w) * aspect);
+          flipper(p, lat, root, tip, uPec.w, -sin(ph) * uPec.z * g, cos(ph));
+        }
+        float neck = max(0.0, aMesh.x - uPec.x) / (1.0 - uPec.x);
+        float reach = neck * neck * (3.0 - 2.0 * neck), curl = 5.2 * neck - uPhase;
+        p.y += reach * uPec.y * (sin(curl) + 0.35 * sin(1.7 * curl + 0.8));
+        lat += reach * uPec.y * 1.3 * sin(0.8 * curl - 1.1);
+        along = p.x - aMesh.x;
+        up = p.y - 0.007 * sin(uPhase - 0.5) * g;
+      } else if (uSwimMode > 3.5 && uSwimMode < 4.5 && uPec.w > 0.5) {
+        // Ammonite: the coil is stone; head and arms, ahead of it, give way to the jet and stream along.
+        float arms = smoothstep(uPec.x, 1.0, aMesh.x), head = smoothstep(0.50, 0.68, aMesh.x);
+        float jet = sin(uPhase), own = v * 9.0 + sin(v * 27.0) * 0.9;     // each arm keeps its own time
+        float axis = 0.13 * aspect;                                         // half height of the crown of arms, below the middle
+        up = mix(up, -axis + (up + axis) * (1.03 - 0.17 * jet), arms);
+        up += arms * uPec.y * (0.75 * sin(5.5 * aMesh.x - uPhase) + 0.45 * sin(9.0 * aMesh.x - 2.0 * uPhase + own));
+        lat += arms * uPec.y * 1.2 * sin(7.0 * aMesh.x - 2.0 * uPhase + own + 1.1);
+        along += head * 0.010 * jet + arms * 0.028 * jet;
       } else if (uSwimMode > 3.5 && uSwimMode < 4.5) {
         // Squid, mantle first: the mantle pumps, its side fins ripple and the arms trail loosely behind.
         float arms = smoothstep(uPec.x, 1.0, s);
@@ -563,7 +638,7 @@
         float edge = smoothstep(0.45, 1.0, abs(v - 0.5) * 2.0);
         lat += edge * mantle * uPec.z * sin(15.0 * s - 3.0 * uPhase);
         up += edge * mantle * uPec.z * 0.30 * sin(15.0 * s - 3.0 * uPhase + 1.2);
-      } else if (uSwimMode > 4.5) {
+      } else if (uSwimMode > 4.5 && uSwimMode < 5.5) {
         // Flippers steer: they sweep slowly at the shoulder, half a beat behind the tail.
         vec2 d = vec2(aMesh.x - uPec.x, (v - uPec.y) * aspect);
         float blade = smoothstep(0.55, 0.95, v) * smoothstep(uPec.z, 0.0, abs(d.x)) * uPec.w;
@@ -610,7 +685,7 @@
 
       vec3 p, f, u, o;
       float ds = (s - PIVOT) / 12.0;
-      if (uSwimMode > 4.5) {
+      if (uSwimMode > 4.5 && uSwimMode < 5.5) {
         // Vertical stroke plus a sideways lean into the turn, walked along the spine in three dimensions.
         vec3 joint = vec3(0.0);
         for (int i = 0; i < 12; i++) {
@@ -1101,6 +1176,10 @@
     weed = boxBlur(weed, w, h, 3, 2);
     const fixed = boxBlur(paint(scenery.fixed), w, h, 1, 2);
     for (let p = 0; p < size; p++) weed[p] *= 1 - step(0.02, 0.50, fixed[p]);
+    if (scenery.crinoids) {
+      const lilies = boxBlur(paint(scenery.crinoids), w, h, 2, 2);
+      for (let p = 0; p < size; p++) weed[p] = Math.max(weed[p], lilies[p]);
+    }
     const out = new Uint8Array(size * 4);
     for (let p = 0; p < size; p++) {
       out[p * 4] = surface[p] * 255;
@@ -1113,7 +1192,8 @@
 
   // A cut-out shown larger than life betrays its stair-stepped mask and the dark seam along it. The mask is
   // drawn in and rounded off by about two pixels, and the seam takes its colour from the skin just inside.
-  function smoothEdge(img, scale) {
+  // trim: coverage at which the new edge begins; lower values spare teeth and claws.
+  function smoothEdge(img, scale, trim = 0.52) {
     const w = Math.round(img.width * scale), h = Math.round(img.height * scale), size = w * h, r = Math.max(1, Math.round(1.5 * scale));
     const canvas = document.createElement("canvas");
     canvas.width = w;
@@ -1136,7 +1216,7 @@
     }
     const soft = boxBlur(alpha, w, h, r, 2);
     for (let i = 0; i < size; i++) {
-      const k = Math.min(1, Math.max(0, (soft[i] - 0.52) / 0.42));
+      const k = Math.min(1, Math.max(0, (soft[i] - trim) / 0.42));
       px[i * 4 + 3] = Math.min(alpha[i], k * k * (3 - 2 * k)) * 255;
     }
     ctx.putImageData(pixels, 0, 0);
@@ -1350,7 +1430,7 @@
       this.sprites.set(key, sprite);
       try {
         const img = await loadImage(`assets/fish/${key}.png`);
-        const cut = sprite.spec.matte ? smoothEdge(img, sprite.spec.matte) : img;
+        const cut = sprite.spec.matte ? smoothEdge(img, sprite.spec.matte, sprite.spec.trim) : img;
         this._sculpt(sprite, cut);
         sprite.source = cut;
         if (!this.lost) this._uploadSprite(sprite);
@@ -1539,7 +1619,8 @@
       const ripples = new Float32Array(16);
       scene.ripples.slice(-4).forEach((r, i) => {
         const k = r.age / 1.7;
-        ripples.set([r.x, r.y, 14 + r.age * 150, k < 1 ? (1 - k) * (1 - k) * Math.min(1, r.age * 9) : 0], i * 4);
+        const power = r.power || 1;            // > 1: a shock wave runs farther and hits harder
+        ripples.set([r.x, r.y, 14 + r.age * 150 * power, k < 1 ? (1 - k) * (1 - k) * Math.min(1, r.age * 9) * (0.3 + 0.7 * power) : 0], i * 4);
       });
       const L = this.look;
       this.shared = {
@@ -1567,8 +1648,9 @@
       gl.bindTexture(gl.TEXTURE_2D, this.tankTexture);
 
       this._screenPass(this.programs.backdrop);
-      if (!HABITATS[this.habitat].abyss) this._particles(this._shadows(scene.fish));
+      if (!HABITATS[this.habitat].abyss && !HABITATS[this.habitat].afloat) this._particles(this._shadows(scene.fish));
       this._particles(this._current(t, false));
+      this._particles(this._shock(t, scene.bursts || []));
       const rig = scene.rig;
       if (rig) {
         // The line hangs at the depth of the bait: nearer fish pass in front of it.
@@ -1583,6 +1665,7 @@
       this._particles(this._ambient(t, scene.foods));
       this._particles(this._curtain(t));
       if (HABITATS[this.habitat].abyss) this._wake(t, scene.fish);
+      if (this.habitat === "cretaceous") this._chase(t, scene.fish);
       this._particles(this._stir(t, rig, scene.bursts || []));
       this._particles(this._surge(t, scene.tank));
       this._screenPass(this.programs.air);
@@ -1698,14 +1781,15 @@
           gl.uniform4fv(u.uPec, spec.pec);
           gl.uniform1f(u.uSwimMode, spec.mode);
           gl.uniform1f(u.uGloss, spec.gloss);
+          if (spec.limbs) gl.uniform4fv(u.uLimb, spec.limbs);
           gl.uniform1f(u.uSat, this.look.sat * (spec.vivid || 1));
         }
         const len = ReefRenderer.drawnLength(f);
         const cos = Math.cos(f.yaw), sin = Math.sin(f.yaw);
-        const bank = spec.mode === MODE.RAJIFORM ? 0.42 : spec.mode === MODE.CHELONIAN ? 0.30 : spec.mode === MODE.CETACEAN ? 0.34 : 0.10;
+        const bank = spec.mode === MODE.RAJIFORM ? 0.42 : spec.mode === MODE.CHELONIAN ? 0.30 : spec.mode === MODE.CETACEAN ? 0.34 : spec.bank || 0.10;
         gl.uniform3f(u.uPos, f.x, f.y, len);
         gl.uniform1f(u.uPhase, f.phase);
-        gl.uniform1f(u.uBend, f.bend * (spec.mode === MODE.RAJIFORM ? 0.25 : spec.mode === MODE.CHELONIAN ? 0.12 : 1));
+        gl.uniform1f(u.uBend, f.bend * (spec.mode === MODE.RAJIFORM ? 0.25 : spec.mode === MODE.CHELONIAN ? 0.12 : spec.flex ?? 1));
         gl.uniform1f(u.uSpeedNorm, f.effort);
         gl.uniform1f(u.uFrenzy, f.frenzy || 0);
         gl.uniform2f(u.uPuff, spec.ball ? f.puff || 0 : 0, spec.ball || 0.3);
@@ -1878,6 +1962,38 @@
         const u = tail ? -0.50 - 0.05 * h(1) : 0.10 + 0.14 * h(1), v = tail ? 0.075 + 0.05 * h(2) : 0.10 + 0.03 * h(2);
         if (this.plume.length < 1200) this.plume.push({ x: whale.x + c * u * len, y: whale.y + v * len, seed: n % 997, t0: n * LATTICE, r: 0.9 + 1.5 * h(3) ** 2, life: 2.2 + 2.6 * h(4), down: 16 * h(5), vx: c * 34 });
       }
+    }
+
+    // A mosasaur leaves a few bubbles when it cruises, and a boiling trail when it charges.
+    _chase(t, fish) {
+      const m = fish.find(f => f.sp === "mosasaurus");
+      if (!m || this.plumeClock === null || t < this.plumeClock || t - this.plumeClock > 1) return;
+      const len = ReefRenderer.drawnLength(m), LATTICE = 1 / 60, rage = m.frenzy || 0, each = 1 + Math.round(5 * rage);
+      const fx = Math.cos(m.yaw) * Math.cos(m.pitch), fy = -Math.sin(m.pitch);
+      for (let n = Math.floor(this.plumeClock / LATTICE) + 1, end = Math.floor(t / LATTICE); n <= end; n++) for (let i = 0; i < each; i++) {
+        const h = k => hash((n % 99991) * 1.71 + k * 13.3 + i * 5.9);
+        if (rage < 0.1 && h(9) < 0.65) continue;
+        const u = h(0) < 0.55 ? -0.46 - 0.10 * h(1) : h(0) < 0.8 ? 0.02 + 0.14 * h(1) : 0.30 + 0.12 * h(1), off = (h(2) - 0.42) * (0.10 + 0.05 * rage);
+        if (this.plume.length < 1200) this.plume.push({ x: m.x + (fx * u - fy * off) * len, y: m.y + (fy * u + Math.abs(fx) * off) * len, seed: n % 997 + i, t0: n * LATTICE,
+          r: 0.9 + (1.5 + 3.6 * rage) * h(3) ** 2, life: 1.6 + 2.0 * h(4), down: 16 * h(5) + 60 * rage * (h(6) - 0.4), vx: Math.cos(m.yaw) * (34 + 60 * rage * h(7)) });
+      }
+    }
+
+    // Rings of the strike and of struggling prey, spreading over the surface as seen from below.
+    _shock(t, bursts) {
+      this.shocks = (this.shocks || []).filter(s => t - s.t0 < s.life && t >= s.t0 - 0.5);
+      for (const b of bursts) {
+        if (b.kind === "mosasaurus_strike") for (let i = 0; i < 4; i++) this.shocks.push({ x: b.x, y: b.y + 6, t0: b.t + i * 0.17, life: 1.9, reach: 760 - i * 110, alpha: 0.66 - i * 0.11 });
+        else if (b.kind === "mosasaurus_prey") this.shocks.push({ x: b.x, y: b.y - 6, t0: b.t, life: 1.5, reach: b.big ? 210 : 120, alpha: b.big ? 0.62 : 0.42 });
+      }
+      const out = [];
+      for (const s of this.shocks) {
+        const k = (t - s.t0) / s.life;
+        if (k <= 0) continue;
+        const r = 20 + s.reach * k ** 0.62;
+        if (this._visible(s.x, s.y, r)) out.push(s.x, s.y, r, r * 0.24, 9, s.alpha * (1 - k) ** 1.4 * Math.min(1, k * 12), 0, 0.9);
+      }
+      return out;
     }
 
     // What a river carries: threads of aerated water, sunlit specks, scraps of leaf and the froth of the
@@ -2056,6 +2172,7 @@
         // A rise breaks the surface; a take in midwater only stirs it.
         if (b.kind === "water_change") continue;
         if (b.kind === "gulp" || b.kind === "puff" || b.kind === "frenzy") { this._breathe(b, born); continue; }
+        if (b.kind === "mosasaurus_strike" || b.kind === "mosasaurus_prey") { this._breach(b, born); continue; }
         const rise = b.kind === "fly_take" && !b.big, splash = b.kind === "splash" || rise;
         const n = rise ? 150 : splash ? 110 : b.kind === "strike" || b.kind === "fly_take" ? 90 : b.kind === "fly_cast" ? 9 : 30;
         for (let i = 0; i < n; i++) {
@@ -2081,6 +2198,18 @@
         out.push(x, y, r, r * (p.r > 3 ? 0.86 : 1), p.r > 3.6 && p.seed % 3 ? 1 : 7, fade * (p.r > 3 ? 0.80 : 0.66), p.seed, 0.9);
       }
       return out;
+    }
+
+    // Struggling prey, or twenty tonnes of reptile breaking the surface: air is torn down in a boiling cloud.
+    _breach(b, born) {
+      const strike = b.kind === "mosasaurus_strike", n = strike ? 1050 : b.big ? 70 : 26;
+      if (strike && this.plume.length > 150) this.plume.splice(0, this.plume.length - 150);     // the burst comes first
+      for (let i = 0; i < n; i++) {
+        const h = k => hash(i * 3.17 + k * 9.7 + (b.t * 7.7) % 1000);
+        if (!strike) { born(b.x + (h(1) - 0.5) * 120 * h(2), b.y + 14 * h(3), i, { r: 1.1 + 3.4 * h(4) ** 2, life: 0.8 + 1.5 * h(5), down: 20 + 120 * h(6) ** 1.6, vx: (h(7) - 0.5) * 120 }); continue; }
+        const a = Math.PI * h(1), force = 60 + 540 * h(2) ** 1.8;
+        born(b.x + (h(3) - 0.5) * 240, b.y + 90 * h(4) ** 2, i, { t0: b.t + 0.45 * h(8) ** 2, r: 1.8 + 14 * h(5) ** 3.2, life: 1.5 + 2.9 * h(6), vx: Math.cos(a) * force * 1.5, down: Math.sin(a) * force * 0.75 });
+      }
     }
 
     // Bubbles of the raised tank: a pirarucu's breath, a frightened puffer, a feeding frenzy.

@@ -13,7 +13,7 @@
   const $ = id => document.getElementById(id);
   const canvas = $("reef"), dock = $("dock"), syncDot = $("sync-dot");
   const btnOrder = $("btn-order"), btnFeed = $("btn-feed"), btnAudio = $("btn-audio");
-  const btnPin = $("btn-pin"), btnQuit = $("btn-quit"), btnCast = $("btn-cast");
+  const btnPin = $("btn-pin"), btnQuit = $("btn-quit"), btnCast = $("btn-cast"), btnHunt = $("btn-hunt");
   const volume = $("volume"), caption = $("caption");
 
   const HOME = "genryu";
@@ -110,9 +110,11 @@
     mark("light", meta.lighting);
     mark("habitat", meta.habitat);
     mark("sound", meta.sound);
-    btnFeed.textContent = meta.flow ? "虫流し" : meta.lure || meta.habitat === "ocean" ? "撒き餌" : "餌やり";
+    btnFeed.textContent = meta.flow ? "虫流し" : meta.lure || meta.habitat === "ocean" || meta.habitat === "cretaceous" ? "撒き餌" : "餌やり";
     btnCast.textContent = meta.lure === "aoriika" ? "イカ投入" : "フライ投入";
     btnCast.title = CAST_TITLES[meta.lure] || "この海では釣りをしません";
+    btnCast.hidden = meta.habitat === "cretaceous";     // nobody fishes there: the mosasaur does
+    btnHunt.hidden = !btnCast.hidden;
     showCast();
     btnOrder.title = `3台の左右の並び順を切り替えます（いま: ${meta.order.join(" → ")}）`;
     $("engine-badge").textContent = `${meta.engine} · ${meta.sim_hz}Hz`;
@@ -128,6 +130,8 @@
   function showCast() {
     const off = !meta?.lure || !!snapshots[snapshots.length - 1]?.rig;
     if (btnCast.disabled !== off) btnCast.disabled = off;
+    const busy = !!snapshots[snapshots.length - 1]?.hunt;
+    if (btnHunt.disabled !== busy) btnHunt.disabled = busy;
   }
 
   function applyFrame(frame) {
@@ -140,6 +144,7 @@
       f: new Map(frame.f.map(([id, x, y, floats, vx]) => [id, [x, y, floats, vx]])),
       rig: frame.rig || null,
       tank: frame.raising?.tank || null,
+      hunt: frame.hunt || null,
     });
     if (snapshots.length > 45) snapshots.shift();
     if (frame.raising) showCare(frame.raising);
@@ -164,7 +169,7 @@
     });
     on("meta", applyMeta);
     on("frame", applyFrame);
-    on("ripple", r => ripples.push({ x: r.wx, y: r.wy, t: r.t }));
+    on("ripple", r => ripples.push({ x: r.wx, y: r.wy, t: r.t, power: r.power || 1 }));
     for (const name of ["fishing", "tank"]) on(name, e => { if (renderer) moments.push(e); else sound(e); });
     source.onerror = () => {
       setOnline(false);
@@ -197,6 +202,8 @@
     else if (ev.kind === "water_change") audio.triggerWaterChange();
     else if (ev.kind === "puff") audio.triggerPuff();
     else if (ev.kind === "gulp") audio.triggerDrop();
+    else if (ev.kind === "mosasaurus_strike") audio.triggerMosasaurusStrike();
+    else if (ev.kind === "mosasaurus_prey" && ev.big) audio.triggerRigSplash();
   }
 
   // Moments are held until the delayed picture reaches them, so sight and sound land together.
@@ -208,11 +215,14 @@
       moments.splice(i, 1);
       if (Math.abs(t - e.t) > 1) continue;      // the window was asleep
       sound(e);
+      if (e.kind === "mosasaurus_strike") announce("モササウルス急襲！", e.wx);
+      else if (e.kind === "mosasaurus_prey" && e.big) announce("水面に獲物の気配…", e.wx);
       due.push({ kind: e.kind, big: !!e.big, x: e.wx, y: e.wy, t: e.t });
     }
     return due;
   }
 
+  const RAGE = { SURGE: 0.8, STRIKE: 1, RETREAT: 0.25 };      // the mosasaur's ambush
   const FRENZY = { STRIKE: 0.8, FIGHTING: 1, LANDED: 0.75, BROKE_OFF: 0.35 };
 
   // Pose of whatever hangs free on the line; the caller moves it so that its nose sits on the knot.
@@ -305,10 +315,13 @@
     if (key === captionFor) return;
     captionFor = key;
     if (!key) return;
-    // Only the monitor where it happens tells the story; the neighbours stay calm.
+    announce(key, rig.tx);
+  }
+  // Only the monitor where it happens tells the story; the neighbours stay calm.
+  function announce(text, wx) {
     const v = meta.screens[SCREEN];
-    if (rig.tx < v.x || rig.tx >= v.x + v.w) return;
-    caption.textContent = key;
+    if (wx < v.x || wx >= v.x + v.w) return;
+    caption.textContent = text;
     caption.classList.add("on");
     clearTimeout(captionTimer);
     captionTimer = setTimeout(hideCaption, 3000);
@@ -373,10 +386,11 @@
       if (facing > 0.3) {
         const own = vx - meta.flow * 0.8;        // through the water, not over the ground
         const climb = Math.atan2(-vy, Math.max(meta.flow ? 40 : 24, Math.abs(own) / facing));
-        const limit = id === kid && frenzy ? 1.25 : 0.75;    // a hooked fish is stood on its tail by the line
+        // A hooked fish is stood on its tail by the line; a mosasaur surges up steeply; an ammonite hangs level.
+        const limit = (id === kid && frenzy) || c.sp === "mosasaurus" ? 1.25 : c.sp === "ammonite" ? 0.10 : 0.75;
         m.pitch += (Math.max(-limit, Math.min(limit, climb)) * 0.9 - m.pitch) * (1 - Math.exp(-dt / 0.14));
       }
-      m.frenzy += ((id === kid ? frenzy : c.sp === "piranha" ? wild : 0) - m.frenzy) * (1 - Math.exp(-dt / 0.18));
+      m.frenzy += ((id === kid ? frenzy : c.sp === "piranha" ? wild : c.sp === "mosasaurus" ? RAGE[A.hunt?.st] || 0 : 0) - m.frenzy) * (1 - Math.exp(-dt / 0.18));
       scene.fish.push({
         id, sp: c.sp, size: c.sz, x, y, z: mix(a[3], b[3], k),
         phase, bend: mix(a[7], b[7], k), yaw, pitch: m.pitch, effort: m.effort, frenzy: m.frenzy,
@@ -392,7 +406,7 @@
     for (let j = ripples.length - 1; j >= 0; j--) {
       const age = t + DELAY - ripples[j].t;   // the splash answers the click immediately
       if (age > 1.8 || age < -2) ripples.splice(j, 1);
-      else if (age >= 0) scene.ripples.push({ x: ripples[j].x, y: ripples[j].y, age });
+      else if (age >= 0) scene.ripples.push({ x: ripples[j].x, y: ripples[j].y, age, power: ripples[j].power });
     }
     return scene;
   }
@@ -602,6 +616,7 @@
     btn.addEventListener("click", () => send({ action: "sound", sound: btn.dataset.sound }));
   });
   btnCast.addEventListener("click", () => send({ action: "cast_fly" }));
+  btnHunt.addEventListener("click", () => send({ type: "mosasaurus_hunt" }));
   btnOrder.addEventListener("click", () => send({ action: "cycle_order" }));
   btnFeed.addEventListener("click", () => feed(innerWidth * (0.3 + 0.4 * Math.random()), innerHeight * 0.16));
 
@@ -639,7 +654,7 @@
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "m" || e.key === "M") btnAudio.click();
     else if (e.key === "f" || e.key === "F") btnFeed.click();
-    else if (e.key === "i" || e.key === "I") btnCast.click();
+    else if (e.key === "i" || e.key === "I") (btnHunt.hidden ? btnCast : btnHunt).click();
     else if ((e.key === "k" || e.key === "K") && !btnCare.hidden) btnCare.click();
     else if (e.key === "Escape") {
       if (drawer.classList.contains("open")) openDrawer(false);

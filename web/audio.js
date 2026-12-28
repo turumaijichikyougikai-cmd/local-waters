@@ -664,6 +664,60 @@ class AquariumAudioEngine {
     }
   }
 
+  // Mosasaurus breaks the surface: a chest-deep blow, a guttural roar under water, then the crash and hiss of falling water
+  triggerMosasaurusStrike() {
+    this.init();
+    if (!this.ctx || !this.enabled || this.ctx.state !== "running") return;
+    const ctx = this.ctx, now = ctx.currentTime;
+    // 1) Impact
+    const blow = ctx.createOscillator(), bg = ctx.createGain();
+    blow.type = "sine";
+    blow.frequency.setValueAtTime(96, now);
+    blow.frequency.exponentialRampToValueAtTime(27, now + 0.75);
+    bg.gain.setValueAtTime(0.0001, now);
+    bg.gain.linearRampToValueAtTime(0.50, now + 0.02);
+    bg.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
+    blow.connect(bg); bg.connect(this.dryBus); bg.connect(this.wetBus);
+    blow.start(now); blow.stop(now + 1.0);
+
+    // 2) Roar: two rough voices beating against each other behind a moving throat
+    const throat = ctx.createBiquadFilter(), rg = ctx.createGain();
+    throat.type = "lowpass";
+    throat.Q.value = 3.2;
+    throat.frequency.setValueAtTime(190, now + 0.08);
+    throat.frequency.linearRampToValueAtTime(560, now + 0.42);
+    throat.frequency.exponentialRampToValueAtTime(130, now + 1.7);
+    rg.gain.setValueAtTime(0.0001, now + 0.08);
+    rg.gain.linearRampToValueAtTime(0.13, now + 0.34);
+    rg.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
+    for (const f of [58, 61.5]) {
+      const osc = ctx_osc(ctx, "sawtooth");
+      osc.frequency.setValueAtTime(f, now + 0.08);
+      osc.frequency.linearRampToValueAtTime(f * 1.35, now + 0.45);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.72, now + 1.75);
+      osc.connect(throat);
+      osc.start(now + 0.08); osc.stop(now + 1.85);
+    }
+    throat.connect(rg); rg.connect(this.dryBus); rg.connect(this.wetBus);
+
+    // 3) Water thrown up, then the hiss of a cloud of air
+    for (const [delay, from, to, dur, amp, q] of [[0, 1500, 260, 0.9, 0.42, 0.7], [0.22, 3400, 900, 2.3, 0.10, 0.5]]) {
+      const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain(), t0 = now + delay;
+      src.buffer = this._pinkBuf;
+      src.loop = true;
+      bp.type = "bandpass";
+      bp.Q.value = q;
+      bp.frequency.setValueAtTime(from, t0);
+      bp.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(amp, t0 + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(bp); bp.connect(g); g.connect(this.dryBus); g.connect(this.wetBus);
+      src.start(t0, Math.random()); src.stop(t0 + dur + 0.05);
+    }
+    for (let i = 0; i < 16; i++) setTimeout(() => this._playBubble(0.45 + Math.random() * 0.8, 1.3), 160 + i * 85);
+  }
+
   // Delicate fly-line cast landing ("Chapo!") on mountain river surface
   triggerFlyCast() {
     this.init();
