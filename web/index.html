@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>艦隊大水槽</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main id="stage" aria-label="3台連結・艦隊大水槽">
+    <img id="tank-bg" alt="水槽の海中風景" draggable="false" />
+    <canvas id="reef" aria-hidden="true"></canvas>
+  </main>
+
+  <p id="caption" class="caption" role="status"></p>
+
+  <nav id="dock" class="hidden" aria-label="水槽の操作">
+    <div class="dock-row" role="group" aria-label="水辺と釣り">
+      <span class="dock-group">
+        <span id="screen-badge" class="title-tag">艦隊大水槽</span>
+        <span id="sync-dot" class="sync-dot" role="status" aria-label="同期待ち" title="3台同期状態"></span>
+        <span id="engine-badge" class="engine-badge">C++20 · 60Hz</span>
+      </span>
+
+      <div class="dock-group" role="group" aria-label="水辺の種類">
+        <button class="seg" data-habitat="genryu" type="button" aria-pressed="false" title="ブナの森の源流とドライフライ">月山源流</button>
+        <button class="seg" data-habitat="kushiro" type="button" aria-pressed="false" title="湿原の川とイトウ">釧路湿原</button>
+        <button class="seg" data-habitat="iso" type="button" aria-pressed="false">日本の磯</button>
+        <button class="seg" data-habitat="reef" type="button" aria-pressed="false">南国珊瑚</button>
+      </div>
+
+      <div class="dock-group" role="group" aria-label="照明">
+        <button class="seg" data-light="day" type="button" aria-pressed="false">陽光</button>
+        <button class="seg" data-light="sunset" type="button" aria-pressed="false">夕凪</button>
+        <button class="seg" data-light="deepnight" type="button" aria-pressed="false">深海</button>
+        <button class="seg" data-light="biolum" type="button" aria-pressed="false">発光</button>
+      </div>
+
+      <div class="dock-group">
+        <button id="btn-cast" class="icon-btn" type="button" aria-keyshortcuts="I" title="ドライフライを流してライズを誘う (I)" disabled>フライ投入</button>
+        <button id="btn-feed" class="icon-btn" type="button" aria-keyshortcuts="F" title="餌をまく (F)。水中をクリックした場所にもまけます">虫流し</button>
+      </div>
+
+      <div class="dock-group">
+        <button id="btn-order" class="icon-btn" type="button" title="3台の左右の並び順を切り替えます（全機に反映）">並順</button>
+      </div>
+    </div>
+
+    <div class="dock-row" role="group" aria-label="音響と表示">
+      <div class="dock-group" role="group" aria-label="音の風景（全機に反映）">
+        <button class="seg" data-sound="keiryu" type="button" aria-pressed="false" title="澄んだせせらぎとカジカガエル">渓流</button>
+        <button class="seg" data-sound="coral" type="button" aria-pressed="false" title="穏やかな波と潮騒">珊瑚波</button>
+        <button class="seg" data-sound="churaumi" type="button" aria-pressed="false" title="大水槽の水流と気泡">美ら海</button>
+        <button class="seg" data-sound="whale" type="button" aria-pressed="false" title="深海とザトウクジラの歌">深海鯨</button>
+        <button class="seg" data-sound="suikinkutsu" type="button" aria-pressed="false" title="水琴窟の水滴">水琴窟</button>
+        <button class="seg" data-sound="ambient" type="button" aria-pressed="false" title="夜の水族館の和音">癒音</button>
+      </div>
+
+      <div class="dock-group">
+        <label class="volume"><span>音量</span><input id="volume" type="range" min="0.1" max="1" step="0.01" value="0.72" /></label>
+        <button id="btn-audio" class="icon-btn" type="button" aria-pressed="false" aria-keyshortcuts="M" title="このMacの音 (M)">音・切</button>
+      </div>
+
+      <div class="dock-group">
+        <button id="btn-pin" class="icon-btn" type="button" aria-pressed="false" title="最前面に固定">固定</button>
+        <button id="btn-quit" class="icon-btn subtle" type="button" aria-keyshortcuts="Escape" title="終了 (Esc)">閉じる</button>
+      </div>
+    </div>
+  </nav>
+
+  <script src="audio.js"></script>
+  <script src="renderer.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

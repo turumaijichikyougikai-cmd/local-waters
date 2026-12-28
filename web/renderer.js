@@ -1,0 +1,1813 @@
+// WebGL2 aquarium renderer (falls back to WebGL1).
+//
+// Fish are photographs wrapped on a 32x12 mesh that is inflated into a real 3D body: the mesh gets
+// its thickness from the silhouette, bends along a 12-segment spine and is rotated by the simulated
+// yaw, so a U-turn shows the fish turning toward or away from the viewer instead of flipping.
+//
+// Coordinates: world x right / y down (as sent by the server). Inside the shaders a body is
+// F(orward), U(p), S(ide) in body lengths, then X right, Y up, Z toward the viewer.
+(() => {
+  "use strict";
+
+  const GRID_U = 32;
+  const GRID_V = 12;
+  const TAU = Math.PI * 2;
+  const MODE = { CARANGIFORM: 0, RAJIFORM: 1, CHELONIAN: 2, GLIDER: 3, CEPHALOPOD: 4 };
+
+  // thick: half body width / length.  amp: head and tail sweep, waves along the body, envelope power.
+  // pec: pectoral fin root u, v, radius, flutter.  gloss: wet-scale highlight.  beat: cruising tail-beat Hz.
+  const SPECIES = {
+    manta:         { mode: 1, thick: 0.050, amp: [0.000, 0.05, 3.2, 2.6], pec: [0, 0, 0.1, 0],            gloss: 0.30, beat: 0.25 },
+    sea_turtle:    { mode: 2, thick: 0.150, amp: [0.000, 0.00, 1.0, 1.0], pec: [0, 0, 0.1, 0],            gloss: 0.22, beat: 0.35 },
+    blue_tang:     { mode: 0, thick: 0.085, amp: [0.010, 0.12, 5.0, 2.1], pec: [0.70, 0.55, 0.13, 0.030], gloss: 0.42, beat: 1.20 },
+    clownfish:     { mode: 0, thick: 0.115, amp: [0.022, 0.15, 5.4, 1.6], pec: [0.70, 0.60, 0.16, 0.045], gloss: 0.34, beat: 1.75 },
+    moorish_idol:  { mode: 3, thick: 0.060, amp: [0.006, 0.09, 4.6, 2.3], pec: [0.66, 0.55, 0.12, 0.030], gloss: 0.34, beat: 0.90 },
+    emperor_angel: { mode: 0, thick: 0.080, amp: [0.006, 0.09, 4.8, 2.4], pec: [0.74, 0.58, 0.13, 0.034], gloss: 0.36, beat: 0.75 },
+    silver_jack:   { mode: 0, thick: 0.088, amp: [0.012, 0.14, 5.2, 2.3], pec: [0.70, 0.58, 0.12, 0.012], gloss: 1.00, beat: 1.70 },
+    // Japanese rocky shore
+    kue:           { mode: 0, thick: 0.128, amp: [0.006, 0.11, 4.0, 2.7], pec: [0.63, 0.57, 0.12, 0.040], gloss: 0.16, beat: 0.42 },
+    ishidai:       { mode: 0, thick: 0.084, amp: [0.008, 0.11, 4.9, 2.3], pec: [0.68, 0.64, 0.12, 0.036], gloss: 0.44, beat: 1.20 },
+    ishigakidai:   { mode: 0, thick: 0.086, amp: [0.008, 0.11, 4.9, 2.3], pec: [0.68, 0.64, 0.12, 0.036], gloss: 0.38, beat: 1.15 },
+    gure:          { mode: 0, thick: 0.098, amp: [0.011, 0.12, 5.1, 2.1], pec: [0.72, 0.58, 0.12, 0.030], gloss: 0.26, beat: 2.00 },
+    hiramasa:      { mode: 0, thick: 0.092, amp: [0.008, 0.13, 5.8, 3.0], pec: [0.72, 0.56, 0.08, 0.010], gloss: 0.95, beat: 1.90 },
+    kasago:        { mode: 0, thick: 0.125, amp: [0.004, 0.06, 4.6, 2.6], pec: [0.62, 0.62, 0.15, 0.065], gloss: 0.14, beat: 0.95 },
+    // pec for the squid: where the arms begin (from the mantle tip), arm sway, fin ripple, unused
+    aoriika:       { mode: 4, thick: 0.062, amp: [0.000, 0.02, 3.0, 2.0], pec: [0.56, 0.055, 0.020, 0],   gloss: 0.62, beat: 0.80 },
+    // Mountain stream and marshland river
+    iwana:         { mode: 0, thick: 0.100, amp: [0.012, 0.13, 5.4, 2.1], pec: [0.70, 0.66, 0.10, 0.034], gloss: 0.40, beat: 1.25 },
+    yamame:        { mode: 0, thick: 0.092, amp: [0.011, 0.13, 5.6, 2.2], pec: [0.71, 0.66, 0.10, 0.028], gloss: 0.80, beat: 1.60 },
+    rainbow_trout: { mode: 0, thick: 0.098, amp: [0.010, 0.13, 5.5, 2.2], pec: [0.71, 0.66, 0.10, 0.026], gloss: 0.66, beat: 1.70 },
+    amemasu:       { mode: 0, thick: 0.098, amp: [0.012, 0.13, 5.4, 2.1], pec: [0.70, 0.66, 0.10, 0.034], gloss: 0.48, beat: 1.20 },
+    itou:          { mode: 0, thick: 0.092, amp: [0.008, 0.12, 5.8, 2.3], pec: [0.75, 0.66, 0.08, 0.026], gloss: 0.42, beat: 0.50 },
+    kajika:        { mode: 0, thick: 0.130, amp: [0.004, 0.06, 4.6, 2.5], pec: [0.62, 0.62, 0.16, 0.070], gloss: 0.12, beat: 0.95 },
+    // Flies. The streamer borrows the squid's rig: feathers trail from the head and breathe.
+    dry_fly:       { mode: 0, thick: 0.060, amp: [0.000, 0.00, 1.0, 1.0], pec: [0, 0, 0.1, 0],            gloss: 0.20, beat: 1.00 },
+    streamer_fly:  { mode: 4, thick: 0.045, amp: [0.000, 0.03, 4.0, 1.6], pec: [0.30, 0.060, 0.014, 0],   gloss: 0.34, beat: 1.00 },
+  };
+
+  // Colours are display-space; the shaders square them into approximate linear light.
+  // murk: how fast distance swallows colour and contrast (1 = sea water).
+  const LIGHTING = {
+    day: {
+      grade: [1.00, 1.00, 1.00], sat: 1.05, scatter: [0.027, 0.231, 0.361], sun: [1.00, 0.98, 0.90],
+      ambient: [0.80, 0.93, 1.00], caustic: 1.00, ray: [0.095, 0.150, 0.165], bio: 0, murk: 1,
+    },
+    sunset: {
+      grade: [1.10, 0.88, 0.82], sat: 1.06, scatter: [0.230, 0.235, 0.340], sun: [1.02, 0.76, 0.54],
+      ambient: [0.86, 0.78, 0.86], caustic: 0.80, ray: [0.170, 0.118, 0.072], bio: 0, murk: 1,
+    },
+    deepnight: {
+      grade: [0.36, 0.48, 0.66], sat: 0.90, scatter: [0.018, 0.070, 0.170], sun: [0.36, 0.48, 0.66],
+      ambient: [0.33, 0.45, 0.65], caustic: 0.30, ray: [0.022, 0.040, 0.066], bio: 0, murk: 1,
+    },
+    biolum: {
+      grade: [0.24, 0.38, 0.56], sat: 1.12, scatter: [0.012, 0.075, 0.155], sun: [0.26, 0.38, 0.54],
+      ambient: [0.34, 0.50, 0.66], caustic: 0.16, ray: [0.010, 0.034, 0.048], bio: 1, murk: 1,
+    },
+  };
+
+  // The Kuroshio off a rocky shore is a deeper indigo-teal than a coral lagoon.
+  const ISO_LOOK = {
+    day:       { scatter: [0.024, 0.157, 0.251], ray: [0.070, 0.118, 0.140], caustic: 0.90 },
+    sunset:    { scatter: [0.190, 0.175, 0.255], caustic: 0.70 },
+    deepnight: { scatter: [0.012, 0.050, 0.125] },
+    biolum:    { scatter: [0.008, 0.055, 0.118] },
+  };
+
+  // Snowmelt: emerald-turquoise and so clear that distance hardly matters; hard, dancing light.
+  const GENRYU_LOOK = {
+    day:       { scatter: [0.110, 0.395, 0.400], sun: [1.03, 1.01, 0.90], ambient: [0.82, 0.95, 0.94], ray: [0.080, 0.128, 0.112], caustic: 1.25, murk: 0.50 },
+    sunset:    { scatter: [0.255, 0.290, 0.290], caustic: 0.95, murk: 0.55 },
+    deepnight: { scatter: [0.022, 0.092, 0.150], murk: 0.65 },
+    biolum:    { scatter: [0.014, 0.095, 0.135], murk: 0.65 },
+  };
+  // Spring water off the marsh: jade, with a breath of peat amber in the light.
+  const KUSHIRO_LOOK = {
+    day:       { scatter: [0.125, 0.330, 0.310], sun: [1.02, 0.96, 0.80], ambient: [0.84, 0.92, 0.86], ray: [0.098, 0.124, 0.092], caustic: 0.95, murk: 0.72 },
+    sunset:    { scatter: [0.255, 0.255, 0.235], caustic: 0.75, murk: 0.75 },
+    deepnight: { scatter: [0.024, 0.078, 0.118], murk: 0.80 },
+    biolum:    { scatter: [0.016, 0.082, 0.112], murk: 0.80 },
+  };
+
+  // Everything tied to the backdrop photo, in screen-local world units.
+  // vents: where air escapes from the rocks.  surf: x, y, spread of the foam under breaking waves.
+  // cave: x, y, radii of picard's cave, whose shade swallows whatever waits inside.
+  // surface: where the photo shows the water ending (rivers); bubbles burst and motes stop there.
+  // snow: share of drifting motes.  food: what the feed button drops.
+  const HABITATS = {
+    reef: {
+      tank: "tank", look: {}, horizon: { landscape: 0.655, portrait: 0.705 },
+      vents: { spock: [[330, 1180], [640, 1330]], scotty: [[450, 1290], [1010, 1310]], picard: [[560, 1440], [980, 1640]] },
+      surf: {}, cave: null, snow: 1, food: "pellet",
+    },
+    genryu: {
+      tank: "genryu", look: GENRYU_LOOK, horizon: { landscape: 0.555, portrait: 0.625 },
+      vents: { picard: [[850, 1040], [960, 1000]] },
+      surf: { spock: [[330, 900, 150]], picard: [[960, 560, 190], [930, 850, 140]] },
+      surface: { spock: 640, scotty: 560, picard: 200 }, cave: null, snow: 0.40, food: "insect",
+    },
+    kushiro: {
+      tank: "kushiro", look: KUSHIRO_LOOK, horizon: { landscape: 0.545, portrait: 0.600 },
+      vents: { scotty: [[930, 1190]] },
+      surf: {}, surface: { spock: 560, scotty: 555, picard: 190 }, cave: null, snow: 0.75, food: "insect",
+    },
+    iso: {
+      tank: "iso", look: ISO_LOOK, horizon: { landscape: 0.690, portrait: 0.720 },
+      vents: { spock: [[770, 1390], [1130, 1420]], scotty: [[840, 1250], [1250, 1300]], picard: [[430, 1580], [1010, 1560]] },
+      surf: { spock: [[450, 800, 150]], picard: [[860, 260, 130], [710, 510, 110]] },
+      cave: ["picard", 815, 1405, 270, 215], snow: 1, food: "krill",
+    },
+  };
+
+  // How the water of each habitat moves. Speeds are world units / s and point away from picard's waterfall.
+  // waves: ripples running along the surface.  drift: how fast the photographed surface itself is carried.
+  // cycle: seconds before a carried patch is exchanged for a fresh one.  falls: down, downstream.
+  // refract / shimmer / foam / weed: strengths.  weedHz: beat of the weeds.  bed: light sliding over stones.
+  // swell: to-and-fro of the open sea.  veins: threads of denser water sliding through the open column.
+  //  specks, streaks, froth: how many particles ride the current.
+  const WATER = {
+    genryu:  { waves: 170, drift: 92, cycle: 0.95, falls: [165, 62], refract: 1.00, shimmer: 1.00, foam: 1.0, weed: 4.5, weedHz: 0.85, bed: 105, web: 1.00, swell: 0, veins: 1.0, specks: 190, streaks: 96, froth: 900 },
+    kushiro: { waves: 88, drift: 50, cycle: 1.50, falls: [0, 0], refract: 0.80, shimmer: 0.70, foam: 0.0, weed: 11.0, weedHz: 0.42, bed: 76, web: 0.85, swell: 0, veins: 0.75, specks: 160, streaks: 72, froth: 110 },
+    iso:     { waves: 46, drift: 20, cycle: 2.00, falls: [92, 40], refract: 0.85, shimmer: 0.34, foam: 0.9, weed: 8.0, weedHz: 0.20, bed: 16, web: 0.55, swell: 13, veins: 0, specks: 0, streaks: 0, froth: 0 },
+    reef:    { waves: 24, drift: 9, cycle: 2.60, falls: [0, 0], refract: 0.45, shimmer: 0.20, foam: 0.0, weed: 0.0, weedHz: 0.20, bed: 7, web: 0.50, swell: 5, veins: 0, specks: 0, streaks: 0, froth: 0 },
+  };
+
+  // Which parts of each photo move, outlined in image fractions as [weight, x, y, x, y, ...].
+  // surface: seen from below, carried by the current (the trees above it only ripple).  falls: white water.
+  // fixed: logs and stones among the weeds, too green for colour alone to tell apart.
+  // far: height at which the surface meets its horizon.
+  // weed: where plants grow; colour decides which pixels are leaves.  bed: stone, sand and wood, which never move.
+  const SCENERY = {
+    genryu_spock: {
+      surface: [[0.30, 0.10, 0, 1, 0, 1, 0.01, 0.80, 0.09, 0.70, 0.13, 0.57, 0.14, 0.45, 0.135, 0.34, 0.12, 0.20, 0.07],
+        [1, 0, 0, 0.10, 0, 0.20, 0.07, 0.34, 0.12, 0.45, 0.135, 0.57, 0.14, 0.70, 0.13, 0.80, 0.09, 1, 0.01, 1, 0.42, 0.56, 0.43, 0.50, 0.42, 0.30, 0.43, 0.15, 0.42, 0.08, 0.34, 0, 0.30]],
+      falls: [[1, 0.07, 0.33, 0.30, 0.30, 0.50, 0.33, 0.50, 0.46, 0.44, 0.54, 0.31, 0.59, 0.24, 0.55, 0.18, 0.49, 0.13, 0.41]],
+      weed: [[0.25, 0, 0.70, 0.35, 0.62, 0.55, 0.60, 0.55, 0.75, 0.40, 1, 0, 1]],
+      bed: [[1, 0, 0.33, 0.06, 0.36, 0.11, 0.40, 0.16, 0.52, 0.30, 0.46, 0.50, 0.46, 0.55, 0.55, 0.63, 0.60, 0.66, 0.66, 1, 0.63, 1, 1, 0, 1]],
+    },
+    genryu_scotty: {
+      surface: [[1, 0, 0, 1, 0, 1, 0.42, 0, 0.42]],
+      weed: [[0.30, 0.12, 0.70, 0.30, 0.60, 0.45, 0.58, 0.47, 0.75, 0.30, 0.82], [0.30, 0.53, 0.60, 0.60, 0.54, 0.80, 0.57, 0.84, 0.66, 0.75, 0.76, 0.60, 0.76]],
+      bed: [[1, 0, 0.56, 0.20, 0.59, 0.30, 0.58, 0.37, 0.56, 0.43, 0.60, 0.53, 0.60, 0.60, 0.525, 0.68, 0.53, 0.85, 0.62, 1, 0.57, 1, 1, 0, 1]],
+    },
+    genryu_picard: {
+      surface: [[0.30, 0, 0, 1, 0, 0.88, 0.05, 0.78, 0.09, 0.62, 0.11, 0.45, 0.12, 0.35, 0.10, 0.10, 0.10, 0, 0.08],
+        [1, 0, 0.08, 0.10, 0.10, 0.35, 0.10, 0.45, 0.12, 0.62, 0.11, 0.78, 0.09, 0.88, 0.05, 1, 0.02, 1, 0.26, 0.92, 0.33, 0.68, 0.36, 0.55, 0.39, 0.50, 0.41, 0, 0.41]],
+      falls: [[1, 0.50, 0.20, 0.65, 0.12, 0.80, 0.08, 0.95, 0.10, 1, 0.17, 1, 0.27, 0.92, 0.34, 0.91, 0.45, 0.89, 0.56, 0.76, 0.54, 0.65, 0.49, 0.62, 0.42, 0.66, 0.35, 0.50, 0.30],
+        [0.6, 0.38, 0.405, 0.56, 0.405, 0.52, 0.45, 0.46, 0.47]],
+      weed: [[0.25, 0.55, 0.55, 0.80, 0.50, 1, 0.40, 1, 0.70, 0.60, 0.75]],
+      bed: [[1, 0, 0.60, 0.30, 0.60, 0.40, 0.50, 0.54, 0.42, 0.61, 0.43, 0.65, 0.52, 0.80, 0.56, 0.93, 0.45, 0.95, 0.33, 1, 0.30, 1, 1, 0, 1]],
+    },
+    kushiro_spock: {
+      fixed: [[1, 0, 0.47, 0.04, 0.46, 0.05, 0.41, 0.06, 0.41, 0.07, 0.455, 0.20, 0.44, 0.27, 0.40, 0.30, 0.35, 0.34, 0.35, 0.31, 0.42, 0.31, 0.46, 0.40, 0.47, 0.44, 0.46, 0.52, 0.425, 0.54, 0.45, 0.47, 0.50, 0.44, 0.52, 0.38, 0.55, 0.30, 0.62, 0.18, 0.63, 0.23, 0.72, 0.22, 0.76, 0.10, 0.69, 0, 0.71],
+        [1, 0.51, 0.66, 0.54, 0.63, 0.62, 0.69, 0.60, 0.72]],
+      surface: [[1, 0, 0, 1, 0, 1, 0.42, 0.52, 0.41, 0.45, 0.37, 0.36, 0.33, 0.28, 0.33, 0, 0.32]],
+      weed: [[0.7, 0, 0.33, 0.28, 0.34, 0.26, 0.43, 0, 0.47], [0.7, 0.30, 0.40, 0.42, 0.41, 0.42, 0.47, 0.31, 0.47],
+        [1, 0.20, 0.62, 0.38, 0.60, 0.42, 0.50, 0.50, 0.50, 0.66, 0.49, 0.67, 0.56, 0.60, 0.62, 0.65, 0.62, 0.65, 0.76, 0.50, 0.75, 0.30, 0.90, 0.20, 0.74]],
+      bed: [[1, 0, 0.43, 0.24, 0.42, 0.30, 0.34, 0.35, 0.35, 0.40, 0.46, 0.53, 0.42, 0.55, 0.50, 0.66, 0.60, 1, 0.59, 1, 1, 0, 1]],
+    },
+    kushiro_scotty: {
+      fixed: [[1, 0.24, 0.80, 0.24, 0.78, 0.30, 0.75, 0.37, 0.72, 0.33, 0.67, 0.34, 0.65, 0.40, 0.69, 0.42, 0.655, 0.46, 0.655, 0.48, 0.69, 0.50, 0.70, 0.50, 0.64, 0.54, 0.62, 0.58, 0.64, 0.58, 0.67, 0.70, 0.62, 0.70, 0.65, 0.60, 0.70, 0.50, 0.73, 0.40, 0.76, 0.40, 0.82, 0.36, 0.84, 0.33, 0.82, 0.34, 0.79],
+        [1, 0.50, 0.58, 0.60, 0.59, 0.62, 0.56, 0.69, 0.55, 0.70, 0.62, 0.52, 0.60], [1, 0.42, 1, 0.56, 0.85, 0.60, 0.87, 0.51, 1], [1, 0.43, 0.93, 0.44, 0.89, 0.48, 0.89, 0.49, 0.94, 0.46, 0.97]],
+      surface: [[1, 0, 0, 1, 0, 1, 0.42, 0, 0.42]],
+      weed: [[1, 0.12, 0.70, 0.20, 0.52, 0.35, 0.50, 0.45, 0.44, 0.60, 0.44, 0.80, 0.50, 0.90, 0.65, 0.86, 0.83, 0.70, 0.90, 0.38, 0.91, 0.40, 0.72]],
+      bed: [[1, 0, 0.51, 0.20, 0.51, 0.35, 0.49, 0.80, 0.49, 1, 0.51, 1, 1, 0, 1]],
+    },
+    kushiro_picard: {
+      fixed: [[1, 0.39, 0.57, 0.43, 0.555, 0.60, 0.60, 0.68, 0.61, 0.80, 0.64, 0.80, 0.69, 0.72, 0.67, 0.58, 0.65, 0.40, 0.605], [1, 0.23, 0.71, 0.45, 0.65, 0.48, 0.62, 0.55, 0.64, 0.57, 0.70, 0.53, 0.72, 0.30, 0.735],
+        [1, 0.60, 0.60, 0.90, 0.50, 1, 0.47, 1, 0.80, 0.80, 0.76, 0.66, 0.79, 0.61, 0.765, 0.76, 0.66, 0.70, 0.62]],
+      surface: [[0.45, 0, 0, 1, 0, 1, 0.06, 0.80, 0.11, 0.65, 0.14, 0.50, 0.13, 0.30, 0.11, 0.10, 0.06, 0, 0.04],
+        [1, 0, 0.04, 0.10, 0.06, 0.30, 0.11, 0.50, 0.13, 0.65, 0.14, 0.80, 0.11, 1, 0.06, 1, 0.28, 0.84, 0.31, 0.60, 0.38, 0.45, 0.41, 0, 0.41]],
+      weed: [[1, 0.30, 0.42, 0.50, 0.40, 0.50, 0.46, 0.40, 0.49, 0.36, 0.56, 0.50, 0.60, 0.49, 0.67, 0.30, 0.67, 0.28, 0.55],
+        [1, 0.78, 0.29, 0.92, 0.30, 0.92, 0.50, 0.62, 0.60, 0.70, 0.48], [1, 0.42, 0.69, 0.70, 0.69, 0.65, 0.75, 0.42, 0.74]],
+      bed: [[1, 0, 0.58, 0.30, 0.57, 0.38, 0.55, 0.60, 0.58, 1, 0.48, 1, 1, 0, 1]],
+    },
+    reef_spock: { far: 0.26, surface: [[0.7, 0, 0, 1, 0, 1, 0.26, 0, 0.26]] },
+    reef_scotty: { far: 0.26, surface: [[0.7, 0, 0, 1, 0, 1, 0.26, 0, 0.26]] },
+    reef_picard: { far: 0.26, surface: [[0.7, 0, 0, 1, 0, 1, 0.09, 0.82, 0.10, 0.76, 0.16, 0.66, 0.20, 0.58, 0.25, 0, 0.26]] },
+    iso_spock: {
+      far: 0.36, kelp: true,
+      surface: [[1, 0, 0, 1, 0, 1, 0.36, 0.46, 0.38, 0.38, 0.34, 0.29, 0.29, 0.21, 0.25, 0.10, 0.18, 0, 0.12]],
+      falls: [[0.7, 0.20, 0.23, 0.30, 0.24, 0.45, 0.37, 0.42, 0.40, 0.31, 0.33]],
+      weed: [[1, 0.05, 0.85, 0.18, 0.75, 0.30, 0.73, 0.38, 0.75, 0.40, 0.64, 0.45, 0.63, 0.50, 0.70, 0.55, 0.69, 0.66, 0.75, 0.66, 0.90, 0.60, 0.95, 0.55, 0.82, 0.40, 0.80, 0.40, 0.98, 0.10, 1]],
+      bed: [[1, 0, 0.13, 0.10, 0.20, 0.20, 0.25, 0.29, 0.31, 0.40, 0.38, 0.45, 0.50, 0.60, 0.60, 0.70, 0.68, 1, 0.64, 1, 1, 0, 1]],
+    },
+    iso_scotty: {
+      far: 0.28, kelp: true,
+      surface: [[1, 0, 0, 1, 0, 1, 0.28, 0, 0.28]],
+      weed: [[1, 0.67, 0.50, 0.75, 0.49, 0.79, 0.56, 0.79, 0.65, 0.75, 0.62, 0.68, 0.56], [1, 0.56, 0.64, 0.66, 0.64, 0.68, 0.74, 0.60, 0.78, 0.56, 0.74], [0.8, 0.25, 0.52, 0.31, 0.51, 0.31, 0.58, 0.26, 0.58]],
+      bed: [[1, 0, 0.61, 0.20, 0.58, 0.33, 0.47, 0.40, 0.42, 0.50, 0.45, 0.56, 0.57, 0.68, 0.54, 0.80, 0.66, 1, 0.61, 1, 1, 0, 1]],
+    },
+    iso_picard: {
+      far: 0.31, kelp: true,
+      surface: [[1, 0, 0, 1, 0, 0.96, 0.03, 0.84, 0.08, 0.76, 0.14, 0.74, 0.20, 0.66, 0.23, 0.55, 0.30, 0, 0.31]],
+      falls: [[1, 0.48, 0, 0.96, 0, 0.90, 0.05, 0.82, 0.08, 0.76, 0.14, 0.74, 0.22, 0.66, 0.25, 0.55, 0.32, 0.42, 0.25, 0.50, 0.12]],
+      weed: [[1, 0.48, 0.42, 0.65, 0.39, 0.78, 0.38, 0.70, 0.50, 0.60, 0.55, 0.47, 0.52], [1, 0.80, 0.30, 1, 0.26, 1, 0.38, 0.88, 0.37]],
+      bed: [[1, 0, 0.62, 0.30, 0.60, 0.42, 0.45, 0.55, 0.32, 0.67, 0.25, 0.76, 0.17, 0.85, 0.09, 1, 0.03, 1, 1, 0, 1]],
+    },
+  };
+
+  // ------------------------------------------------------------------ shaders
+  const COMMON = `
+    uniform vec4 uView;        // world x, y, w, h of this monitor
+    vec3 lin(vec3 c) { return c * c; }
+    vec3 disp(vec3 c) { return sqrt(max(c, 0.0)); }
+  `;
+
+  // One tileable caustic web; four phases advance at unrelated speeds.
+  const CAUSTIC = `
+    uniform vec4 uCausticPhase;
+    uniform vec4 uCausticPhaseB;
+    float web(vec2 q, vec4 ph) {
+      vec2 p = mod(q * 6.2831853, 6.2831853) - 250.0;
+      vec2 i = p;
+      float c = 1.0;
+      for (int n = 0; n < 4; n++) {
+        float t = ph[n];
+        i = p + vec2(cos(t - i.x) + sin(t + i.y), sin(t - i.y) + cos(t + i.x));
+        c += 1.0 / length(vec2(p.x * 0.005 / sin(i.x + t), p.y * 0.005 / cos(i.y + t)));
+      }
+      c = 1.17 - pow(c / 4.0, 1.4);
+      return pow(abs(c), 8.0);
+    }
+    // Two layers interfering: bright only where both focus, so the tiling never shows.
+    // carried: how far the current has taken the pattern, in tiles of either layer (see drifted()).
+    float caustics(vec2 w, vec4 carried) {
+      float a = web(w / 210.0 - carried.xy, uCausticPhase);
+      float b = web(mat2(0.80, -0.60, 0.60, 0.80) * w / 287.0 + 0.37 - carried.zw, uCausticPhaseB);
+      return min(1.7, min(a, b) * 0.9 + (a + b) * 0.42);
+    }
+  `;
+
+  const RIPPLE = `
+    uniform vec4 uRipple[4];   // world x, y, radius, strength
+    vec2 rippleSlope(vec2 w) {
+      vec2 s = vec2(0.0);
+      for (int i = 0; i < 4; i++) {
+        vec4 r = uRipple[i];
+        if (r.w <= 0.0) continue;
+        vec2 d = (w - r.xy) * vec2(1.0, 1.25);
+        float l = length(d) + 0.001;
+        float x = (l - r.z) / 20.0;
+        s += d / l * sin(x * 2.2) * exp(-x * x * 0.55) * r.w;
+      }
+      return s;
+    }
+  `;
+
+  const SCREEN_VS = `
+    attribute vec2 aPos;
+    varying vec2 vWorld;
+    uniform vec4 uView;
+    void main() {
+      vWorld = uView.xy + vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5) * uView.zw;
+      gl_Position = vec4(aPos, 0.0, 1.0);
+    }
+  `;
+
+  // The photo is carried, not redrawn: every pixel looks a little upstream of itself. Two copies half a
+  // cycle apart are cross-faded, each being reset while the other covers for it, so the surface keeps
+  // running downstream for ever. The mask decides what may move; stone and wood stay where they are.
+  // All waves live in world coordinates and continue across the bezels.
+  const BACKDROP_FS = COMMON + CAUSTIC + RIPPLE + `
+    varying vec2 vWorld;
+    uniform sampler2D uTank;
+    uniform sampler2D uMask;   // surface, falls, weed, bed
+    uniform sampler2D uWave;   // slope x, slope y, froth, height; tileable
+    uniform vec4 uCover;       // tank texture uv scale, offset
+    uniform vec3 uGrade;
+    uniform float uSat, uCaustic, uBio, uHorizon;
+    uniform vec4 uSway;
+    uniform float uFlowDir;    // +1 the current runs to the right, -1 to the left
+    uniform vec4 uWaveShift;   // distance run by the long and the short ripples, in tiles
+    uniform vec4 uFrothShift;  // the same for two layers of white water
+    uniform vec4 uBedShift;    // travel of the light patches; travel and strength of the veins
+    uniform vec4 uBedWeb, uWebShift;
+    uniform vec4 uCarry;       // cycle position, reach per cycle: surface x, falls x, falls y
+    uniform vec4 uWater;       // refraction, shimmer, foam, light on the bed
+    uniform vec4 uWeed;        // two phases, reach, swell
+    void main() {
+      vec2 s = (vWorld - uView.xy) / uView.zw;
+      vec2 slope = rippleSlope(vWorld);
+      vec4 m = texture2D(uMask, clamp(s, 0.001, 0.999) * uCover.xy + uCover.zw);
+      float surface = m.r, falls = m.g * uWater.z, weed = m.b, bed = m.a;
+
+      vec4 lng = texture2D(uWave, vWorld / vec2(1160.0, 300.0) - uWaveShift.xy);
+      vec4 sht = texture2D(uWave, vWorld / vec2(540.0, 128.0) + 0.37 - uWaveShift.zw + (lng.rg - 0.5) * 0.06);
+      vec2 wave = (lng.rg - 0.5) * 1.25 + (sht.rg - 0.5) * 0.85;
+      float froth = texture2D(uWave, vWorld / vec2(460.0, 760.0) - uFrothShift.xy + wave * 0.05).b;
+      float spray = texture2D(uWave, vWorld / vec2(210.0, 390.0) + 0.21 - uFrothShift.zw + wave * 0.08).b;
+
+      // Displacement in world units.
+      vec2 push = (sht.rg - 0.5) * 2.2;                                       // the whole view is seen through water
+      push += wave * vec2(26.0, 11.0) * uWater.x * surface;
+      push += (vec2(froth, spray) - 0.5) * vec2(11.0, 14.0) * falls;
+      float along = vWorld.x * uFlowDir;
+      float beat = along * 0.0120 + vWorld.y * 0.0060 - uWeed.x, flick = along * 0.0310 - vWorld.y * 0.0110 - uWeed.y;
+      push += vec2(sin(beat) + 0.42 * sin(flick), 0.42 * cos(beat + 0.7) + 0.24 * cos(flick)) * (0.55 + 0.90 * lng.a) * uWeed.z * weed;
+      push.x += uWeed.w * (surface + weed);
+      vec2 carry = vec2(uCarry.y * surface * (1.0 - falls) + uCarry.z * falls, uCarry.w * falls);
+
+      float k1 = fract(uCarry.x + (lng.a - 0.5) * 0.45), k2 = fract(k1 + 0.5);
+      vec2 base = s + push / uView.zw + slope * 0.010, run = carry / uView.zw;
+      vec2 uv1 = clamp(base - run * (k1 - 0.5), 0.001, 0.999) * uCover.xy + uCover.zw;
+      vec2 uv2 = clamp(base - run * (k2 - 0.5), 0.001, 0.999) * uCover.xy + uCover.zw;
+      float w2 = abs(2.0 * k1 - 1.0);
+      vec3 raw = lin(mix(texture2D(uTank, uv1).rgb, texture2D(uTank, uv2).rgb, w2));
+      float around = dot(lin(texture2D(uTank, uv1, 4.5).rgb), vec3(0.25, 0.60, 0.15));
+      vec3 c = raw;
+      float luma = dot(c, vec3(0.25, 0.60, 0.15));
+
+      // Light on stones and sand. The bright net frozen into the photo is dimmed and lit again by
+      // patches that travel with the current, then a living net is laid over it.
+      float patches = smoothstep(0.30, 0.72, texture2D(uWave, vWorld / vec2(640.0, 270.0) - uBedShift.xy + wave * 0.03).a);
+      float frozen = smoothstep(0.02, 0.22, luma - around);
+      c *= mix(1.0, (0.80 + 0.42 * patches) * (1.0 - frozen * (0.26 - 0.46 * patches)), bed * min(1.0, uWater.w));
+      float below = s.y - uHorizon;
+      if (below > 0.004) {
+        float z = 1.0 / (below + 0.055);
+        vec2 floorPos = vec2((vWorld.x - uView.x - uView.z * 0.5) * z * 0.13, z * 92.0) + wave * 14.0;
+        float ground = mix(smoothstep(0.10, 0.42, luma), smoothstep(0.008, 0.16, around), bed) * smoothstep(0.004, 0.10, below);
+        c *= 1.0 + (caustics(floorPos, uBedWeb) - 0.24) * 1.15 * uWater.w * ground * uCaustic;
+      }
+      // Glitter where the waves meet the air.
+      float top = max(smoothstep(0.42, 0.0, s.y) * 0.5, surface);
+      if (top > 0.01 && below <= 0.004) c *= 1.0 + (caustics(vec2(vWorld.x * 0.40, vWorld.y * 1.4), uWebShift) - 0.2) * 0.26 * top * uCaustic;
+
+      // Crests turn toward the sky for a moment and flash silver, all of them running downstream.
+      float ridge = 1.0 - abs(2.0 * sht.a - 1.0);
+      float crest = pow(ridge, 7.0) * smoothstep(0.50, 0.78, lng.a) + 0.55 * pow(1.0 - abs(2.0 * lng.a - 1.0), 16.0) * smoothstep(0.45, 0.75, sht.a);
+      float open = smoothstep(0.35, 0.95, surface) * (1.0 - 0.8 * falls);
+      c *= 1.0 + ((lng.a - 0.5) * 0.70 + (sht.a - 0.5) * 0.45) * open * uWater.y;
+      c += vec3(0.74, 0.90, 0.94) * crest * open * uWater.y * (0.035 + 0.55 * around);
+
+      // Open water is not empty: silky veins, drawn out along the current, slide past.
+      float vein = texture2D(uWave, vWorld / vec2(2400.0, 330.0) + wave * vec2(0.012, 0.045) - vec2(uBedShift.z, 0.0)).a;
+      float column = (1.0 - surface) * (1.0 - 0.72 * bed) * uBedShift.w;
+      c *= 1.0 + (vein - 0.50) * 0.80 * column;
+      c += vec3(0.018, 0.040, 0.040) * smoothstep(0.50, 1.0, vein) * column;
+
+      // White water boils: clots of foam and dark gaps tumble down and away.
+      float boil = froth * 0.62 + spray * 0.52;
+      c *= 1.0 + (boil - 0.62) * (0.55 + 0.9 * lng.a) * falls;
+      c += vec3(0.80, 0.93, 0.97) * smoothstep(0.62, 1.02, boil) * falls * smoothstep(0.05, 0.40, around) * 0.26;
+
+      c = mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, uSat) * lin(uGrade);
+      // Night bloom: living coral answers in its own colour.
+      if (uBio > 0.0) {
+        float mx = max(raw.r, max(raw.g, raw.b)), mn = min(raw.r, min(raw.g, raw.b));
+        float coral = smoothstep(0.02, 0.16, raw.r - raw.b * 0.55) * smoothstep(0.25, 0.65, (mx - mn) / (mx + 0.02));
+        float breath = 0.65 + 0.35 * sin(vWorld.x * 0.011 + vWorld.y * 0.017 + uSway.w);
+        c += coral * breath * uBio * mix(vec3(0.00, 0.20, 0.22), vec3(0.16, 0.05, 0.24), smoothstep(0.05, 0.45, raw.r)) * luma * 2.2;
+      }
+      c += max(0.0, slope.x * -0.4 + slope.y * -0.8) * 0.05 * lin(uGrade);
+      OUT = vec4(disp(c), 1.0);
+    }
+  `;
+
+  const FISH_VS = `
+    attribute vec3 aMesh;      // u (0 tail .. 1 head), v (0 back .. 1 belly), relief height
+    uniform vec4 uView;
+    uniform vec3 uPos;         // world x, y, drawn body length
+    uniform vec3 uShape;       // height / length, half thickness, side (+1 / -1)
+    uniform vec4 uCrop;        // sprite uv scale, offset
+    uniform float uPhase, uBend, uSpeedNorm, uSwimMode, uYaw, uPitch, uRoll, uTilt;
+    uniform vec4 uAmp;         // head sweep, tail sweep, wave number, envelope power
+    uniform vec4 uPec;
+    uniform float uFrenzy;     // 0 calm .. 1 fighting for its life
+    varying vec2 vUv;          // body uv
+    varying vec2 vTex;
+    varying vec2 vWorld;
+    varying vec3 vFwd, vUp, vOut;
+
+    const float WING = 1.7;    // manta: sideways reach per unit of height in the photo
+    const float PIVOT = 0.42;  // centre of mass, measured from the snout
+
+    // Direction of the spine at s (0 snout .. 1 tail), relative to the heading.
+    float spine(float s, float gain) {
+      // Lateral wave z(s) = A(s) sin(k s - phase) with a carangiform envelope, travelling tailward.
+      float e = pow(max(s, 1e-4), uAmp.w);
+      float A = (uAmp.x + uAmp.y * e) * gain;
+      float dA = uAmp.y * uAmp.w * e / max(s, 0.02) * gain;
+      float w = uAmp.z * s - uPhase;
+      float slope = dA * sin(w) + A * uAmp.z * cos(w);
+      // Turning: the rear follows the path the head has already swum.
+      float back = max(0.0, s - PIVOT) / (1.0 - PIVOT);
+      float front = max(0.0, PIVOT - s) / PIVOT;
+      return -atan(slope) - uBend * (1.05 * pow(back + 1e-5, 1.35) - 0.20 * front);
+    }
+    vec2 turn(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
+
+    // Flipper hinged at the shoulder; the blade bends progressively toward the tip.
+    void flipper(inout vec2 p, inout float lat, vec2 root, vec2 tip, float width, float stroke, float sweep) {
+      vec2 axis = tip - root;
+      float len = length(axis);
+      vec2 dir = axis / len;
+      vec2 d = p - root;
+      float along = clamp(dot(d, dir) / len, 0.0, 1.15);
+      float off = abs(d.x * dir.y - d.y * dir.x);
+      float w = pow(along, 1.35) * smoothstep(width, width * 0.45, off);
+      vec2 r = turn(d * (1.0 - 0.16 * w * (0.5 + 0.5 * sweep)), stroke * w);
+      p = mix(p, root + r, step(0.0001, w));
+      lat += w * 0.10 * sweep;
+    }
+
+    void main() {
+      float s = 1.0 - aMesh.x;
+      float v = aMesh.y;
+      float aspect = uShape.x, side = uShape.z;
+      float gain = mix(0.30, 1.0, clamp(uSpeedNorm, 0.0, 1.0)) + 0.30 * max(0.0, uSpeedNorm - 1.0);
+      gain *= 1.0 + 0.55 * uFrenzy;
+      float up = (0.5 - v) * aspect;
+      float lat = 0.0;         // sideways offset from the spine (+ toward the visible flank)
+      float along = 0.0;       // offset along the spine (+ forward)
+
+      bool rajiform = uSwimMode > 0.5 && uSwimMode < 1.5;
+      if (rajiform) {
+        // Rajiform: the stroke rolls outward from the midline and backward along the wing.
+        float mid = mix(0.47, 0.66, aMesh.x);
+        float q = v < mid ? (mid - v) / mid : (v - mid) / (1.0 - mid);
+        float w = pow(q, 1.55);
+        float ph = uPhase - 1.15 * q - 0.9 * s;
+        float flap = sin(ph) + 0.16 * sin(2.0 * ph + 0.6);
+        up += flap * w * 0.105 * gain;
+        along -= w * 0.030 * cos(ph) * gain;
+        // The photo looks down on a level animal: lay the wings out sideways (near wing toward the
+        // viewer) and keep only the height the camera tilt does not already explain.
+        lat += (v - mid) * aspect * WING;
+        up += (v - mid) * aspect * WING * uTilt + aMesh.z * uShape.y;
+        up -= 0.012 * sin(uPhase - 0.4) * gain;   // body rides against the stroke
+      } else if (uSwimMode > 1.5 && uSwimMode < 2.5) {
+        // Chelonian: rigid shell, front flippers row together, rear flippers trim.
+        vec2 p = vec2(aMesh.x, up);
+        float g = mix(0.45, 1.0, clamp(uSpeedNorm, 0.0, 1.2));
+        float stroke = sin(uPhase) * 0.46 * g;
+        flipper(p, lat, vec2(0.66, 0.02 * aspect), vec2(0.42, -0.50 * aspect), 0.17, -stroke, cos(uPhase));
+        flipper(p, lat, vec2(0.80, 0.08 * aspect), vec2(0.745, -0.32 * aspect), 0.10, -stroke * 0.8, -cos(uPhase));
+        float rear = smoothstep(0.24, 0.0, aMesh.x) * smoothstep(0.35, 0.6, v);
+        p.y += rear * 0.022 * sin(uPhase + 1.9) * g;
+        float neck = smoothstep(0.76, 1.0, aMesh.x) * smoothstep(0.62, 0.40, v);
+        p.y += neck * 0.010 * sin(uPhase + 0.8);
+        along = p.x - aMesh.x;
+        up = p.y - 0.010 * sin(uPhase - 0.5) * g;
+      } else if (uSwimMode > 3.5) {
+        // Squid, mantle first: the mantle pumps, its side fins ripple and the arms trail loosely behind.
+        float arms = smoothstep(uPec.x, 1.0, s);
+        float mantle = smoothstep(uPec.x + 0.04, uPec.x - 0.10, s);
+        float jet = sin(uPhase);
+        float wild = 1.0 + 1.9 * uFrenzy;
+        up *= 1.0 + 0.10 * jet * mantle * sin(3.14159 * clamp(s / uPec.x, 0.0, 1.0));
+        // Arms gather while the jet fires and fan out as it refills.
+        up *= mix(1.0, 1.05 - 0.30 * jet + 0.25 * uFrenzy, arms);
+        float own = v * 5.0 + sin(v * 23.0) * 0.8;     // each arm keeps its own time
+        float sway = sin(6.0 * s - uPhase) + 0.55 * uFrenzy * sin(11.0 * s - 3.0 * uPhase + own) + 0.30 * sin(8.0 * s - 2.0 * uPhase + own);
+        up += arms * arms * uPec.y * wild * sway;
+        lat += arms * arms * uPec.y * 1.3 * wild * sin(7.0 * s - 2.0 * uPhase + own + 1.1);
+        along += arms * 0.035 * jet;
+        float edge = smoothstep(0.45, 1.0, abs(v - 0.5) * 2.0);
+        lat += edge * mantle * uPec.z * sin(15.0 * s - 3.0 * uPhase);
+        up += edge * mantle * uPec.z * 0.30 * sin(15.0 * s - 3.0 * uPhase + 1.2);
+      } else {
+        // Bony fish: soft fins trail the body wave, pectorals scull.
+        float edge = abs(v - 0.5) * 2.0;
+        float soft = smoothstep(0.55, 1.0, edge) * smoothstep(0.15, 0.75, s);
+        lat += soft * 0.022 * sin(7.0 * s - uPhase - 0.9) * gain;
+        if (uSwimMode > 2.5) {
+          // Trailing dorsal banner: light, late and loose.
+          float banner = smoothstep(0.34, 0.02, v) * smoothstep(0.34, 1.0, s);
+          lat += banner * 0.085 * sin(6.0 * s - uPhase - 1.3);
+          up += banner * (0.026 * sin(5.2 * s - uPhase - 0.5) + 0.014 * sin(9.0 * s - 2.0 * uPhase));
+        }
+        vec2 d = vec2(aMesh.x - uPec.x, (v - uPec.y) * aspect);
+        float fin = smoothstep(uPec.z, 0.0, length(d)) * uPec.w;
+        float scull = 2.0 * uPhase;
+        lat += fin * (0.9 + 0.9 * sin(scull));
+        along -= fin * 0.55 * sin(scull);
+        up += fin * 0.60 * cos(scull);
+      }
+
+      // Walk the 12-segment spine from the centre of mass to this vertex.
+      vec2 joint = vec2(0.0);
+      float ds = (s - PIVOT) / 12.0;
+      for (int i = 0; i < 12; i++) {
+        float a = spine(PIVOT + (float(i) + 0.5) * ds, gain);
+        joint -= vec2(cos(a), sin(a)) * ds;
+      }
+      float a = spine(s, gain);
+      vec2 tangent = vec2(cos(a), sin(a));
+      vec2 normal = vec2(-tangent.y, tangent.x);
+      vec2 fs = joint + tangent * along + normal * side * (rajiform ? lat : aMesh.z * uShape.y + lat);
+
+      vec3 p = vec3(fs.x, up, fs.y);
+      vec3 f = vec3(tangent.x, 0.0, tangent.y);
+      vec3 u = vec3(0.0, 1.0, 0.0);
+      vec3 o = rajiform ? vec3(0.0, 0.80, 0.60 * side) : vec3(normal.x, 0.0, normal.y) * side;
+
+      #define POSE(q) q.yz = turn(q.yz, uRoll); q.xy = turn(q.xy, uPitch); q.xz = turn(q.xz, uYaw);
+      POSE(p) POSE(f) POSE(u) POSE(o)
+      vFwd = f; vUp = u; vOut = o;
+
+      // Mild perspective plus an eye-level tilt: we look down on low fish and up at high ones.
+      float persp = 1.0 / (1.0 - p.z * 0.24);
+      vec2 w = uPos.xy + uPos.z * vec2(p.x * persp, -(p.y * persp - p.z * uTilt));
+      vWorld = w;
+      vUv = aMesh.xy;
+      vTex = aMesh.xy * uCrop.xy + uCrop.zw;
+      vec2 n = (w - uView.xy) / uView.zw;
+      gl_Position = vec4(n.x * 2.0 - 1.0, 1.0 - n.y * 2.0, 0.0, 1.0);
+    }
+  `;
+
+  const FISH_FS = COMMON + CAUSTIC + `
+    varying vec2 vUv;
+    varying vec2 vTex;
+    varying vec2 vWorld;
+    varying vec3 vFwd, vUp, vOut;
+    uniform sampler2D uSkin, uRelief, uTank;
+    uniform vec4 uCover;
+    uniform vec3 uGrade, uScatter, uSun, uAmbient;
+    uniform float uDepth, uCaustic, uBio, uGloss, uGround, uSat, uOpacity, uMurk;
+    uniform vec4 uSway, uCave, uWebShift;
+
+    void main() {
+      float far = clamp((1.05 - uDepth) / 0.60, 0.0, 1.0);
+      // Distance softens the photo slightly: scattering blurs, and a crisp edge reads as a sticker.
+      vec4 skin = texture2D(uSkin, vTex, far * 1.15 - 0.45);
+      if (skin.a < 0.012) discard;
+      vec3 albedo = lin(min(skin.rgb / skin.a, 1.0));
+
+      vec4 relief = texture2D(uRelief, vUv);
+      vec2 g = (relief.gb - 0.5) * 5.0;
+      vec3 N = normalize(vOut - g.x * vFwd - g.y * vUp);
+      float body = relief.r;
+      float back = smoothstep(0.15, 0.85, 1.0 - vUv.y);
+
+      // In-scattered light takes the colour of the open water around the fish. It is capped so pale
+      // sand behind a distant fish never shines through it.
+      vec2 s = clamp((vWorld - uView.xy) / uView.zw, 0.0, 1.0);
+      vec3 water = lin(texture2D(uTank, s * uCover.xy + uCover.zw, 7.0).rgb) * lin(uGrade);
+      water = min(water, lin(uScatter) * 2.6 + 0.004);
+      vec3 scatter = mix(lin(uScatter), water, 0.62);
+
+      // Sun from above, sky-blue fill, and light returned by pale sand to the belly.
+      vec3 L = normalize(vec3(-0.22, 0.90, 0.38));
+      float wrap = clamp(dot(N, L) * 0.60 + 0.40, 0.0, 1.0);
+      float sky = N.y * 0.5 + 0.5;
+      vec3 sun = lin(uSun), ambient = lin(uAmbient);
+      vec3 light = ambient * mix(0.40, 0.78, sky) + sun * wrap * 0.80;
+      light += ambient * vec3(0.95, 1.0, 0.92) * uGround * (1.0 - sky) * 0.45;
+      light *= mix(0.66, 1.0, smoothstep(1.02, 0.52, vUv.y + (0.5 - sky) * 0.25));   // ventral shade
+      vec3 c = mix(vec3(dot(albedo, vec3(0.3, 0.55, 0.15))), albedo, uSat) * light;
+
+      // Fin membranes glow a little with the light behind them.
+      float membrane = 1.0 - smoothstep(0.04, 0.34, body);
+      c += albedo * (water * 1.5 + sun * 0.10) * membrane * 0.45;
+
+      // Caustic web sliding over the back, in world space so it continues across monitors.
+      float web = caustics(vWorld * vec2(1.15, 1.5) + N.xy * 26.0, uWebShift);
+      float lit = back * smoothstep(-0.25, 0.65, N.y + 0.25) * mix(1.0, 0.55, far);
+      c += (albedo * 1.15 + 0.030) * sun * web * lit * uCaustic * 5.0;
+      c *= 1.0 - 0.20 * lit * uCaustic;
+
+      // Wet scales: broad sheen plus a tighter glint broken up by the scale pattern.
+      vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+      float nh = max(dot(N, H), 0.0);
+      float grain = 0.45 + 1.1 * smoothstep(0.10, 0.75, dot(albedo, vec3(0.33)));
+      float sheen = pow(nh, 9.0) * 0.16 + pow(nh, 42.0) * 0.34 * grain * (0.6 + web);
+      c += sun * vec3(0.86, 0.97, 1.0) * sheen * uGloss * mix(0.35, 1.0, body);
+
+      // Downwelling light grazing the dorsal contour.
+      float edge = 1.0 - smoothstep(0.03, 0.42, body);
+      float rim = edge * smoothstep(0.10, 0.80, N.y) * back;
+      c += mix(ambient, sun, 0.5) * vec3(0.62, 0.92, 1.0) * rim * (0.16 + 0.30 * web * uCaustic);
+
+      // Beer-Lambert absorption (red dies first), then in-scattered water light.
+      float path = (0.10 + far * 0.95) * uMurk;
+      c *= exp(-vec3(1.05, 0.30, 0.15) * path);
+      float fog = 1.0 - exp(-(0.03 + far * 0.62) * uMurk);
+      c = mix(c, scatter, fog);
+
+      // Deep inside the cave only a trace of blue light is left.
+      if (uCave.z > 0.0) {
+        float inside = smoothstep(1.12, 0.45, length((vWorld - uCave.xy) / uCave.zw)) * smoothstep(0.90, 0.76, uDepth);
+        c = mix(c, c * vec3(0.16, 0.22, 0.27), inside);
+      }
+
+      if (uBio > 0.0) {
+        float run = 0.5 + 0.5 * sin(vUv.x * 17.0 + uSway.w * 2.0 + vUv.y * 5.0);
+        float skinLight = smoothstep(0.02, 0.45, dot(albedo, vec3(0.33)));
+        float line = edge * (0.10 + 0.55 * skinLight) * (0.45 + 0.55 * sky) + 0.10 * skinLight;
+        vec3 glow = mix(vec3(0.02, 0.46, 0.56), vec3(0.62, 0.30, 0.05), smoothstep(0.62, 0.95, sin(vUv.x * 9.0 - uSway.w) * 0.5 + 0.5));
+        c += glow * line * (0.25 + 0.75 * run * run) * uBio * mix(0.62, 0.35, far);
+      }
+
+      float alpha = skin.a * mix(0.86, 1.0, smoothstep(0.02, 0.22, body)) * uOpacity;
+      OUT = vec4(disp(c) * alpha, alpha);
+    }
+  `;
+
+  const PARTICLE_VS = `
+    attribute vec2 aCorner;
+    attribute vec4 aBox;       // world x, y, half width, half height
+    attribute vec4 aInfo;      // kind, opacity, seed, depth
+    uniform vec4 uView;
+    varying vec2 vCorner;
+    varying vec2 vWorld;
+    varying vec4 vInfo;
+    void main() {
+      vCorner = aCorner;
+      vInfo = aInfo;
+      vWorld = aBox.xy + aCorner * aBox.zw;
+      vec2 n = (vWorld - uView.xy) / uView.zw;
+      gl_Position = vec4(n.x * 2.0 - 1.0, 1.0 - n.y * 2.0, 0.0, 1.0);
+    }
+  `;
+
+  const PARTICLE_FS = COMMON + `
+    varying vec2 vCorner;
+    varying vec2 vWorld;
+    varying vec4 vInfo;
+    uniform sampler2D uTank;
+    uniform vec4 uCover;
+    uniform vec3 uGrade, uSun, uAmbient;
+    uniform float uBio;
+    vec3 tank(vec2 world, float bias) {
+      vec2 s = clamp((world - uView.xy) / uView.zw, 0.002, 0.998);
+      return lin(texture2D(uTank, s * uCover.xy + uCover.zw, bias).rgb);
+    }
+    void main() {
+      float r2 = dot(vCorner, vCorner);
+      if (r2 > 1.0) discard;
+      float r = sqrt(r2);
+      vec3 grade = lin(uGrade);
+      if (vInfo.x < 0.5) {                     // marine snow
+        float soft = exp(-r2 * 3.2) - 0.04;
+        vec3 c = mix(lin(uAmbient) * vec3(0.55, 0.78, 0.85), vec3(0.05, 0.95, 0.90), uBio * step(0.72, fract(vInfo.z * 7.3)));
+        float a = max(0.0, soft) * vInfo.y;
+        OUT = vec4(disp(c) * a, a * 0.55);
+      } else if (vInfo.x < 1.5) {              // air bubble: a lens that shows the tank upside down
+        float z = sqrt(1.0 - r2);
+        vec3 N = vec3(vCorner.x, -vCorner.y, z);
+        vec3 inside = tank(vWorld - vCorner * (70.0 + 130.0 * r2), 3.0) * grade;
+        float fresnel = pow(1.0 - z, 2.4);
+        vec3 c = inside * (0.85 + 0.5 * N.y) + lin(uAmbient) * fresnel * (0.55 + 0.55 * N.y);
+        c += lin(uSun) * pow(max(dot(N, normalize(vec3(-0.35, 0.72, 0.60))), 0.0), 60.0) * 1.6;
+        c += lin(uAmbient) * pow(max(dot(N, normalize(vec3(0.40, -0.70, 0.55))), 0.0), 24.0) * 0.22;
+        float a = (0.20 + 0.75 * fresnel + 0.2 * r2) * smoothstep(1.0, 0.90, r) * vInfo.y;
+        OUT = vec4(disp(c) * a, a);
+      } else if (vInfo.x < 2.5) {              // food pellet
+        float z = sqrt(1.0 - r2);
+        float lump = 0.80 + 0.20 * sin(vCorner.x * 7.0 + vInfo.z) * sin(vCorner.y * 6.0 + vInfo.z * 1.7);
+        float d = clamp(-vCorner.y * 0.65 + z * 0.45 + 0.18, 0.05, 1.0);
+        vec3 c = vec3(0.50, 0.24, 0.085) * lump * (d * lin(uSun) + 0.30 * lin(uAmbient));
+        float a = smoothstep(1.0, 0.80, r) * vInfo.y;
+        OUT = vec4(disp(c) * a, a);
+      } else if (vInfo.x > 10.5) {             // scrap of leaf or bark, rolling along
+        float ca = cos(vInfo.z), sa = sin(vInfo.z);
+        vec2 q = vec2(ca * vCorner.x - sa * vCorner.y, sa * vCorner.x + ca * vCorner.y);
+        q.y = (q.y - 0.25 * q.x * q.x + 0.08) / (0.16 + 0.22 * abs(sin(vInfo.z * 0.7)));
+        float leaf = smoothstep(1.0, 0.65, length(vec2(q.x * 1.08, q.y / (1.05 - 0.75 * q.x * q.x))));
+        vec3 c = mix(vec3(0.30, 0.19, 0.06), vec3(0.24, 0.30, 0.07), vInfo.w) * (0.75 - 0.35 * q.y) * (0.55 * lin(uSun) + 0.55 * lin(uAmbient));
+        float a = leaf * vInfo.y;
+        OUT = vec4(disp(c) * a, a);
+      } else if (vInfo.x > 9.5) {              // thread of current: aerated water drawn out along the flow
+        float bow = vInfo.w * (vCorner.x * vCorner.x - 0.35) + 0.16 * sin(vCorner.x * 5.0 + vInfo.z);
+        float core = exp(-pow((vCorner.y - bow) * 3.4, 2.0)) * pow(1.0 - vCorner.x * vCorner.x, 2.0) * (1.0 - vCorner.y * vCorner.y);
+        float beads = 0.62 + 0.38 * sin(vCorner.x * 23.0 + vInfo.z * 3.0) * sin(vCorner.x * 9.0 - vInfo.z);
+        float a = core * beads * vInfo.y * smoothstep(0.004, 0.10, dot(tank(vWorld, 5.0), vec3(0.25, 0.60, 0.15)));   // only lit water shows it
+        OUT = vec4(disp(lin(uAmbient) * 0.62 + lin(uSun) * 0.30) * a, a * 0.55);
+      } else if (vInfo.x > 8.5) {              // ring spreading over the surface, seen at a grazing angle
+        // Bright crest with a dark trough inside it, so it shows against sky and deep water alike.
+        float crest = exp(-pow((r - 0.84) / 0.075, 2.0)), trough = exp(-pow((r - 0.66) / 0.10, 2.0));
+        float lit = 0.75 - 0.25 * vCorner.y;
+        float a = min(1.0, crest * lit) * vInfo.y, d = trough * 0.45 * vInfo.y;
+        OUT = vec4(disp(lin(uAmbient) * 0.8 + lin(uSun) * 0.5) * a, clamp(a * 0.75 + d, 0.0, 1.0));
+      } else if (vInfo.x > 7.5) {              // insect: a mayfly on the film, or a nymph tumbling below it
+        float fly = step(0.5, vInfo.w);
+        float turn = fly > 0.5 ? 0.25 * sin(vInfo.z) : vInfo.z;
+        float ca = cos(turn), sa = sin(turn);
+        vec2 q = vec2(ca * vCorner.x - sa * vCorner.y, sa * vCorner.x + ca * vCorner.y) * 1.12;
+        float curl = q.y - (0.30 * q.x * q.x - 0.10) * mix(1.0, -0.7, fly) - 0.28 * fly;
+        float taper = mix(0.15, 0.24, 1.0 - fly) * (1.0 - 0.55 * smoothstep(0.1, -0.7, q.x));
+        float body = smoothstep(1.0, 0.70, length(vec2((q.x - 0.10) / 0.62, curl / taper)));
+        float tails = smoothstep(0.05, 0.015, abs(abs(curl) - 0.30 * max(0.0, -q.x - 0.45))) * step(q.x, -0.42) * step(-1.0, q.x) * 0.6;
+        float legs = smoothstep(0.06, 0.02, abs(abs(q.x - 0.28) - 0.14 - 0.12 * abs(curl))) * step(abs(curl), 0.42) * 0.45;
+        vec2 wq = q - vec2(-0.04, -0.34);      // upright wings, like a small sail
+        float wing = fly * smoothstep(1.0, 0.80, length(vec2((wq.x + 0.35 * wq.y) / 0.34, wq.y / 0.56)));
+        vec3 dark = mix(vec3(0.20, 0.13, 0.055), vec3(0.34, 0.26, 0.10), fly) * (0.80 + 0.20 * sin(q.x * 21.0));
+        vec3 light = 0.60 * lin(uSun) + 0.60 * lin(uAmbient);
+        float solid = max(body, max(tails, legs));
+        vec3 c = mix(vec3(0.62, 0.60, 0.44), dark, solid) * light;
+        float a = max(solid * 0.95, wing * 0.50) * smoothstep(1.0, 0.9, r) * vInfo.y;
+        OUT = vec4(disp(c) * a, a);
+      } else if (vInfo.x > 6.5) {              // foam: tiny bubbles, white because they scatter everything
+        float core = smoothstep(1.0, 0.35, r);
+        float glint = exp(-dot(vCorner + vec2(0.30, 0.38), vCorner + vec2(0.30, 0.38)) * 9.0);
+        vec3 c = lin(uAmbient) * vec3(0.66, 0.84, 0.92) * (0.70 - 0.30 * vCorner.y) + lin(uSun) * glint * 0.7;
+        float a = core * vInfo.y;
+        OUT = vec4(disp(c) * a, a * 0.92);
+      } else if (vInfo.x > 5.5) {              // krill: a curled, translucent red-pink flake
+        float ca = cos(vInfo.z), sa = sin(vInfo.z);
+        vec2 q = vec2(ca * vCorner.x - sa * vCorner.y, sa * vCorner.x + ca * vCorner.y) * 1.15;
+        q.y += 0.55 * q.x * q.x - 0.18;
+        float width = 0.36 * (1.0 - 0.45 * smoothstep(-0.2, 1.0, q.x));
+        float shape = smoothstep(1.0, 0.72, length(vec2(q.x, q.y / width)));
+        float seg = 0.84 + 0.16 * sin(q.x * 17.0);
+        float eye = smoothstep(0.17, 0.09, length(q - vec2(-0.70, 0.02)));
+        vec3 c = mix(vec3(0.86, 0.20, 0.17), vec3(0.95, 0.48, 0.42), smoothstep(0.1, -0.2, q.y)) * seg;
+        c = mix(c, vec3(0.03), eye) * (0.55 * lin(uSun) + 0.60 * lin(uAmbient));
+        float a = shape * vInfo.y * 0.92;
+        OUT = vec4(disp(c) * a, a);
+      } else if (vInfo.x > 4.5) {              // glint of the hook: a small four-point star
+        float star = exp(-abs(vCorner.x) * 11.0) * exp(-abs(vCorner.y) * 3.5) + exp(-abs(vCorner.y) * 11.0) * exp(-abs(vCorner.x) * 3.5);
+        float a = max(0.0, star + 0.6 * exp(-r2 * 26.0) - 0.03) * (1.0 - r2) * vInfo.y;
+        OUT = vec4(disp(lin(uSun) * 0.8 + lin(uAmbient) * 0.4) * min(a, 1.0), min(a, 1.0) * 0.5);
+      } else if (vInfo.x > 3.5) {              // lead sinker
+        float z = sqrt(1.0 - r2);
+        vec3 N = vec3(vCorner.x, -vCorner.y, z);
+        vec3 L = normalize(vec3(-0.30, 0.80, 0.52));
+        vec3 c = vec3(0.045, 0.055, 0.065) * (0.35 * lin(uAmbient) + max(dot(N, L), 0.0) * lin(uSun) * 2.2);
+        c += lin(uSun) * pow(max(dot(N, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 26.0) * 0.32;
+        float a = smoothstep(1.0, 0.84, r) * vInfo.y;
+        OUT = vec4(disp(c) * a, a);
+      } else {                                 // contact shadow, only where pale sand can receive it
+        float sand = smoothstep(0.05, 0.24, dot(tank(vWorld, 3.0), vec3(0.25, 0.60, 0.15)));
+        float a = (exp(-r2 * 3.0) - 0.05) * vInfo.y * sand;
+        OUT = vec4(vec3(0.004, 0.055, 0.090) * a, max(0.0, a));
+      }
+    }
+  `;
+
+  // Fishing line: a ribbon about one monofilament wide with soft edges. A fly line starts as a thick
+  // golden-olive cord and tapers through the leader into a tippet that is barely there.
+  const LINE_VS = `
+    attribute vec4 aPoint;     // world x, y, side (-1 / +1), distance along the line
+    uniform vec4 uView;
+    varying vec2 vSide;
+    varying vec2 vWorld;
+    void main() {
+      vSide = aPoint.zw;
+      vWorld = aPoint.xy;
+      vec2 n = (aPoint.xy - uView.xy) / uView.zw;
+      gl_Position = vec4(n.x * 2.0 - 1.0, 1.0 - n.y * 2.0, 0.0, 1.0);
+    }
+  `;
+
+  const LINE_FS = COMMON + `
+    varying vec2 vSide;
+    varying vec2 vWorld;
+    uniform vec3 uSun, uAmbient;
+    uniform float uAlpha, uTaut, uShine;
+    uniform vec2 uFly;         // 1 / length, share of the length that is fly line (0 = plain nylon)
+    void main() {
+      float core = smoothstep(1.0, 0.15, abs(vSide.x));
+      // Nylon catches the sun in short stretches; under load they run along the line.
+      float g = 0.5 + 0.5 * sin(vSide.y * 0.021 + uShine) * sin(vSide.y * 0.0083 - uShine * 0.6);
+      float shine = 0.30 + 0.70 * g * g + 0.35 * uTaut;
+      vec3 c = lin(uAmbient) * vec3(0.70, 0.90, 0.96) + lin(uSun) * 0.35 * shine;
+      float a = core * uAlpha * (0.34 + 0.34 * shine);
+      if (uFly.y > 0.0) {
+        float s = vSide.y * uFly.x;
+        float cord = smoothstep(uFly.y + 0.05, uFly.y - 0.05, s);
+        float round = sqrt(max(0.0, 1.0 - vSide.x * vSide.x));
+        vec3 olive = vec3(0.40, 0.33, 0.055) * (lin(uAmbient) * 0.55 + lin(uSun) * (0.35 + 0.75 * round * (0.7 + 0.3 * vSide.x)));
+        c = mix(c, olive, cord);
+        float tippet = mix(0.62, 0.34, smoothstep(uFly.y, 1.0, s)) + 0.30 * uTaut * shine;
+        a = uAlpha * mix(core * tippet, smoothstep(1.0, 0.55, abs(vSide.x)) * 0.94, cord);
+      }
+      OUT = vec4(disp(c) * a, a * 0.9);
+    }
+  `;
+
+  const AIR_FS = COMMON + RIPPLE + `
+    varying vec2 vWorld;
+    uniform vec3 uRay;
+    uniform vec4 uRayPhase;
+    uniform vec3 uScatter;
+    uniform float uDither, uVeil;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main() {
+      // Shafts are smooth interference along the slanted sun direction, so they have no edges at all.
+      float a = vWorld.x - vWorld.y * 0.36;
+      float broad = 0.5 + 0.5 * sin(a * 0.0052 + uRayPhase.x + 0.8 * sin(a * 0.0019 - uRayPhase.y));
+      float fine = 0.5 + 0.5 * sin(a * 0.0171 - uRayPhase.z + 1.3 * sin(a * 0.0063 + uRayPhase.x));
+      float hair = 0.5 + 0.5 * sin(a * 0.0530 + uRayPhase.w + 1.7 * sin(a * 0.0147 - uRayPhase.z));
+      float shaft = broad * broad * (0.30 + 0.70 * fine * fine) * (0.72 + 0.28 * hair);
+      float fall = exp(-vWorld.y / 880.0) * smoothstep(1750.0, 700.0, vWorld.y);
+      vec3 c = uRay * shaft * fall * 1.9;
+      vec2 slope = rippleSlope(vWorld);
+      c += vec3(0.75, 0.95, 1.0) * max(0.0, -slope.y * 0.8 - slope.x * 0.4) * 0.16;
+
+      vec2 q = (vWorld - uView.xy) / uView.zw - vec2(0.5, 0.48);
+      float vignette = smoothstep(0.42, 0.95, length(q * vec2(1.02, 1.08))) * 0.42;
+      c += (hash(gl_FragCoord.xy + uDither) - 0.5) / 160.0;   // breaks up gradient banding
+      // Between habitats the view sinks into open water and clears again.
+      vec3 deep = mix(uScatter * 1.35, uScatter * 0.55, clamp(q.y + 0.5, 0.0, 1.0));
+      OUT = vec4(mix(max(c, 0.0), deep, uVeil), mix(vignette, 1.0, uVeil));
+    }
+  `;
+
+  // ------------------------------------------------------------------ helpers
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const fract = x => x - Math.floor(x);
+  const mod = (x, m) => ((x % m) + m) % m;
+  const hash = n => fract(Math.sin(n * 127.1 + 311.7) * 43758.5453);
+  const phase = (time, speed) => (time * speed) % TAU;
+
+  // Chamfer distance to the silhouette edge, on a grid padded by one empty cell.
+  // `outside` is the distance assumed beyond the image border.
+  function distanceField(solid, w, h, outside = 0) {
+    const W = w + 2, d = new Float32Array(W * (h + 2)).fill(outside);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d[(y + 1) * W + x + 1] = solid[y * w + x] ? 1e6 : 0;
+    const D = Math.SQRT2;
+    for (let i = W + 1; i < d.length - W - 1; i++) {
+      if (d[i]) d[i] = Math.min(d[i], d[i - 1] + 1, d[i - W] + 1, d[i - W - 1] + D, d[i - W + 1] + D);
+    }
+    for (let i = d.length - W - 2; i > W; i--) {
+      if (d[i]) d[i] = Math.min(d[i], d[i + 1] + 1, d[i + W] + 1, d[i + W + 1] + D, d[i + W - 1] + D);
+    }
+    const out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = d[(y + 1) * W + x + 1];
+    return out;
+  }
+
+  function boxBlur(src, w, h, r, passes) {
+    let a = src, b = new Float32Array(src.length);
+    for (let p = 0; p < passes * 2; p++) {
+      const horizontal = p % 2 === 0;
+      const n = horizontal ? w : h, lines = horizontal ? h : w, step = horizontal ? 1 : w, jump = horizontal ? w : 1;
+      for (let l = 0; l < lines; l++) {
+        const base = l * jump;
+        let sum = 0;
+        for (let i = -r; i <= r; i++) sum += i >= 0 && i < n ? a[base + i * step] : 0;
+        for (let i = 0; i < n; i++) {
+          b[base + i * step] = sum / (2 * r + 1);
+          if (i + r + 1 < n) sum += a[base + (i + r + 1) * step];
+          if (i - r >= 0) sum -= a[base + (i - r) * step];
+        }
+      }
+      [a, b] = [b, a === src ? new Float32Array(src.length) : a];
+    }
+    return a;
+  }
+
+  // Tileable field of ripples. R, G: slope.  B: clotted froth.  A: height.
+  const SAMPLERS = new Set(["uTank", "uSkin", "uRelief", "uMask", "uWave"]);
+  const WAVE_SIZE = 256;
+  function waveField() {
+    const n = WAVE_SIZE, size = n * n;
+    const height = new Float32Array(size), sx = new Float32Array(size), sy = new Float32Array(size), froth = new Float32Array(size);
+    // Adds one plane wave. Whole numbers of waves along both sides make the sum repeat exactly at the border.
+    const wave = (k, seed, use) => {
+      const dir = hash(seed + 60.5) * TAU, kx = Math.round(k * Math.cos(dir)), ky = Math.round(k * Math.sin(dir));
+      const off = hash(seed + 120.5) * TAU, col = new Float32Array(n * 2);
+      for (let x = 0; x < n; x++) { col[x * 2] = Math.sin(kx * x / n * TAU + off); col[x * 2 + 1] = Math.cos(kx * x / n * TAU + off); }
+      for (let y = 0, p = 0; y < n; y++) {
+        const s = Math.sin(ky * y / n * TAU), c = Math.cos(ky * y / n * TAU);
+        for (let x = 0; x < n; x++, p++) use(p, col[x * 2] * c + col[x * 2 + 1] * s, col[x * 2 + 1] * c - col[x * 2] * s, kx, ky);
+      }
+    };
+    for (let i = 0; i < 44; i++) {
+      const k = 1.5 + 11 * hash(i + 0.5) ** 1.6, amp = Math.max(1, k) ** -1.35;
+      wave(k, i, (p, sin, cos, kx, ky) => { height[p] += sin * amp; sx[p] += cos * amp * kx; sy[p] += cos * amp * ky; });
+    }
+    // Froth: bright creases where random swells of ever smaller size cross zero, like the walls between bubbles.
+    for (let octave = 0; octave < 4; octave++) {
+      const f = new Float32Array(size), count = 16, base = 3.5 * 2 ** octave;
+      for (let i = 0; i < count; i++) wave(base * (1 + hash(i + octave * 40 + 300.5)), i + octave * 40 + 400, (p, sin) => { f[p] += sin; });
+      const amp = 0.66 ** octave / Math.sqrt(count / 2);
+      for (let p = 0; p < size; p++) froth[p] -= Math.abs(f[p]) * amp;
+    }
+    const out = new Uint8Array(size * 4);
+    [sx, sy, froth, height].forEach((field, ch) => {
+      const sorted = Float32Array.from(field).sort(), lo = sorted[Math.floor(size * 0.01)], hi = sorted[Math.floor(size * 0.99)];
+      for (let p = 0; p < size; p++) out[p * 4 + ch] = Math.max(0, Math.min(255, Math.round((field[p] - lo) / (hi - lo) * 255)));
+    });
+    return out;
+  }
+
+  // Paints the outlines of SCENERY at low resolution and lets the photo refine them.
+  function sceneryMask(img, scenery) {
+    const w = img.width > img.height ? 480 : 300, h = Math.round(w * img.height / img.width), size = w * h;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    const photo = ctx.getImageData(0, 0, w, h).data;
+    const paint = shapes => {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalCompositeOperation = "lighten";
+      for (const [weight, ...xy] of shapes || []) {
+        ctx.beginPath();
+        for (let i = 0; i < xy.length; i += 2) ctx.lineTo(xy[i] * w, xy[i + 1] * h);
+        const g = Math.round(weight * 255);
+        ctx.fillStyle = `rgb(${g},${g},${g})`;
+        ctx.fill();
+      }
+      const px = ctx.getImageData(0, 0, w, h).data, field = new Float32Array(size);
+      for (let p = 0; p < size; p++) field[p] = px[p * 4] / 255;
+      return field;
+    };
+    const step = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+    const bed = boxBlur(paint(scenery.bed), w, h, 2, 2), still = boxBlur(paint(scenery.bed), w, h, 5, 2);
+    let surface = paint(scenery.surface), falls = paint(scenery.falls), weed = paint(scenery.weed);
+    for (let p = 0; p < size; p++) {
+      const r = photo[p * 4] / 255, g = photo[p * 4 + 1] / 255, b = photo[p * 4 + 2] / 255;
+      const leaf = Math.max(step(0.07, 0.19, (g - Math.max(r * 0.98, b)) / (g + 0.12)), scenery.kelp ? step(0.10, 0.34, (r - b) / (r + 0.10)) : 0);
+      surface[p] *= 1 - step(0.02, 0.45, still[p]);
+      falls[p] *= step(0.27, 0.52, (r + g + b) / 3);
+      weed[p] *= leaf;
+    }
+    const far = scenery.far || 0.42;           // the surface thins out toward its horizon
+    for (let p = 0; p < size; p++) surface[p] *= 1 - 0.85 * step(far * 0.60, far, Math.floor(p / w) / h);
+    surface = boxBlur(surface, w, h, 6, 2);
+    falls = boxBlur(falls, w, h, 5, 2);
+    weed = boxBlur(weed, w, h, 3, 2);
+    const fixed = boxBlur(paint(scenery.fixed), w, h, 1, 2);
+    for (let p = 0; p < size; p++) weed[p] *= 1 - step(0.02, 0.50, fixed[p]);
+    const out = new Uint8Array(size * 4);
+    for (let p = 0; p < size; p++) {
+      out[p * 4] = surface[p] * 255;
+      out[p * 4 + 1] = falls[p] * 255;
+      out[p * 4 + 2] = Math.min(1, weed[p] * 1.25) * 255;
+      out[p * 4 + 3] = bed[p] * 255;
+    }
+    return { data: out, width: w, height: h };
+  }
+
+  function loadImage(url) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error(`cannot load ${url}`));
+      img.src = url;
+    });
+  }
+
+  // ------------------------------------------------------------------ renderer
+  class ReefRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.quality = 1;
+      this.view = { x: 0, y: 0, w: 1600, h: 1034 };
+      this.look = structuredClone(LIGHTING.day);
+      this.lookTarget = LIGHTING.day;
+      this.sprites = new Map();
+      this.tankImage = null;
+      this.habitat = "genryu";
+      this.flow = 0;           // river current, world units / s
+      this.lighting = "day";
+      this.veil = 1;
+      this.vents = [];
+      this.surf = [];
+      this.plume = [];         // bubbles stirred up by the fishing
+      this.plumeClock = null;
+      this.frame = 0;
+
+      const opts = { alpha: false, antialias: true, depth: false, stencil: false, powerPreference: "high-performance" };
+      this.gl = canvas.getContext("webgl2", opts);
+      this.gl2 = !!this.gl;
+      if (!this.gl) this.gl = canvas.getContext("webgl", opts);
+      if (!this.gl) throw new Error("WebGL is not available");
+
+      this.lost = false;
+      canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.lost = true; });
+      canvas.addEventListener("webglcontextrestored", () => {
+        this._setup();
+        if (this.tankImage) this._uploadTank();
+        for (const s of this.sprites.values()) if (s.source) this._uploadSprite(s);
+        this.lost = false;
+      });
+      this._setup();
+    }
+
+    _setup() {
+      const gl = this.gl;
+      this.aniso = gl.getExtension("EXT_texture_filter_anisotropic");
+      this.programs = {
+        backdrop: this._program(SCREEN_VS, BACKDROP_FS),
+        fish: this._program(FISH_VS, FISH_FS),
+        particle: this._program(PARTICLE_VS, PARTICLE_FS),
+        line: this._program(LINE_VS, LINE_FS),
+        air: this._program(SCREEN_VS, AIR_FS),
+      };
+      this.quad = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      this.particleBuffer = gl.createBuffer();
+      this.lineBuffer = gl.createBuffer();
+
+      // Same triangles in two orders, so whichever end is nearer to the viewer is painted last.
+      const order = headLast => {
+        const idx = [];
+        for (let k = 0; k < GRID_U; k++) {
+          const i = headLast ? k : GRID_U - 1 - k;
+          for (let j = 0; j < GRID_V; j++) {
+            const a = j * (GRID_U + 1) + i, b = a + 1, c = a + GRID_U + 1, d = c + 1;
+            idx.push(a, b, c, b, d, c);
+          }
+        }
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+        return buf;
+      };
+      this.meshHeadLast = order(true);
+      this.meshTailLast = order(false);
+      this.indexCount = GRID_U * GRID_V * 6;
+      this.tankTexture = this.maskTexture = null;
+      this.waveTexture = this._dataTexture(waveField(), WAVE_SIZE, WAVE_SIZE, gl.REPEAT);
+      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    }
+
+    _program(vs, fs) {
+      const gl = this.gl;
+      const headV = this.gl2
+        ? "#version 300 es\nprecision highp float;\n#define attribute in\n#define varying out\n"
+        : "precision highp float;\n";
+      const headF = this.gl2
+        ? "#version 300 es\nprecision highp float;\n#define varying in\n#define texture2D texture\nout vec4 fragColor;\n#define OUT fragColor\n"
+        : "precision highp float;\n#define OUT gl_FragColor\n";
+      const compile = (type, src) => {
+        const sh = gl.createShader(type);
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) {
+          throw new Error(`shader: ${gl.getShaderInfoLog(sh)}`);
+        }
+        return sh;
+      };
+      const p = gl.createProgram();
+      gl.attachShader(p, compile(gl.VERTEX_SHADER, headV + vs));
+      gl.attachShader(p, compile(gl.FRAGMENT_SHADER, headF + fs));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
+        throw new Error(`link: ${gl.getProgramInfoLog(p)}`);
+      }
+      const u = {}, a = {};
+      for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
+        const name = gl.getActiveUniform(p, i).name.replace("[0]", "");
+        u[name] = gl.getUniformLocation(p, name);
+      }
+      for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_ATTRIBUTES); i < n; i++) {
+        const name = gl.getActiveAttrib(p, i).name;
+        a[name] = gl.getAttribLocation(p, name);
+      }
+      return { p, u, a };
+    }
+
+    _texture(source, premultiply) {
+      const gl = this.gl;
+      if (!this.gl2) {
+        // WebGL1 can only mipmap power-of-two textures.
+        const pot = n => 2 ** Math.min(11, Math.round(Math.log2(n)));
+        const c = document.createElement("canvas");
+        c.width = pot(source.width);
+        c.height = pot(source.height);
+        c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
+        source = c;
+      }
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      if (this.aniso) gl.texParameterf(gl.TEXTURE_2D, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+      return t;
+    }
+
+    _dataTexture(data, w, h, wrap) {
+      const gl = this.gl, t = gl.createTexture(), tiled = wrap === gl.REPEAT;
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      if (tiled) gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, tiled ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+      return t;
+    }
+
+    // ---------------------------------------------------------------- assets
+    // Shows the backdrop of one monitor in one habitat; the old one stays up until the new one is ready.
+    async setTank(screen, habitat) {
+      const key = HABITATS[habitat] ? habitat : "genryu";
+      if (this.screen === screen && this.tankKey === key) return;
+      this.screen = screen;
+      this.tankKey = key;
+      this.pendingTank = true;
+      try {
+        const img = await loadImage(`assets/${HABITATS[key].tank}_${screen}.webp`);
+        if (this.tankKey !== key) return;      // switched again meanwhile
+        this.tankImage = img;
+        this.habitat = key;
+        this.plume.length = 0;
+        this._aim(!this.tankTexture);
+        this._place();
+        if (!this.lost) this._uploadTank();
+        this.pendingTank = false;
+      } catch (err) {
+        if (this.tankKey === key) { this.tankKey = null; this.pendingTank = false; }
+        throw err;
+      }
+    }
+    _uploadTank() {
+      if (this.tankTexture) this.gl.deleteTexture(this.tankTexture);
+      this.tankTexture = this._texture(this.tankImage, false);
+      if (this.maskTexture) this.gl.deleteTexture(this.maskTexture);
+      const mask = sceneryMask(this.tankImage, SCENERY[`${this.habitat}_${this.screen}`]);
+      this.maskTexture = this._dataTexture(mask.data, mask.width, mask.height, this.gl.CLAMP_TO_EDGE);
+    }
+
+    // Loads assets/fish/<key>.png once; a missing sprite is retried so it can be dropped in live.
+    async ensureSprite(key) {
+      const known = this.sprites.get(key);
+      if (known && (known.source || known.loading || performance.now() < known.retryAt)) return;
+      const sprite = { key, spec: SPECIES[key] || SPECIES.blue_tang, loading: true, source: null, retryAt: 0 };
+      this.sprites.set(key, sprite);
+      try {
+        const img = await loadImage(`assets/fish/${key}.png`);
+        this._sculpt(sprite, img);
+        sprite.source = img;
+        if (!this.lost) this._uploadSprite(sprite);
+      } catch (err) {
+        sprite.source = null;
+        sprite.retryAt = performance.now() + 5000;
+        console.warn(err.message);
+      }
+      sprite.loading = false;
+    }
+
+    // Finds the animal inside the padded photo and derives a rounded relief from its outline.
+    _sculpt(sprite, img) {
+      const c = document.createElement("canvas");
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      const read = (w, h, sx, sy, sw, sh) => {
+        c.width = w;
+        c.height = h;
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+        return ctx.getImageData(0, 0, w, h).data;
+      };
+      const pw = 512, ph = Math.max(16, Math.round(512 * img.height / img.width));
+      const probe = read(pw, ph, 0, 0, img.width, img.height);
+      let x0 = pw, x1 = 0, y0 = ph, y1 = 0;
+      for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
+        if (probe[(y * pw + x) * 4 + 3] > 26) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+      if (x1 <= x0 || y1 <= y0) throw new Error(`${sprite.key}.png is empty`);
+      x0 = Math.max(0, x0 - 2) / pw; x1 = Math.min(pw, x1 + 3) / pw;
+      y0 = Math.max(0, y0 - 2) / ph; y1 = Math.min(ph, y1 + 3) / ph;
+      sprite.crop = [x1 - x0, y1 - y0, x0, y0];
+      sprite.aspect = ((y1 - y0) * img.height) / ((x1 - x0) * img.width);
+
+      const w = 192, h = Math.max(24, Math.round(192 * sprite.aspect));
+      const px = read(w, h, x0 * img.width, y0 * img.height, (x1 - x0) * img.width, (y1 - y0) * img.height);
+      const solid = new Uint8Array(w * h);
+      for (let i = 0; i < solid.length; i++) solid[i] = px[i * 4 + 3] > 110 ? 1 : 0;
+      const dist = distanceField(solid, w, h);
+      let deepest = 1;
+      for (const d of dist) if (d > deepest) deepest = d;
+      let relief = new Float32Array(w * h);
+      for (let i = 0; i < relief.length; i++) {
+        const t = Math.min(1, Math.max(0, (dist[i] / deepest - 0.10) / 0.82));   // fins stay thin
+        relief[i] = Math.sqrt(1 - (1 - t) * (1 - t));
+      }
+      relief = boxBlur(relief, w, h, 3, 2);
+
+      const at = (x, y) => relief[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
+      const map = new Uint8ClampedArray(w * h * 4);
+      const slope = sprite.spec.thick * w / 2 * 1.35;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        map[i] = at(x, y) * 255;
+        map[i + 1] = ((at(x + 1, y) - at(x - 1, y)) * slope / 5 + 0.5) * 255;
+        map[i + 2] = ((at(x, y - 1) - at(x, y + 1)) * slope / 5 + 0.5) * 255;
+        map[i + 3] = 255;
+      }
+      sprite.relief = new ImageData(map, w, h);
+
+      const mesh = new Float32Array((GRID_U + 1) * (GRID_V + 1) * 3);
+      let k = 0;
+      for (let j = 0; j <= GRID_V; j++) for (let i = 0; i <= GRID_U; i++) {
+        mesh[k++] = i / GRID_U;
+        mesh[k++] = j / GRID_V;
+        // The small bias makes the flanks overlap a little at the outline instead of leaving a slit.
+        mesh[k++] = at(Math.round(i / GRID_U * (w - 1)), Math.round(j / GRID_V * (h - 1))) * 1.09 - 0.09;
+      }
+      // Vertices outside the outline get a negative height, extrapolated so that the surface crosses
+      // zero right on the outline: the two flanks then close along it without a gap.
+      const hollow = distanceField(solid.map(v => 1 - v), w, h, 1e6);
+      const cell = (i, j) => Math.round(j / GRID_V * (h - 1)) * w + Math.round(i / GRID_U * (w - 1));
+      const heights = Float32Array.from({ length: mesh.length / 3 }, (_, n) => mesh[n * 3 + 2]);
+      for (let j = 0; j <= GRID_V; j++) for (let i = 0; i <= GRID_U; i++) {
+        const c = cell(i, j);
+        if (solid[c]) continue;
+        let sum = 0, n = 0;
+        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+          if (i + a < 0 || i + a > GRID_U || j + b < 0 || j + b > GRID_V) continue;
+          const q = cell(i + a, j + b);
+          if (!solid[q]) continue;
+          sum += Math.max(0, heights[(j + b) * (GRID_U + 1) + i + a]) * hollow[c] / Math.max(1.5, dist[q]);
+          n++;
+        }
+        mesh[(j * (GRID_U + 1) + i) * 3 + 2] = n ? -Math.min(0.8, sum / n) - 0.09 : -0.09;
+      }
+      sprite.mesh = mesh;
+    }
+
+    _uploadSprite(sprite) {
+      const gl = this.gl;
+      sprite.skin = this._texture(sprite.source, true);
+      const canvas = document.createElement("canvas");
+      canvas.width = sprite.relief.width;
+      canvas.height = sprite.relief.height;
+      canvas.getContext("2d").putImageData(sprite.relief, 0, 0);
+      sprite.reliefTexture = this._texture(canvas, false);
+      sprite.vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, sprite.vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, sprite.mesh, gl.STATIC_DRAW);
+    }
+
+    // ---------------------------------------------------------------- scene state
+    setView(view, screens, flow = 0) {
+      this.view = view;
+      this.flow = flow;
+      this.layout = screens || {};
+      this.screens = Object.values(this.layout);
+      this.plume.length = 0;
+      this._place();
+    }
+    // Puts everything that belongs to the backdrop photo into world coordinates.
+    _place() {
+      const h = HABITATS[this.habitat], layout = this.layout || {};
+      const spread = table => Object.entries(layout).flatMap(([name, s]) => (table[name] || []).map(([x, y, r]) => ({ x: s.x + x, y, r, top: s.y })));
+      this.vents = spread(h.vents);
+      this.surf = spread(h.surf);
+      this.surfaces = h.surface ? Object.entries(layout).map(([name, s]) => ({ x0: s.x, x1: s.x + s.w, y: h.surface[name] })) : [];
+      const c = h.cave, home = c && layout[c[0]];
+      this.cave = home ? [home.x + c[1], c[2], c[3], c[4]] : [0, 0, 0, 0];
+    }
+    // Height of the water surface in the photo, or -Infinity where the whole picture is under water.
+    surfaceAt(x) {
+      for (const s of this.surfaces) if (x >= s.x0 && x < s.x1) return s.y;
+      return -Infinity;
+    }
+    setLighting(mode, instant = false) {
+      this.lighting = LIGHTING[mode] ? mode : "day";
+      this._aim(instant);
+    }
+    _aim(instant) {
+      this.lookTarget = { ...LIGHTING[this.lighting], ...HABITATS[this.habitat].look[this.lighting] };
+      if (instant) this.look = structuredClone(this.lookTarget);
+    }
+    // Snout of a drawn fish, for attaching the line. Matches the pose built in the vertex shader.
+    static mouth(f, reach = 0.415) {
+      const len = ReefRenderer.drawnLength(f), c = Math.cos(f.pitch), z = c * Math.sin(f.yaw) * reach;
+      const persp = 1 / (1 - z * 0.24);
+      const tilt = 0.10 + Math.max(-0.16, Math.min(0.16, (f.y - 1000) / 4200));
+      const low = -0.045;                      // the jaw sits a little below the axis
+      const px = (c * reach - Math.sin(f.pitch) * low) * Math.cos(f.yaw), py = Math.sin(f.pitch) * reach + c * low;
+      return [f.x + len * px * persp, f.y - len * (py * persp - z * tilt)];
+    }
+    beatHz(key) { return (SPECIES[key] || SPECIES.blue_tang).beat; }
+
+    resize(cssW, cssH, dpr) {
+      const w = Math.max(1, Math.round(cssW * dpr * this.quality));
+      const h = Math.max(1, Math.round(cssH * dpr * this.quality));
+      if (this.canvas.width !== w || this.canvas.height !== h) {
+        this.canvas.width = w;
+        this.canvas.height = h;
+      }
+    }
+
+    // Height at which the sand lies under a fish of the given depth.
+    _sandY(x, depth) {
+      const k = Math.min(1, Math.max(0, (depth - 0.45) / 0.6));
+      const s = this.screens?.find(q => x >= q.x && x < q.x + q.w);
+      return s?.orient === "portrait" ? lerp(1430, 1880, k) : lerp(1220, 1515, k);
+    }
+
+    // ---------------------------------------------------------------- drawing
+    // scene: { time, dt, fish: [{sp,x,y,z,size,yaw,pitch,bend,phase,effort,frenzy}], foods: [[id,x,y]],
+    //          ripples: [{x,y,age}], bursts: [{kind,x,y}] that begin this frame,
+    //          rig: null | { st, lure, age, tx, ty, x, y, z, ten, bait, body: {x,y,len,yaw} | null } }
+    draw(scene) {
+      const gl = this.gl;
+      if (this.lost || !this.tankTexture) return;
+      this.frame++;
+      this._blendLook(scene.dt);
+      this.veil += ((this.pendingTank ? 1 : 0) - this.veil) * (1 - Math.exp(-scene.dt / (this.pendingTank ? 0.10 : 0.55)));
+      if (this.veil < 0.004) this.veil = 0;
+      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+
+      const t = scene.time;
+      const v = this.view;
+      const imgAspect = this.tankImage.width / this.tankImage.height, viewAspect = v.w / v.h;
+      const sx = Math.min(1, viewAspect / imgAspect), sy = Math.min(1, imgAspect / viewAspect);
+      const ripples = new Float32Array(16);
+      scene.ripples.slice(-4).forEach((r, i) => {
+        const k = r.age / 1.7;
+        ripples.set([r.x, r.y, 14 + r.age * 150, k < 1 ? (1 - k) * (1 - k) * Math.min(1, r.age * 9) : 0], i * 4);
+      });
+      const L = this.look;
+      this.shared = {
+        uView: [v.x, v.y, v.w, v.h],
+        uCover: [sx, sy, (1 - sx) / 2, (1 - sy) / 2],
+        uGrade: L.grade, uScatter: L.scatter, uSun: L.sun, uAmbient: L.ambient,
+        uSat: L.sat, uCaustic: L.caustic, uBio: L.bio, uRay: L.ray, uMurk: L.murk,
+        uCausticPhase: [phase(t, -0.92), phase(t, -0.34), phase(t, 0.21), phase(t, 0.29)],
+        uCausticPhaseB: [phase(t, -0.71), phase(t, 0.27), phase(t, -0.23), phase(t, 0.41)],
+        uSway: [phase(t, 0.83), phase(t, 0.57), phase(t, 0.39), phase(t, 0.71)],
+        uRayPhase: [phase(t, 0.071), phase(t, 0.113), phase(t, 0.167), phase(t, 0.231)],
+        uRipple: ripples,
+        uDither: this.frame % 61,
+        uHorizon: HABITATS[this.habitat].horizon[v.h > v.w ? "portrait" : "landscape"],
+        uCave: this.cave, uVeil: this.veil,
+        ...this._water(t),
+        uTank: 0, uSkin: 1, uRelief: 2, uMask: 3, uWave: 4,
+      };
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, this.maskTexture);
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D, this.waveTexture);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.tankTexture);
+
+      this._screenPass(this.programs.backdrop);
+      this._particles(this._shadows(scene.fish));
+      this._particles(this._current(t, false));
+      const rig = scene.rig;
+      if (rig) {
+        // The line hangs at the depth of the bait: nearer fish pass in front of it.
+        this._fish(scene.fish.filter(f => f.z <= rig.z + 1e-6));
+        this._line(rig, t);
+        this._particles(this._tackle(rig, t));
+        this._fish(scene.fish.filter(f => f.z > rig.z + 1e-6));
+      } else {
+        this._fish(scene.fish);
+      }
+      this._particles(this._current(t, true));
+      this._particles(this._ambient(t, scene.foods));
+      this._particles(this._stir(t, rig, scene.bursts || []));
+      this._screenPass(this.programs.air);
+    }
+
+    // Away from picard and its waterfall, also where the server reports no current.
+    get flowDir() {
+      if (this.flow) return Math.sign(this.flow);
+      const p = this.layout?.picard;
+      return p && p.x === 0 ? 1 : -1;
+    }
+
+    // Everything that moves the water, as functions of the shared clock. Distances are wrapped here, in
+    // double precision, so the shaders never see a large number however long the server has been up.
+    _water(t) {
+      const w = WATER[this.habitat], dir = this.flowDir;
+      const surge = w.swell * (Math.sin(t * 0.80) + 0.35 * Math.sin(t * 1.37 + 1.1));
+      const run = (speed, tile) => fract((dir * speed * t + surge) / tile);
+      // The two caustic layers tile every 210 and 287 units; the second is turned by 37 degrees.
+      const drifted = speed => [run(speed, 210), 0, fract(dir * speed * t * 0.80 / 287), fract(dir * speed * t * -0.60 / 287)];
+      return {
+        uFlowDir: dir,
+        uWaveShift: [run(w.waves, 1160), fract(t * 0.021), run(w.waves * 1.45, 540), fract(-t * 0.034)],
+        uFrothShift: [run(w.falls[1], 460), fract(w.falls[0] * 1.3 * t / 760), run(w.falls[1] * 1.6, 210), fract(w.falls[0] * 2.1 * t / 390)],
+        uBedShift: [run(w.bed, 640), fract(t * 0.013), run(Math.abs(this.flow) * 2.1, 2400), w.veins],
+        uWebShift: drifted(w.bed),
+        uBedWeb: drifted(w.bed * 0.55),
+        uCarry: [fract(t / w.cycle), dir * w.drift * w.cycle, dir * w.falls[1] * w.cycle * 0.8, w.falls[0] * w.cycle * 0.62],
+        uWater: [w.refract, w.shimmer, w.foam, w.web],
+        uWeed: [phase(t, w.weedHz * TAU), phase(t, w.weedHz * TAU * 1.83), w.weed, surge],
+      };
+    }
+
+    _blendLook(dt) {
+      const k = 1 - Math.exp(-dt / 0.75);
+      for (const [name, to] of Object.entries(this.lookTarget)) {
+        if (Array.isArray(to)) to.forEach((x, i) => { this.look[name][i] = lerp(this.look[name][i], x, k); });
+        else this.look[name] = Math.abs(to - this.look[name]) < 0.002 ? to : lerp(this.look[name], to, k);
+      }
+    }
+
+    _use(prog) {
+      const gl = this.gl;
+      gl.useProgram(prog.p);
+      for (const name in prog.u) {
+        const val = this.shared[name];
+        if (val === undefined) continue;
+        const loc = prog.u[name];
+        if (SAMPLERS.has(name)) gl.uniform1i(loc, val);
+        else if (typeof val === "number") gl.uniform1f(loc, val);
+        else if (val.length === 3) gl.uniform3fv(loc, val);
+        else gl.uniform4fv(loc, val);
+      }
+    }
+
+    _attribute(loc, size, stride, offset) {
+      if (loc === undefined) return;
+      this.gl.enableVertexAttribArray(loc);
+      this.gl.vertexAttribPointer(loc, size, this.gl.FLOAT, false, stride, offset);
+    }
+    _release(prog) { for (const n in prog.a) this.gl.disableVertexAttribArray(prog.a[n]); }
+
+    _screenPass(prog) {
+      const gl = this.gl;
+      this._use(prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
+      this._attribute(prog.a.aPos, 2, 0, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      this._release(prog);
+    }
+
+    static drawnLength(f) { return f.size * lerp(0.96, 1.22, Math.min(1, Math.max(0, (f.z - 0.45) / 0.6))); }
+
+    _visible(x, y, r) {
+      const v = this.view;
+      return x > v.x - r && x < v.x + v.w + r && y > v.y - r && y < v.y + v.h + r;
+    }
+
+    _fish(fish) {
+      const gl = this.gl, prog = this.programs.fish, u = prog.u;
+      const list = fish.filter(f => {
+        const s = this.sprites.get(f.sp);
+        return s?.skin && this._visible(f.x, f.y, ReefRenderer.drawnLength(f) * 0.95);
+      }).sort((a, b) => a.z - b.z || a.id - b.id);
+      if (!list.length) return;
+
+      this._use(prog);
+      gl.enable(gl.CULL_FACE);
+      let bound = null;
+      for (const f of list) {
+        const s = this.sprites.get(f.sp), spec = s.spec;
+        if (s !== bound) {
+          bound = s;
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, s.skin);
+          gl.activeTexture(gl.TEXTURE2);
+          gl.bindTexture(gl.TEXTURE_2D, s.reliefTexture);
+          gl.bindBuffer(gl.ARRAY_BUFFER, s.vbo);
+          this._attribute(prog.a.aMesh, 3, 0, 0);
+          gl.uniform4fv(u.uCrop, s.crop);
+          gl.uniform4fv(u.uAmp, spec.amp);
+          gl.uniform4fv(u.uPec, spec.pec);
+          gl.uniform1f(u.uSwimMode, spec.mode);
+          gl.uniform1f(u.uGloss, spec.gloss);
+        }
+        const len = ReefRenderer.drawnLength(f);
+        const cos = Math.cos(f.yaw), sin = Math.sin(f.yaw);
+        const bank = spec.mode === MODE.RAJIFORM ? 0.42 : spec.mode === MODE.CHELONIAN ? 0.30 : 0.10;
+        gl.uniform3f(u.uPos, f.x, f.y, len);
+        gl.uniform1f(u.uPhase, f.phase);
+        gl.uniform1f(u.uBend, f.bend * (spec.mode === MODE.RAJIFORM ? 0.25 : spec.mode === MODE.CHELONIAN ? 0.12 : 1));
+        gl.uniform1f(u.uSpeedNorm, f.effort);
+        gl.uniform1f(u.uFrenzy, f.frenzy || 0);
+        gl.uniform1f(u.uYaw, f.yaw);
+        gl.uniform1f(u.uPitch, f.pitch);
+        gl.uniform1f(u.uRoll, f.bend * bank);
+        const eye = Math.max(-0.16, Math.min(0.16, (f.y - 1000) / 4200));
+        gl.uniform1f(u.uTilt, spec.mode === MODE.RAJIFORM ? 0.40 : 0.10 + eye);
+        gl.uniform1f(u.uDepth, f.z);
+        const gap = this._sandY(f.x, f.z) - f.y;
+        gl.uniform1f(u.uGround, Math.exp(-Math.max(0, gap) / 230));
+
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sin >= 0 ? this.meshHeadLast : this.meshTailLast);
+        if (spec.mode === MODE.RAJIFORM) {
+          // One flat wing plane per facing; they dissolve into each other while the manta is head-on.
+          gl.disable(gl.CULL_FACE);
+          const k = Math.min(1, Math.max(0, cos / 0.6 + 0.5)), right = k * k * (3 - 2 * k);
+          for (const [side, share] of [[-1, 1 - right], [1, right]]) {
+            if (share <= 0) continue;
+            gl.uniform3f(u.uShape, s.aspect, spec.thick, side);
+            gl.uniform1f(u.uOpacity, Math.min(1, share * 2));
+            gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0);
+          }
+          gl.enable(gl.CULL_FACE);
+          continue;
+        }
+        gl.uniform1f(u.uOpacity, 1);
+        // Far flank first. Back-face culling keeps each flank to the pixels it really covers.
+        for (const side of cos >= 0 ? [-1, 1] : [1, -1]) {
+          gl.frontFace(side > 0 ? gl.CW : gl.CCW);
+          gl.uniform3f(u.uShape, s.aspect, spec.thick, side);
+          gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0);
+        }
+      }
+      gl.disable(gl.CULL_FACE);
+      this._release(prog);
+    }
+
+    // ---------------------------------------------------------------- particles
+    // Everything here is a pure function of the shared server time, so all monitors agree.
+    _shadows(fish) {
+      const out = [];
+      for (const f of fish) {
+        const len = ReefRenderer.drawnLength(f);
+        const sand = this._sandY(f.x, f.z);
+        const gap = Math.max(0, sand - f.y);
+        const strength = 0.95 * Math.exp(-gap / 210);
+        if (strength < 0.03) continue;
+        const spread = 1 + gap / 600;
+        const rx = len * (0.16 + 0.44 * Math.abs(Math.cos(f.yaw))) * spread;
+        if (this._visible(f.x, sand, rx)) out.push(f.x + gap * 0.10, sand, rx, len * 0.115 * spread, 3, strength / spread, 0, f.z);
+      }
+      return out;
+    }
+
+    _ambient(t, foods) {
+      const out = [];
+      const add = (x, y, r, kind, alpha, seed, depth) => { if (this._visible(x, y, r)) out.push(x, y, r, r, kind, alpha, seed, depth); };
+
+      // Marine snow; one in ten is close to the lens and out of focus.
+      const bio = this.look.bio;
+      const place = HABITATS[this.habitat], motes = Math.round(620 * place.snow);
+      for (let i = 0; i < motes; i++) {
+        const a = hash(i), b = hash(i + 700.5), c = hash(i + 1400.25), near = i % 10 === 0;
+        const x = mod(a * 4400 + t * ((b - 0.5) * 13 + this.flow * (1.0 + 0.8 * c)) + 22 * Math.sin(t * 0.19 + a * 40), 4400);
+        const y = mod(b * 1920 + t * (3 + c * 8) + 9 * Math.sin(t * 0.33 + c * 30), 1920);
+        if (y < this.surfaceAt(x) + 8) continue;
+        const twinkle = 0.7 + 0.3 * Math.sin(t * (0.5 + a) + b * 50);
+        if (near) add(x, y, 7 + c * 11, 0, 0.055 * twinkle, a, 1);
+        else add(x, y, 1.3 + c * c * 2.6 + bio * 1.4, 0, (0.16 + 0.34 * a + bio * 0.35) * twinkle, a, b);
+      }
+
+      // Trains of bubbles; larger ones rise faster and swell as the pressure drops.
+      this.vents.forEach((vent, vi) => {
+        const top = Math.max(this.surfaceAt(vent.x), this.screens.find(s => vent.x >= s.x && vent.x < s.x + s.w)?.orient === "portrait" ? 30 : 520);
+        for (let i = 0; i < 34; i++) {
+          const train = Math.floor(i / 6), seed = vi * 50 + i;
+          const r = 2.0 + 6.2 * hash(seed + 9.1) ** 2;
+          const speed = 74 + r * 9;
+          const life = (vent.y - top) / speed;
+          const cycle = life + 5;
+          const clock = t + hash(vi * 7 + train) * 23 + (i % 6) * 0.23;
+          const age = mod(clock, cycle);
+          if (age > life || hash(Math.floor(clock / cycle) * 3.7 + seed) < 0.34) continue;
+          const rise = age * speed;
+          const wob = Math.min(1, age * 0.8) * (3 + r * 0.9);
+          const x = vent.x + (hash(seed + 3.3) - 0.5) * 34 + wob * Math.sin(age * (4.6 - r * 0.22) + seed) + rise * 0.02
+            + this.flow * 1.1 * (age - 0.6 * (1 - Math.exp(-age / 0.6)));
+          const fade = Math.min(1, age * 4) * Math.min(1, (life - age) * 2.5);
+          add(x, vent.y - rise, r * (1 + rise / 2600), 1, fade, seed, 0.9);
+        }
+      });
+
+      // Foam driven under by the waves that break on the rocks; it hangs, then drifts back up.
+      this.surf.forEach((s, si) => {
+        for (let i = 0; i < 90; i++) {
+          const seed = si * 200 + i, cycle = 3.4 + 3.2 * hash(seed + 0.7);
+          const clock = t / cycle + hash(seed + 5.1), lap = Math.floor(clock), k = clock - lap;
+          const a = hash(seed + lap * 1.37), b = hash(seed + lap * 2.11 + 40);
+          const plunge = 1 - Math.exp(-k * 5);
+          const x = s.x + (a - 0.5) * 2 * s.r + 14 * Math.sin(t * 0.8 + seed) * k + this.flow * 1.3 * cycle * k * k;
+          const y = s.y - s.r * 0.55 + plunge * (0.35 + b) * s.r * 1.3 - k * k * 80;
+          add(x, y, 1.0 + 1.9 * hash(seed + 8.8), 7, 0.36 * Math.min(1, k * 8) * (1 - k), seed, 0.6);
+        }
+      });
+
+      for (const [id, x, y, floats] of foods) {
+        if (place.food === "insect") {
+          const spin = floats ? t * 1.7 + id : (hash(id + 0.5) * TAU + t * (hash(id + 3) - 0.5) * 2.4) % TAU;
+          add(x, y, (floats ? 8.2 : 6.6) + 2.0 * hash(id), 8, 0.95, spin, floats ? 1 : 0);
+        } else if (place.food === "krill") add(x, y, 5.2 + 2.6 * hash(id), 6, 0.95, (hash(id + 0.5) * TAU + t * (hash(id + 3) - 0.5) * 3.2) % TAU, 0.9);
+        else add(x, y, 3.6 + 1.7 * hash(id), 2, 1, id % 31, 0.9);
+      }
+      return out;
+    }
+
+    // What a river carries: threads of aerated water, sunlit specks, scraps of leaf and the froth of the
+    // waterfall. Each is a function of the shared clock in world coordinates, so it leaves one monitor
+    // exactly where it enters the next. Half of it passes behind the fish, half in front.
+    _current(t, front) {
+      const w = WATER[this.habitat], out = [];
+      if (!this.flow || !w.streaks) return out;
+      const dir = this.flowDir, speed = Math.abs(this.flow), SPAN = 5000, MARGIN = 300;
+      // Standing meanders of the stream; everything follows the same lines.
+      const meander = (x, y) => 24 * Math.sin(x * 0.0043 + y * 0.0021 + 0.9) + 10 * Math.sin(x * 0.0117 - y * 0.0034);
+      const bow = (x, y) => 24 * 0.0043 * Math.cos(x * 0.0043 + y * 0.0021 + 0.9) + 10 * 0.0117 * Math.cos(x * 0.0117 - y * 0.0034);
+      const add = (x, y, rx, ry, kind, alpha, seed, extra) => {
+        if (!this._visible(x, y, rx)) return;
+        const room = y - this.surfaceAt(x) - 6;       // fades out just under the film
+        if (room > 0) out.push(x, y, rx, ry, kind, alpha * Math.min(1, room / 50), seed, extra);
+      };
+      const carried = (i, salt, pace) => {
+        const raw = hash(i * 1.7 + salt) * SPAN + dir * pace * t, lap = Math.floor(raw / SPAN);
+        return [raw - lap * SPAN - MARGIN, hash(i * 2.3 + salt + (lap % 997) * 0.61)];
+      };
+      const half = front ? 0 : 1;
+
+      for (let i = half; i < w.streaks; i += 2) {
+        const depth = hash(i + 31.7), wide = i % 6 < 2;
+        const [x, b] = carried(i, 11.3, speed * (2.5 - 1.1 * depth));
+        const y0 = 190 + (b * 0.65 + depth * 0.35) * 1450, y = y0 + meander(x, y0);
+        const breath = 0.55 + 0.45 * Math.sin(t * (0.7 + depth) + i * 2.4);
+        const rx = (wide ? 170 : 85) + 110 * hash(i + 5.5);
+        const open = 1 - 0.8 * Math.min(1, Math.max(0, (y - 930) / 260));      // a pale thread across dark stone looks like a scratch
+        add(x, y, rx, wide ? 20 + 14 * depth : 6 + 5 * depth, 10, (wide ? 0.30 : 0.56) * breath * open, i * 1.9, Math.max(-0.5, Math.min(0.5, bow(x, y0) * 3)));
+      }
+      for (let i = half; i < w.specks; i += 2) {
+        const c = hash(i + 77.1), pace = speed * (2.2 - 1.0 * c);
+        const [x, b] = carried(i, 53.9, pace);
+        const y0 = 190 + b * 1500, y = y0 + meander(x, y0) + 5 * Math.sin(t * 2.1 + i);
+        if (i % 13 < 2) add(x, y, 4.5 + 4 * c, 4.5 + 4 * c, 11, 0.85, (t * (0.9 + c) + i) % (TAU * 10), c);
+        else add(x, y, 7 + 8 * c, 1.7 + 1.1 * c, 0, 0.60 + 0.35 * Math.sin(t * (1.3 + c) + i * 3.1), c, 1);     // drawn out by their speed
+      }
+
+      // Froth: driven down by the falls, tumbling, then taken along by the current until it dissolves.
+      const source = this.layout.picard;
+      if (!source) return out;
+      const falls = w.falls[0] > 0;
+      for (let i = half; i < w.froth; i += 2) {
+        const life = 5 + 38 * hash(i + 3.9) ** 2.2, clock = t / life + hash(i + 17.3), lap = Math.floor(clock), age = (clock - lap) * life;
+        const h = k => hash(i * 1.93 + k * 13.7 + (lap % 997) * 0.77);
+        const pace = speed * (1.5 + 0.8 * h(1)), slack = 1.4 + h(2);
+        const x0 = source.x + (falls ? 640 + 440 * h(3) : 1240 * h(3)), y0 = falls ? 470 + 330 * h(4) : 260 + 900 * h(4);
+        const x = x0 + dir * pace * (age - slack * (1 - Math.exp(-age / slack)));
+        const fury = falls ? Math.exp(-age * 0.55) : 0.15;
+        const r = 1.2 + 3.8 * h(5) ** 3;
+        const y = y0 + (falls ? (170 + 560 * h(6)) * (1 - Math.exp(-age * 1.25)) : 0) + meander(x, y0) - meander(x0, y0)
+          - age * (2 + r * 2.4) + fury * 24 * Math.sin(age * (5 + 3 * h(7)) + i);
+        const fade = Math.min(1, age * 3) * Math.min(1, (life - age) * 0.7);
+        add(x + fury * 20 * Math.cos(age * 6 + i), y, r, r * (r > 2.6 ? 0.88 : 1), r > 2.6 ? 1 : 7, fade * (r > 2.6 ? 0.95 : 0.80), i, 0.9);
+      }
+      return out;
+    }
+
+    // ---------------------------------------------------------------- fishing
+    // Slack line bows with the current; past half tension it straightens and starts to sing.
+    _line(rig, t) {
+      const gl = this.gl, prog = this.programs.line;
+      const N = 56, x0 = rig.tx, y0 = rig.ty - 6, x1 = rig.x, y1 = rig.y;
+      const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
+      if (len < 4) return;
+      const k = Math.min(1, Math.max(0, (rig.ten - 0.5) / 0.3)), slack = 1 - k * k * (3 - 2 * k);
+      const fly = rig.lure === "dry_fly" || rig.lure === "streamer_fly", dry = rig.lure === "dry_fly";
+      const broke = rig.st === "BROKE_OFF" && !fly;      // a fly line comes back whole
+      // On the water a dry line drops from the rod and then lies along the film, all the way to the fly.
+      const lie = dry && rig.bait && rig.st !== "BROKE_OFF" && rig.st !== "LANDED" ? 1 : 0;
+      const free = broke ? Math.min(1, rig.age * 5) : 0;
+      const bow = slack * Math.min(90, len * 0.085) * (0.75 + 0.35 * Math.sin(t * 0.63)) * (1 - free);
+      const sing = (1 - slack) * 1.7;
+      const px = [], py = [];
+      for (let i = 0; i <= N; i++) {
+        const s = i / N, belly = Math.sin(Math.PI * s);
+        let off = bow * belly * (0.72 + 0.56 * s) + slack * 3.0 * Math.sin(s * 9 - t * 1.4) * belly;
+        off += sing * belly * Math.sin(t * 91 + s * 3) + sing * 0.6 * Math.sin(TAU * 1.5 * s) * Math.sin(t * 143);
+        // A severed line whips: loose coils run up it from the broken end.
+        off += free * Math.exp(-rig.age * 0.8) * 34 * s * s * Math.sin(s * 15 - rig.age * 13);
+        if (lie) {
+          const drop = 1 - (1 - s) ** 4;
+          px.push(x0 + dx * (0.35 * s + 0.65 * s * s) + 5 * belly * Math.sin(s * 11 - t * 0.9));
+          py.push(y0 + dy * drop + belly * (2.6 * Math.sin(s * 17 + t * 2.1) + 1.4 * Math.sin(s * 31 - t * 2.9)));
+          continue;
+        }
+        px.push(x0 + dx * s + off * dy / len);
+        py.push(y0 + dy * s - off * dx / len * 0.6);
+      }
+      // About 1.9 physical pixels wide at any display scale.
+      const fine = Math.max(0.95, 1.25 * this.view.w / this.canvas.width);
+      const cord = dry ? 0.42 : 0.60;          // the rest is leader and tippet
+      const data = new Float32Array((N + 1) * 8);
+      let q = 0, run = 0;
+      for (let i = 0; i <= N; i++) {
+        const a = Math.max(0, i - 1), b = Math.min(N, i + 1);
+        const tx = px[b] - px[a], ty = py[b] - py[a], tl = Math.hypot(tx, ty) || 1;
+        if (i) run += Math.hypot(px[i] - px[i - 1], py[i] - py[i - 1]);
+        const half = !fly ? fine : fine * lerp(2.1, 0.72, Math.min(1, Math.max(0, (i / N - cord + 0.10) / 0.30)));
+        for (const side of [-1, 1]) {
+          data[q++] = px[i] - ty / tl * half * side;
+          data[q++] = py[i] + tx / tl * half * side;
+          data[q++] = side;
+          data[q++] = run;
+        }
+      }
+      this._use(prog);
+      gl.uniform1f(prog.u.uAlpha, broke ? Math.max(0, 1 - rig.age / 2.3) : 1);
+      gl.uniform1f(prog.u.uTaut, 1 - slack);
+      gl.uniform2f(prog.u.uFly, 1 / Math.max(1, run), fly ? cord : 0);
+      gl.uniform1f(prog.u.uShine, phase(t, 1.1 + 5 * (1 - slack)));
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+      this._attribute(prog.a.aPoint, 4, 0, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, (N + 1) * 2);
+      this._release(prog);
+      const e = N - 2;                       // the sinker rides on the line just above the hook
+      const ex = px[N] - px[e], ey = py[N] - py[e], el = Math.hypot(ex, ey) || 1;
+      this.lineEnd = [ex / el, ey / el];
+    }
+
+    _tackle(rig, t) {
+      if (rig.lure === "dry_fly") return this._rings(rig, t);
+      if (rig.st === "BROKE_OFF" || rig.lure === "streamer_fly") return [];
+      const [ux, uy] = this.lineEnd || [0, 1];
+      const glint = 0.45 + 0.55 * Math.max(0, Math.sin(t * 5.3)) ** 3;
+      const out = [rig.x - ux * 27, rig.y - uy * 27, 4.6, 6.4, 4, 1, 0, rig.z];
+      out.push(rig.x, rig.y - 1, 11, 11, 5, glint * (rig.bait ? 0.95 : 0.55), 0, rig.z);
+      return out;
+    }
+
+    // Small rings run out from a floating fly; they travel with the water, and so with the fly.
+    _rings(rig, t) {
+      const out = [];
+      if (!rig.bait || (rig.st !== "DROPPING" && rig.st !== "DANGLING" && rig.st !== "STRIKE")) return out;
+      const landed = t - rig.age + 0.3 - (rig.st === "DROPPING" ? 0 : 10);
+      const every = 0.85, life = 2.3;
+      for (let n = Math.floor(t / every); n * every > t - life; n--) {
+        const born = n * every, k = (t - born) / life;
+        if (born < landed) continue;
+        const r = 14 + 70 * k ** 0.7;
+        out.push(rig.x + (rig.tx < rig.x ? 17 : -17), rig.y + 6, r, r * 0.27, 9, 0.50 * (1 - k) ** 1.3 * Math.min(1, k * 9), n, rig.z);
+      }
+      return out;
+    }
+
+    // Bubbles born from the action. They are seeded by a fixed time lattice, and each one's path is a
+    // function of its birth, so two monitors showing the same spot show the same bubbles.
+    _stir(t, rig, bursts) {
+      const born = (x, y, seed, o) => {
+        if (this.plume.length < 1200) this.plume.push({ x, y, seed, t0: o.t0 ?? t, r: o.r, life: o.life, down: o.down || 0, vx: o.vx || 0 });
+      };
+      if (this.plumeClock === null || t < this.plumeClock || t - this.plumeClock > 1) this.plumeClock = t;
+      const rates = { DROPPING: 38, DANGLING: 7, STRIKE: 300, FIGHTING: 270, LANDED: 210, BROKE_OFF: 70 };
+      const flyRates = { DROPPING: 12, DANGLING: 0, STRIKE: 230, FIGHTING: 130, LANDED: 26, BROKE_OFF: 40 };
+      if (rig && rig.lure !== "aoriika") Object.assign(rates, flyRates);
+      const rate = rig ? rates[rig.st] * (rig.st === "BROKE_OFF" ? Math.exp(-rig.age * 1.6) : 1) : 0;
+      const LATTICE = 1 / 300;
+      for (let n = Math.floor(this.plumeClock / LATTICE) + 1, end = Math.floor(t / LATTICE); n <= end; n++) {
+        const h = k => hash((n % 99991) * 1.13 + k * 17.7);
+        if (h(0) > rate * LATTICE) continue;
+        const t0 = n * LATTICE, body = rig.body;
+        if (rig.bait || !body) born(rig.x + (h(1) - 0.5) * 16, rig.y - 14 - h(2) * 22, n % 997, { t0, r: 0.9 + 1.9 * h(3) ** 2, life: 1.3 + 1.6 * h(4) });
+        else {
+          // Along the thrashing body, thickest at the gills and the tail.
+          const u = h(1) < 0.45 ? 0.16 + 0.16 * h(2) : (h(2) - 0.52) * 0.95;
+          const c = Math.cos(body.yaw);
+          born(body.x + c * u * body.len, body.y + (h(3) - 0.5) * body.len * 0.32, n % 997,
+            { t0, r: 1.1 + 5.2 * h(4) ** 3, life: 1.1 + 2.3 * h(5), vx: (h(6) - 0.5) * 90, down: (h(7) - 0.3) * 30 });
+        }
+      }
+      this.plumeClock = t;
+      for (const b of bursts) {
+        // A rise breaks the surface; a take in midwater only stirs it.
+        const rise = b.kind === "fly_take" && !b.big, splash = b.kind === "splash" || rise;
+        const n = rise ? 150 : splash ? 110 : b.kind === "strike" || b.kind === "fly_take" ? 90 : b.kind === "fly_cast" ? 9 : 30;
+        for (let i = 0; i < n; i++) {
+          const h = k => hash(i * 3.71 + k * 11.3 + (b.t * 7.7) % 1000);
+          if (splash) born(b.x + (h(1) - 0.5) * 150 * h(2), b.y + 4 + h(3) * 14, i, { r: 1.2 + 4.6 * h(4) ** 2, life: 1.0 + 2.2 * h(5), down: 40 + 210 * h(6) ** 1.6, vx: (h(7) - 0.5) * 70 });
+          else born(b.x + (h(1) - 0.5) * 70, b.y + (h(2) - 0.5) * 60, i, { r: 1.1 + 4.8 * h(3) ** 2, life: 0.9 + 1.8 * h(4), vx: (h(5) - 0.5) * 230, down: (h(6) - 0.5) * 90 });
+        }
+      }
+      const out = [];
+      this.plume = this.plume.filter(p => t - p.t0 < p.life && t >= p.t0 - 0.5);
+      for (const p of this.plume) {
+        const age = Math.max(0, t - p.t0), ease = 1 - Math.exp(-age * 3.2);
+        const rise = (46 + p.r * 17) * Math.max(0, age - 0.18 * (1 - Math.exp(-age * 5)));
+        const x = p.x + p.vx * ease * 0.45 + this.flow * 0.8 * age + Math.min(1, age * 2) * (2 + p.r) * Math.sin(age * (6.5 - p.r * 0.4) + p.seed);
+        const y = p.y + p.down * ease - rise;
+        const r = p.r * (1 + age * 0.10), fade = Math.min(1, age * 14) * Math.min(1, (p.life - age) * 2.2);
+        if (!this._visible(x, y, r) || y < this.surfaceAt(x) - 4) continue;
+        out.push(x, y, r, r * (p.r > 3 ? 0.86 : 1), p.r > 3.6 && p.seed % 3 ? 1 : 7, fade * (p.r > 3 ? 0.80 : 0.66), p.seed, 0.9);
+      }
+      return out;
+    }
+
+    _particles(items) {
+      if (!items.length) return;
+      const gl = this.gl, prog = this.programs.particle;
+      const n = items.length / 8;
+      const data = new Float32Array(n * 60);
+      const corners = [-1, -1, 1, -1, -1, 1, 1, -1, 1, 1, -1, 1];
+      let k = 0;
+      for (let i = 0; i < n; i++) {
+        for (let c = 0; c < 6; c++) {
+          data[k++] = corners[c * 2];
+          data[k++] = corners[c * 2 + 1];
+          for (let j = 0; j < 8; j++) data[k++] = items[i * 8 + j];
+        }
+      }
+      this._use(prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.particleBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+      this._attribute(prog.a.aCorner, 2, 40, 0);
+      this._attribute(prog.a.aBox, 4, 40, 8);
+      this._attribute(prog.a.aInfo, 4, 40, 24);
+      gl.drawArrays(gl.TRIANGLES, 0, n * 6);
+      this._release(prog);
+    }
+  }
+
+  window.ReefRenderer = ReefRenderer;
+})();

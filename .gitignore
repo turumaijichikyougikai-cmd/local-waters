@@ -1,0 +1,15 @@
+# Build artifacts
+aquarium_server
+build/
+*.app/
+*.o
+*.dSYM/
+
+# Logs & temp files
+*.log
+.DS_Store
+__pycache__/
+*.pyc
+shots*/
+cv_*/
+*_seam.jpg
