@@ -3,7 +3,7 @@
 //   1. churaumi    - 大水槽の水流と立体エアストーン気泡（美ら海）
 //   2. coral       - 荒磯・珊瑚礁の波と潮騒（珊瑚波）
 //   3. keiryu      - 源流・湿原の澄んだせせらぎ＋カジカガエル遠景（渓流）
-//   4. whale       - 広大な深海の静寂とザトウクジラの歌（深海鯨）
+//   4. whale       - 広大な深海の静寂とザトウクジラの歌、遠いイルカのホイッスルとシャチの声（深海鯨）
 //   5. suikinkutsu - 和の水琴窟と澄んだ水滴の響き（水琴窟）
 //   6. ambient     - 夜間水族館ヒーリング・シマーパッド（癒音）
 
@@ -426,6 +426,95 @@ class AquariumAudioEngine {
     }
   }
 
+  // A route into the reverb for something far away: muffled, panned, mostly echo.
+  _distant(cutoff, dry = 0.25) {
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = cutoff;
+    const pan = this._pan(Math.random() * 1.5 - 0.75), near = this.ctx.createGain();
+    near.gain.value = dry;
+    lp.connect(pan);
+    pan.connect(this.wetBus);
+    pan.connect(near);
+    near.connect(this.dryBus);
+    return lp;
+  }
+
+  // Bottlenose dolphin: a signature whistle, the same looping contour repeated two or three times with its
+  // overtones, sometimes closed by a rattle of echolocation clicks.
+  _playDolphinWhistle() {
+    if (!this.ctx || !this.enabled || this.ctx.state !== "running") return;
+    const ctx = this.ctx, out = this._distant(9000), now = ctx.currentTime + 0.02;
+    const contours = [      // kHz-scale contours, as multiples of the base
+      [1.00, 1.55, 1.95, 1.60, 1.10],
+      [1.60, 1.05, 1.30, 1.90, 2.05],
+      [1.00, 1.25, 1.10, 1.70, 1.35],
+    ];
+    const shape = contours[Math.floor(Math.random() * contours.length)];
+    const base = 3300 + Math.random() * 1500, loops = 2 + Math.floor(Math.random() * 2), dur = 0.42 + Math.random() * 0.26;
+    let t0 = now;
+    for (let l = 0; l < loops; l++) {
+      for (const [mult, amp] of [[1, 0.052], [2, 0.014], [3, 0.0044]]) {
+        const osc = ctx_osc(ctx, "sine"), g = ctx.createGain();
+        const curve = new Float32Array(48);
+        for (let i = 0; i < curve.length; i++) {
+          const x = i / (curve.length - 1) * (shape.length - 1), j = Math.min(shape.length - 2, Math.floor(x)), k = x - j, e = k * k * (3 - 2 * k);
+          curve[i] = Math.min(ctx.sampleRate * 0.46, base * mult * (shape[j] + (shape[j + 1] - shape[j]) * e));
+        }
+        osc.frequency.setValueCurveAtTime(curve, t0, dur);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(amp, t0 + dur * 0.18);
+        g.gain.setValueAtTime(amp * 0.8, t0 + dur * 0.70);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        osc.connect(g);
+        g.connect(out);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.02);
+      }
+      t0 += dur + 0.10 + Math.random() * 0.06;
+    }
+    if (Math.random() < 0.5) {
+      const clicks = 14 + Math.floor(Math.random() * 14);
+      for (let i = 0; i < clicks; i++) {
+        t0 += 0.045 * (1 - i / clicks * 0.7);           // the train speeds up as it homes in
+        const src = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), g = ctx.createGain();
+        src.buffer = this._noiseBuf;
+        hp.type = "bandpass"; hp.frequency.value = 5200; hp.Q.value = 1.4;
+        g.gain.setValueAtTime(0.055, t0);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.006);
+        src.connect(hp); hp.connect(g); g.connect(out);
+        src.start(t0, Math.random() * 4, 0.008);
+      }
+    }
+  }
+
+  // Orca: a pulsed call. A buzzing low voice and a clear high one glide together, bend and snap upward.
+  _playOrcaCall() {
+    if (!this.ctx || !this.enabled || this.ctx.state !== "running") return;
+    const ctx = this.ctx, out = this._distant(3600, 0.16), now = ctx.currentTime + 0.02;
+    const calls = 1 + Math.floor(Math.random() * 2);
+    for (let c = 0; c < calls; c++) {
+      const t0 = now + c * (1.25 + Math.random() * 0.4), dur = 0.75 + Math.random() * 0.35, f = 560 + Math.random() * 180;
+      const g = ctx.createGain(), formant = ctx.createBiquadFilter();
+      formant.type = "bandpass"; formant.frequency.value = 1500; formant.Q.value = 0.8;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.150, t0 + 0.07);
+      g.gain.setValueAtTime(0.120, t0 + dur * 0.72);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      for (const [mult, amp, type] of [[1, 0.55, "sawtooth"], [4.02, 0.30, "sine"], [2, 0.18, "triangle"]]) {
+        const osc = ctx_osc(ctx, type), og = ctx.createGain();
+        og.gain.value = amp;
+        osc.frequency.setValueAtTime(f * mult * 0.86, t0);
+        osc.frequency.exponentialRampToValueAtTime(f * mult * 1.12, t0 + dur * 0.22);
+        osc.frequency.exponentialRampToValueAtTime(f * mult, t0 + dur * 0.70);
+        osc.frequency.exponentialRampToValueAtTime(f * mult * 1.62, t0 + dur);
+        osc.connect(og); og.connect(formant);
+        osc.start(t0); osc.stop(t0 + dur + 0.03);
+      }
+      formant.connect(g); g.connect(out);
+    }
+  }
+
   _playSuikinkutsuDrop(strong = false) {
     if (!this.ctx || !this.enabled || this.ctx.state !== "running") return;
     const now = this.ctx.currentTime;
@@ -632,6 +721,55 @@ class AquariumAudioEngine {
     }
   }
 
+  // Water change: fresh water poured in from above, then a long surge of bubbles rising through the tank
+  triggerWaterChange() {
+    this.init();
+    if (!this.ctx || !this.enabled || this.ctx.state !== "running") return;
+    const ctx = this.ctx, now = ctx.currentTime, dur = 4.2;
+    for (const [from, to, q, peak, panTo] of [[1500, 620, 0.8, 0.20, -0.4], [520, 260, 0.7, 0.26, 0.35]]) {
+      const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain(), pan = this._pan(panTo);
+      src.buffer = this._pinkBuf;
+      src.loop = true;
+      bp.type = "bandpass"; bp.Q.value = q;
+      bp.frequency.setValueAtTime(from, now);
+      bp.frequency.exponentialRampToValueAtTime(to, now + dur);
+      const gurgle = ctx_osc(ctx, "sine"), depth = ctx.createGain();      // the stream never pours quite evenly
+      gurgle.frequency.value = 5.3 + Math.random() * 2;
+      depth.gain.value = from * 0.16;
+      gurgle.connect(depth); depth.connect(bp.frequency);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(peak, now + 0.45);
+      g.gain.setValueAtTime(peak * 0.85, now + dur * 0.55);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(bp); bp.connect(g); g.connect(pan); pan.connect(this.dryBus); pan.connect(this.wetBus);
+      src.start(now, Math.random() * 2); src.stop(now + dur + 0.05);
+      gurgle.start(now); gurgle.stop(now + dur + 0.05);
+    }
+    for (let i = 0; i < 34; i++) {
+      setTimeout(() => this._playBubble(0.62 + i * 0.022 + Math.random() * 0.25, 0.95), 260 + i * 100 + Math.random() * 70);
+    }
+  }
+
+  // A pufferfish swallows water and is suddenly round: one soft rubbery "bloop"
+  triggerPuff() {
+    this.init();
+    if (!this.ctx || !this.enabled || this.ctx.state !== "running") return;
+    const ctx = this.ctx, now = ctx.currentTime, pan = this._pan(Math.random() * 0.8 - 0.4);
+    pan.connect(this.dryBus);
+    pan.connect(this.wetBus);
+    for (const [delay, f1, f2, f3, dur, amp] of [[0, 210, 130, 390, 0.26, 0.17], [0.19, 420, 330, 760, 0.12, 0.07]]) {
+      const osc = ctx_osc(ctx, "sine"), g = ctx.createGain(), t0 = now + delay;
+      osc.frequency.setValueAtTime(f1, t0);
+      osc.frequency.exponentialRampToValueAtTime(f2, t0 + dur * 0.30);
+      osc.frequency.exponentialRampToValueAtTime(f3, t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(amp, t0 + dur * 0.22);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.05);
+      osc.connect(g); g.connect(pan);
+      osc.start(t0); osc.stop(t0 + dur + 0.07);
+    }
+  }
+
   // Distant Japanese Kajika river frog ("Fi-fi-fi-fi..." crystalline mountain stream trill)
   _playKajikaFrog() {
     if (!this.ctx || !this.enabled || this.ctx.state !== "running") return;
@@ -690,6 +828,18 @@ class AquariumAudioEngine {
       this._timers.push(setTimeout(tickWhale, 8500 + Math.random() * 9500));
     };
     this._timers.push(setTimeout(tickWhale, 1800));
+
+    // 2b) Far-off company for the whales: dolphins now and then, orcas more rarely
+    const tickDolphin = () => {
+      if (this.enabled && this.mode === "whale") this._playDolphinWhistle();
+      this._timers.push(setTimeout(tickDolphin, 11000 + Math.random() * 17000));
+    };
+    this._timers.push(setTimeout(tickDolphin, 7000));
+    const tickOrca = () => {
+      if (this.enabled && this.mode === "whale") this._playOrcaCall();
+      this._timers.push(setTimeout(tickOrca, 24000 + Math.random() * 26000));
+    };
+    this._timers.push(setTimeout(tickOrca, 15000));
 
     // 3) Suikinkutsu water-harp droplet scheduler
     const tickSuikin = () => {

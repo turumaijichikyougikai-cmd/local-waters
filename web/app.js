@@ -8,6 +8,7 @@
   const requested = params.get("screen");
   const SCREEN = ["spock", "scotty", "picard"].includes(requested) ? requested : "scotty";
   const HOLD_DOCK = params.get("dock") === "1";
+  const HOLD_DRAWER = params.get("drawer") === "1";
 
   const $ = id => document.getElementById(id);
   const canvas = $("reef"), dock = $("dock"), syncDot = $("sync-dot");
@@ -17,7 +18,7 @@
 
   const HOME = "genryu";
   const showStill = habitat => {
-    const url = `assets/${habitat === "reef" ? "tank" : habitat}_${SCREEN}.webp`;
+    const url = window.ReefRenderer.still(habitat, SCREEN);
     if ($("tank-bg").getAttribute("src") !== url) $("tank-bg").src = url;
   };
   showStill(HOME);
@@ -64,9 +65,9 @@
   // ------------------------------------------------------------------ state from the server
   let meta = null;
   const info = new Map();      // id -> creature metadata
-  const snapshots = [];        // { t, c: Map(id -> row), f: Map(id -> [x, y, floats]) }
+  const snapshots = [];        // { t, c: Map(id -> row), f: Map(id -> [x, y, floats | 10 + food, vx]), rig, tank }
   const ripples = [];
-  const fishing = [];          // moments of the fishing, waiting for their instant on screen
+  const moments = [];          // events of the fishing and of the raised tank, waiting for their instant on screen
   const motion = new Map();    // id -> values derived on this side (effort, pitch, frenzy)
 
   function applyMeta(next) {
@@ -83,17 +84,18 @@
         if (snap.rig) { snap.rig.x = shift(snap.rig.x); snap.rig.tx = shift(snap.rig.tx); }
       }
       for (const r of ripples) r.x = shift(r.x);
-      for (const e of fishing) e.wx = shift(e.wx);
+      for (const e of moments) e.wx = shift(e.wx);
     }
     if (meta && meta.habitat !== next.habitat) {
       motion.clear();
-      ripples.length = fishing.length = 0;
+      ripples.length = moments.length = 0;
       hideCaption();
     }
     const first = meta === null;
     meta = next;
     info.clear();
     for (const c of meta.creatures_meta) info.set(c.id, c);
+    showCare(meta.raising);
     renderer?.setView(meta.screens[SCREEN], meta.screens, meta.flow);
     renderer?.setLighting(meta.lighting, first);
     renderer?.setTank(SCREEN, meta.habitat).catch(err => console.error(err));   // applyMeta runs again on reconnect
@@ -108,7 +110,7 @@
     mark("light", meta.lighting);
     mark("habitat", meta.habitat);
     mark("sound", meta.sound);
-    btnFeed.textContent = meta.flow ? "虫流し" : meta.lure ? "撒き餌" : "餌やり";
+    btnFeed.textContent = meta.flow ? "虫流し" : meta.lure || meta.habitat === "ocean" ? "撒き餌" : "餌やり";
     btnCast.textContent = meta.lure === "aoriika" ? "イカ投入" : "フライ投入";
     btnCast.title = CAST_TITLES[meta.lure] || "この海では釣りをしません";
     showCast();
@@ -135,10 +137,12 @@
     snapshots.push({
       t: frame.t,
       c: new Map(frame.c.map(row => [row[0], row])),
-      f: new Map(frame.f.map(([id, x, y, floats]) => [id, [x, y, floats]])),
+      f: new Map(frame.f.map(([id, x, y, floats, vx]) => [id, [x, y, floats, vx]])),
       rig: frame.rig || null,
+      tank: frame.raising?.tank || null,
     });
     if (snapshots.length > 45) snapshots.shift();
+    if (frame.raising) showCare(frame.raising);
     showCast();
   }
 
@@ -161,7 +165,7 @@
     on("meta", applyMeta);
     on("frame", applyFrame);
     on("ripple", r => ripples.push({ x: r.wx, y: r.wy, t: r.t }));
-    on("fishing", e => { if (renderer) fishing.push(e); else sound(e); });
+    for (const name of ["fishing", "tank"]) on(name, e => { if (renderer) moments.push(e); else sound(e); });
     source.onerror = () => {
       setOnline(false);
       if (source.readyState === EventSource.CLOSED) setTimeout(connect, 1500);
@@ -190,15 +194,18 @@
     else if (ev.kind === "strike") audio.triggerKueStrike();
     else if (ev.kind === "fly_cast") audio.triggerFlyCast();
     else if (ev.kind === "fly_take") audio.triggerFlyTake(!!ev.big);
+    else if (ev.kind === "water_change") audio.triggerWaterChange();
+    else if (ev.kind === "puff") audio.triggerPuff();
+    else if (ev.kind === "gulp") audio.triggerDrop();
   }
 
   // Moments are held until the delayed picture reaches them, so sight and sound land together.
   function dueMoments(t) {
     const due = [];
-    for (let i = 0; i < fishing.length;) {
-      const e = fishing[i];
+    for (let i = 0; i < moments.length;) {
+      const e = moments[i];
       if (e.t > t && e.t - t < 5) { i++; continue; }
-      fishing.splice(i, 1);
+      moments.splice(i, 1);
       if (Math.abs(t - e.t) > 1) continue;      // the window was asleep
       sound(e);
       due.push({ kind: e.kind, big: !!e.big, x: e.wx, y: e.wy, t: e.t });
@@ -322,13 +329,14 @@
   };
 
   function sceneAt(t, dt) {
-    const scene = { time: t, dt, fish: [], foods: [], ripples: [], bursts: [], rig: null };
+    const scene = { time: t, dt, fish: [], foods: [], ripples: [], bursts: [], rig: null, tank: null };
     if (!meta || !snapshots.length) return scene;
     let i = snapshots.length - 1;
     while (i > 0 && snapshots[i].t > t) i--;
     const A = snapshots[i], B = snapshots[i + 1] || A;
     const h = B.t - A.t;
     const k = h > 0 ? Math.min(1, Math.max(0, (t - A.t) / h)) : 0;
+    const wild = A.tank ? Math.min(1, A.tank.frenzy / 1.5) : 0;      // feeding frenzy of the piranhas
     const kid = A.rig?.kid, loose = A.rig && !A.rig.on && A.rig.lure !== "aoriika";
     const beaten = A.rig?.st === "LANDED" && A.rig.lure !== "aoriika";
     const frenzy = loose ? 0 : beaten ? 0.2 : FRENZY[A.rig?.st] || 0;
@@ -368,16 +376,18 @@
         const limit = id === kid && frenzy ? 1.25 : 0.75;    // a hooked fish is stood on its tail by the line
         m.pitch += (Math.max(-limit, Math.min(limit, climb)) * 0.9 - m.pitch) * (1 - Math.exp(-dt / 0.14));
       }
-      m.frenzy += ((id === kid ? frenzy : 0) - m.frenzy) * (1 - Math.exp(-dt / 0.18));
+      m.frenzy += ((id === kid ? frenzy : c.sp === "piranha" ? wild : 0) - m.frenzy) * (1 - Math.exp(-dt / 0.18));
       scene.fish.push({
         id, sp: c.sp, size: c.sz, x, y, z: mix(a[3], b[3], k),
         phase, bend: mix(a[7], b[7], k), yaw, pitch: m.pitch, effort: m.effort, frenzy: m.frenzy,
+        puff: mix(a[9] || 0, b[9] || 0, k),
       });
     }
     for (const [id, p] of A.f) {
       const q = B.f.get(id) || p;
-      scene.foods.push([id, mix(p[0], q[0], k), mix(p[1], q[1], k), p[2]]);
+      scene.foods.push([id, mix(p[0], q[0], k), mix(p[1], q[1], k), p[2], p[3]]);
     }
+    scene.tank = tankAt(A, B, k, t);
     scene.rig = rigAt(scene, A, B, k, t);
     for (let j = ripples.length - 1; j >= 0; j--) {
       const age = t + DELAY - ripples[j].t;   // the splash answers the click immediately
@@ -385,6 +395,18 @@
       else if (age >= 0) scene.ripples.push({ x: ripples[j].x, y: ripples[j].y, age });
     }
     return scene;
+  }
+
+  // The countdown of a water change tells when it began, also to a viewer who joins in the middle.
+  let surgeFrom = -Infinity;
+  function tankAt(A, B, k, t) {
+    if (!A.tank) return null;
+    const b = B.tank || A.tank, left = A.tank.water_change_fx;
+    if (left > 0) {
+      const from = A.t - (4 - left);
+      if (Math.abs(from - surgeFrom) > 0.1) surgeFrom = from;
+    }
+    return { clarity: mix(A.tank.clarity, b.clarity, k), aeration: A.tank.aeration, surge: t >= surgeFrom ? t - surgeFrom : null };
   }
 
   // ------------------------------------------------------------------ frame loop
@@ -417,6 +439,119 @@
     requestAnimationFrame(tick);
   }
 
+  // ------------------------------------------------------------------ raising: the care panel
+  const drawer = $("drawer"), btnCare = $("btn-care");
+  let care = null, shownAt = 0, wasRaising = false;
+
+  function openDrawer(on) {
+    const open = on && meta?.habitat === "amazon";
+    drawer.classList.toggle("open", open);
+    drawer.inert = !open;
+    document.body.classList.toggle("drawer-open", open);
+    btnCare.classList.toggle("active", open);
+    btnCare.setAttribute("aria-expanded", String(open));
+    if (open) { shownAt = 0; showCare(care); }
+  }
+
+  const METERS = {       // [low end, high end, comfortable from, to] of each scale
+    temp_c: [20, 32, 25, 28], ph: [5.8, 8.0, 6.6, 7.0], no2: [0, 2, 0, 0.3],
+    o2: [45, 100, 75, 100], clarity: [0, 100, 70, 100], filter_health: [0, 100, 40, 100],
+  };
+  const FORMAT = {
+    temp_c: v => v.toFixed(1), ph: v => v.toFixed(2), no2: v => v.toFixed(2),
+    o2: v => v.toFixed(0), clarity: v => v.toFixed(0), filter_health: v => v.toFixed(0),
+  };
+  const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+
+  const cards = [];
+  function buildCards(fish) {
+    const list = $("fish-cards");
+    list.replaceChildren();
+    cards.length = 0;
+    for (const f of fish) {
+      const card = document.createElement("li");
+      card.className = "fish-card";
+      card.innerHTML = `<div class="fish-head"><img alt="" draggable="false" src="assets/fish/${f.species}.png"><b></b><span class="stage"></span></div>
+        <div class="length"><span class="cm"></span><small></small><i class="bar grow"><i></i></i></div>
+        <dl>${["満腹", "健康", "なつき"].map(k => `<div><dt>${k}</dt><dd></dd><i class="bar"><i></i></i></div>`).join("")}</dl>`;
+      const [grow, ...bars] = card.querySelectorAll(".bar > i");
+      cards.push({ card, stage: card.querySelector(".stage"), cm: card.querySelector(".cm"), max: card.querySelector("small"), grow, bars, values: card.querySelectorAll("dd") });
+      put(card.querySelector("b"), f.name + (f.count > 1 ? ` ×${f.count}` : ""));
+      list.append(card);
+    }
+  }
+
+  function showCare(next) {
+    if (!next) return;
+    care = next;
+    const raising = meta?.habitat === "amazon";
+    if (raising !== wasRaising) {
+      wasRaising = raising;
+      btnCare.hidden = !raising;
+      if (!raising || HOLD_DRAWER) openDrawer(raising);
+    }
+    if (!raising) return;
+    resize(next.fish);
+    const now = performance.now();
+    if (!drawer.classList.contains("open") || now - shownAt < 200) return;    // text needs no 30 updates a second
+    shownAt = now;
+    const { tank, fish } = next;
+    for (const [key, [lo, hi, from, to]] of Object.entries(METERS)) {
+      const el = drawer.querySelector(`[data-meter="${key}"]`), v = tank[key];
+      put(el.querySelector("output"), FORMAT[key](v));
+      el.classList.toggle("off", v < from || v > to);
+      el.style.setProperty("--at", `${Math.min(100, Math.max(0, (v - lo) / (hi - lo) * 100))}%`);
+      el.style.setProperty("--from", `${(from - lo) / (hi - lo) * 100}%`);
+      el.style.setProperty("--to", `${(to - lo) / (hi - lo) * 100}%`);
+    }
+    put($("heater-value"), `設定 ${tank.heater_c.toFixed(1)}`);
+    put($("day-count"), `飼育 ${Math.floor(tank.day_count) + 1} 日目`);
+    const calm = tank.warning || (tank.water_change_fx > 0 ? "換水中" : "水質良好");
+    put($("tank-status"), calm);
+    $("tank-status").classList.toggle("warn", !!tank.warning);
+    drawer.querySelectorAll("[data-food]").forEach(b => {
+      const on = b.dataset.food === tank.feed_mode;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    put($("btn-air"), tank.aeration ? "エア ON" : "エア OFF");
+    $("btn-air").classList.toggle("active", tank.aeration);
+    $("btn-air").setAttribute("aria-pressed", String(tank.aeration));
+    if (cards.length !== fish.length) buildCards(fish);
+    fish.forEach((f, i) => {
+      const c = cards[i];
+      put(c.stage, f.stage);
+      put(c.cm, f.length_cm.toFixed(1));
+      put(c.max, `cm / ${f.max_cm}`);
+      c.grow.style.width = `${f.length_cm / f.max_cm * 100}%`;
+      [f.hunger, f.health, f.bond].forEach((v, n) => {
+        c.bars[n].style.width = `${v}%`;
+        c.bars[n].classList.toggle("low", n < 2 && v < 25);
+        put(c.values[n], v.toFixed(0));
+      });
+    });
+  }
+
+  // Growth reaches the picture at once: every animal follows the length in its record.
+  function resize(fish) {
+    for (const f of fish) for (let id = f.id; f.id && id < f.id + f.count; id++) {
+      const c = info.get(id);
+      if (!c) continue;
+      c.build ??= c.sz / f.sz;
+      c.sz += (f.sz * c.build - c.sz) * 0.08;
+    }
+  }
+
+  btnCare.addEventListener("click", () => openDrawer(!drawer.classList.contains("open")));
+  $("drawer-close").addEventListener("click", () => openDrawer(false));
+  drawer.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.food) feed(innerWidth * (0.25 + 0.35 * Math.random()), innerHeight * 0.17, b.dataset.food);
+    else if (b.dataset.heat) send({ type: "set_heater", temp: Math.round((care.tank.heater_c + Number(b.dataset.heat)) * 2) / 2 });
+    else if (b.dataset.care) send({ type: b.dataset.care });
+  });
+
   // ------------------------------------------------------------------ controls
   let hideTimer = 0;
   function reveal() {
@@ -425,7 +560,7 @@
     clearTimeout(hideTimer);
     if (HOLD_DOCK) return;
     hideTimer = setTimeout(() => {
-      if (dock.matches(":hover")) return;
+      if (dock.matches(":hover") || drawer.matches(":hover")) return;
       dock.classList.add("hidden");
       document.body.classList.add("idle");
     }, 3800);
@@ -434,17 +569,29 @@
     const v = meta.screens[SCREEN];
     return { wx: v.x + (sx / innerWidth) * v.w, wy: v.y + (sy / innerHeight) * v.h };
   };
-  function feed(sx, sy) {
+  function feed(sx, sy, food) {
     if (!meta) return;
-    send({ action: "feed", ...toWorld(sx, sy) });
+    const at = toWorld(sx, sy);
+    if (meta.habitat === "amazon") send({ type: "feed_type", food: food || care?.tank.feed_mode || "pellet", x: at.wx, y: at.wy });
+    else send({ action: "feed", ...at });
     if (audio.enabled) audio.triggerDrop();
+  }
+  // A tap on a puffer frightens it; everywhere else it drops food.
+  function touch(sx, sy) {
+    if (meta?.habitat === "amazon" && snapshots.length) {
+      const { wx, wy } = toWorld(sx, sy);
+      const hit = sceneAt(clock.time(0), 0.001).fish.find(f => f.sp === "puffer" && Math.hypot(f.x - wx, (f.y - wy) * 1.4) < f.size * 0.75);
+      if (hit) return send({ type: "puff", x: hit.x, y: hit.y });
+    }
+    feed(sx, sy);
   }
 
   addEventListener("mousemove", reveal, { passive: true });
   dock.addEventListener("mouseleave", reveal);
+  drawer.addEventListener("mouseleave", reveal);
   dock.addEventListener("focusin", reveal);
 
-  $("stage").addEventListener("pointerdown", e => feed(e.clientX, e.clientY));
+  $("stage").addEventListener("pointerdown", e => touch(e.clientX, e.clientY));
   document.querySelectorAll("[data-light]").forEach(btn => {
     btn.addEventListener("click", () => send({ action: "lighting", lighting: btn.dataset.light }));
   });
@@ -493,7 +640,11 @@
     if (e.key === "m" || e.key === "M") btnAudio.click();
     else if (e.key === "f" || e.key === "F") btnFeed.click();
     else if (e.key === "i" || e.key === "I") btnCast.click();
-    else if (e.key === "Escape") btnQuit.click();
+    else if ((e.key === "k" || e.key === "K") && !btnCare.hidden) btnCare.click();
+    else if (e.key === "Escape") {
+      if (drawer.classList.contains("open")) openDrawer(false);
+      else btnQuit.click();
+    }
   });
 
   // ------------------------------------------------------------------ start

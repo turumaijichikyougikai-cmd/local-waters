@@ -90,6 +90,78 @@ body.ready #reef { opacity: 1; }
 }
 #volume:focus-visible { outline: 2px solid var(--aqua); outline-offset: 1px; border-radius: 999px; }
 
+.icon-btn[hidden] { display: none; }
+
+/* Care panel of the raised tank. */
+.drawer {
+  position: fixed; top: 20px; right: 24px; z-index: 30;
+  width: 468px; max-width: calc(100vw - 32px); max-height: calc(100vh - 20px - 142px);   /* leaves the dock free */
+  display: flex; flex-direction: column; gap: 10px; padding: 13px 16px 16px; overflow-y: auto; scrollbar-width: thin;
+  border-radius: 22px; background: rgba(5, 20, 28, 0.78); border: 1px solid var(--ink-border);
+  backdrop-filter: blur(22px) saturate(130%); -webkit-backdrop-filter: blur(22px) saturate(130%);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.5);
+  font-size: 12.5px; font-variant-numeric: tabular-nums;
+  opacity: 0; visibility: hidden; transform: translateX(28px);
+  transition: opacity 260ms var(--ease), transform 260ms var(--ease), visibility 0s 260ms;
+}
+.drawer.open { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.drawer header { display: flex; align-items: center; gap: 10px; }
+.drawer h2 { font-size: 16px; font-weight: 600; letter-spacing: 0.10em; color: #d6f6ff; }
+.drawer .day { color: var(--text-muted); }
+.drawer .status { padding: 3px 10px; border-radius: 999px; color: #a9f3d6; background: rgba(60, 230, 168, 0.13); }
+.drawer .status.warn { color: #ffe0a3; background: rgba(255, 190, 80, 0.17); }
+.drawer header .icon-btn { margin-left: auto; }
+.drawer .label { color: var(--text-muted); letter-spacing: 0.04em; white-space: nowrap; }
+
+.meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.meter {
+  position: relative; display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 2px 4px;
+  min-height: 72px; padding: 7px 11px 15px; border-radius: 12px; background: rgba(160, 225, 245, 0.07);
+}
+.meter .label { grid-column: 1 / -1; font-size: 11.5px; }
+.meter .value { font-size: 21px; font-weight: 500; line-height: 1.2; color: #effbff; white-space: nowrap; }
+.meter small { margin-left: 3px; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.meter.off .value { color: #ffd68a; }
+.scale {
+  position: absolute; left: 11px; right: 11px; bottom: 8px; height: 3px; border-radius: 2px;
+  background: linear-gradient(90deg, rgba(180, 232, 250, 0.20) var(--from, 0%), rgba(60, 230, 168, 0.62) var(--from, 0%) var(--to, 100%), rgba(180, 232, 250, 0.20) var(--to, 100%));
+}
+.scale > i { position: absolute; left: var(--at, 0%); top: -3px; width: 3px; height: 9px; margin-left: -1.5px; border-radius: 2px; background: #f2fcff; transition: left 300ms var(--ease); }
+.heater-value { position: absolute; top: 9px; right: 11px; font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.heater { display: flex; align-items: center; gap: 3px; }
+.heater button {
+  width: 24px; height: 24px; border: 0; border-radius: 50%; cursor: pointer; font: inherit; font-size: 14px; line-height: 1;
+  color: var(--text); background: rgba(180, 235, 255, 0.12);
+}
+.heater button:hover { background: rgba(180, 235, 255, 0.24); }
+.heater button:focus-visible { outline: 2px solid var(--aqua); outline-offset: 1px; }
+
+.care { display: grid; gap: 7px; }
+.care-row { display: flex; align-items: center; gap: 5px; }
+.care-row .label { width: 46px; flex: none; }
+.care-row .seg { flex: 1 1 auto; padding: 7px 9px; letter-spacing: 0.02em; background: rgba(180, 235, 255, 0.07); }
+.care-row .seg.active { background: var(--aqua-soft); }
+.care-row .seg:active { background: rgba(77, 210, 240, 0.40); }
+
+.fish-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; list-style: none; }
+.fish-card { min-width: 0; padding: 7px 11px 9px; border-radius: 12px; background: rgba(160, 225, 245, 0.07); }
+.fish-head { display: flex; align-items: center; gap: 7px; height: 26px; }
+.fish-head img { width: 40px; height: 26px; object-fit: contain; }
+.fish-head b { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stage { flex: none; padding: 1px 6px; border-radius: 999px; font-size: 11px; color: #c8f2ff; background: rgba(77, 210, 240, 0.18); }
+.length { display: flex; align-items: center; gap: 5px; margin: 1px 0 3px; white-space: nowrap; }
+.cm { font-size: 17px; font-weight: 500; color: #effbff; }
+.length small { font-size: 11px; color: var(--text-muted); }
+.bar { display: block; flex: 1; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(180, 232, 250, 0.18); }
+.bar > i { display: block; width: 0; height: 100%; border-radius: 2px; background: #6fdcc0; transition: width 400ms var(--ease); }
+.bar > i.low { background: #ffc266; }
+.bar.grow { margin-left: 5px; }
+.bar.grow > i { background: var(--aqua); }
+.fish-card dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; font-size: 11px; line-height: 1.35; color: var(--text-muted); }
+.fish-card dl > div { display: grid; grid-template-columns: 1fr auto; row-gap: 3px; white-space: nowrap; }
+.fish-card dl .bar { grid-column: 1 / -1; }
+.fish-card dd { color: var(--text); }
+
 /* Narration during the fishing, in the manner of a nature documentary. */
 .caption {
   position: fixed; top: clamp(40px, 6.5vh, 120px); left: 50%; z-index: 10;

@@ -23,10 +23,12 @@
       </span>
 
       <div class="dock-group" role="group" aria-label="水辺の種類">
-        <button class="seg" data-habitat="genryu" type="button" aria-pressed="false" title="ブナの森の源流とドライフライ">月山源流</button>
-        <button class="seg" data-habitat="kushiro" type="button" aria-pressed="false" title="湿原の川とイトウ">釧路湿原</button>
-        <button class="seg" data-habitat="iso" type="button" aria-pressed="false">日本の磯</button>
-        <button class="seg" data-habitat="reef" type="button" aria-pressed="false">南国珊瑚</button>
+        <button class="seg" data-habitat="genryu" type="button" aria-pressed="false" title="ブナの森の源流とドライフライ">源流</button>
+        <button class="seg" data-habitat="kushiro" type="button" aria-pressed="false" title="湿原の川とイトウ">釧路</button>
+        <button class="seg" data-habitat="iso" type="button" aria-pressed="false" title="日本の磯とクエの泳がせ釣り">荒磯</button>
+        <button class="seg" data-habitat="reef" type="button" aria-pressed="false" title="南国の珊瑚礁">珊瑚</button>
+        <button class="seg" data-habitat="amazon" type="button" aria-pressed="false" title="アロワナ・ピラルク・フグを育てる熱帯魚水槽">熱帯育成</button>
+        <button class="seg" data-habitat="ocean" type="button" aria-pressed="false" title="シロナガスクジラとシャチとイルカの大洋">大洋巨鯨</button>
       </div>
 
       <div class="dock-group" role="group" aria-label="照明">
@@ -37,12 +39,9 @@
       </div>
 
       <div class="dock-group">
+        <button id="btn-care" class="icon-btn" type="button" aria-keyshortcuts="K" aria-controls="drawer" aria-expanded="false" title="水質と一匹ごとの成長を見る (K)" hidden>育成カルテ</button>
         <button id="btn-cast" class="icon-btn" type="button" aria-keyshortcuts="I" title="ドライフライを流してライズを誘う (I)" disabled>フライ投入</button>
         <button id="btn-feed" class="icon-btn" type="button" aria-keyshortcuts="F" title="餌をまく (F)。水中をクリックした場所にもまけます">虫流し</button>
-      </div>
-
-      <div class="dock-group">
-        <button id="btn-order" class="icon-btn" type="button" title="3台の左右の並び順を切り替えます（全機に反映）">並順</button>
       </div>
     </div>
 
@@ -51,7 +50,7 @@
         <button class="seg" data-sound="keiryu" type="button" aria-pressed="false" title="澄んだせせらぎとカジカガエル">渓流</button>
         <button class="seg" data-sound="coral" type="button" aria-pressed="false" title="穏やかな波と潮騒">珊瑚波</button>
         <button class="seg" data-sound="churaumi" type="button" aria-pressed="false" title="大水槽の水流と気泡">美ら海</button>
-        <button class="seg" data-sound="whale" type="button" aria-pressed="false" title="深海とザトウクジラの歌">深海鯨</button>
+        <button class="seg" data-sound="whale" type="button" aria-pressed="false" title="深海とクジラの歌、遠いイルカとシャチの声">深海鯨</button>
         <button class="seg" data-sound="suikinkutsu" type="button" aria-pressed="false" title="水琴窟の水滴">水琴窟</button>
         <button class="seg" data-sound="ambient" type="button" aria-pressed="false" title="夜の水族館の和音">癒音</button>
       </div>
@@ -62,11 +61,50 @@
       </div>
 
       <div class="dock-group">
+        <button id="btn-order" class="icon-btn" type="button" title="3台の左右の並び順を切り替えます（全機に反映）">並順</button>
         <button id="btn-pin" class="icon-btn" type="button" aria-pressed="false" title="最前面に固定">固定</button>
         <button id="btn-quit" class="icon-btn subtle" type="button" aria-keyshortcuts="Escape" title="終了 (Esc)">閉じる</button>
       </div>
     </div>
   </nav>
+
+  <aside id="drawer" class="drawer" aria-label="育成カルテ" inert>
+    <header>
+      <h2>育成カルテ</h2>
+      <span id="day-count" class="day"></span>
+      <span id="tank-status" class="status" role="status"></span>
+      <button id="drawer-close" class="icon-btn" type="button" aria-label="育成カルテを閉じる" title="閉じる (Esc)">閉じる</button>
+    </header>
+
+    <section aria-label="水質">
+      <div class="meters">
+        <div class="meter" data-meter="temp_c"><span class="label">水温</span><span class="value"><output>–</output><small>°C</small></span><span id="heater-value" class="heater-value"></span><span class="heater"><button type="button" data-heat="-0.5" aria-label="ヒーターを0.5度下げる">−</button><button type="button" data-heat="0.5" aria-label="ヒーターを0.5度上げる">＋</button></span><i class="scale"><i></i></i></div>
+        <div class="meter" data-meter="ph"><span class="label">pH</span><span class="value"><output>–</output><small></small></span><i class="scale"><i></i></i></div>
+        <div class="meter" data-meter="no2"><span class="label">亜硝酸 NO₂</span><span class="value"><output>–</output><small>ppm</small></span><i class="scale"><i></i></i></div>
+        <div class="meter" data-meter="o2"><span class="label">溶存酸素 O₂</span><span class="value"><output>–</output><small>%</small></span><i class="scale"><i></i></i></div>
+        <div class="meter" data-meter="clarity"><span class="label">透明度</span><span class="value"><output>–</output><small>%</small></span><i class="scale"><i></i></i></div>
+        <div class="meter" data-meter="filter_health"><span class="label">濾過</span><span class="value"><output>–</output><small>%</small></span><i class="scale"><i></i></i></div>
+      </div>
+    </section>
+
+    <section aria-label="世話" class="care">
+      <div class="care-row" role="group" aria-label="餌やり">
+        <span class="label">餌やり</span>
+        <button class="seg" data-food="pellet" type="button" aria-pressed="false">人工飼料</button>
+        <button class="seg" data-food="krill" type="button" aria-pressed="false">赤虫・オキアミ</button>
+        <button class="seg" data-food="live_fish" type="button" aria-pressed="false">生き餌</button>
+        <button class="seg" data-food="squid" type="button" aria-pressed="false">イカ切り身</button>
+      </div>
+      <div class="care-row" role="group" aria-label="手入れ">
+        <span class="label">手入れ</span>
+        <button class="seg" data-care="water_change" type="button">水換え 35%</button>
+        <button class="seg" data-care="clean_filter" type="button">濾過掃除</button>
+        <button id="btn-air" class="seg" data-care="toggle_aeration" type="button" aria-pressed="true">エア ON</button>
+      </div>
+    </section>
+
+    <ul id="fish-cards" class="fish-cards" aria-label="一匹ごとの成長"></ul>
+  </aside>
 
   <script src="audio.js"></script>
   <script src="renderer.js"></script>

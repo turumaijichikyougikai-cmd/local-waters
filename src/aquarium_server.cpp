@@ -1,8 +1,10 @@
 // Fleet aquarium: authoritative 3D fish simulation (60 Hz) + HTTP/SSE server (30 Hz).
 //
-// One process simulates a single 4400 x 1920 underwater world shared by three Macs. Four habitats:
+// One process simulates a single 4400 x 1920 underwater world shared by three Macs. Six habitats:
 // "genryu" (a beech-forest headwater stream, the default), "kushiro" (a marshland river),
-// "iso" (a Japanese rocky shore) and "reef" (a tropical coral reef). An unseen angler now and then
+// "iso" (a Japanese rocky shore), "reef" (a tropical coral reef), "amazon" (a planted tank whose fish
+// are raised over days and remembered on disk) and "ocean" (a blue whale, orcas and dolphins in the
+// open sea). An unseen angler now and then
 // drifts a dry fly over the stream, strips a streamer through the river, or lowers a live squid for
 // the giant grouper (kue) of the rocky shore. Both rivers flow away from picard and its waterfall.
 // Threads: a simulation thread (fixed 1/60 s step) and one poll()-driven network thread.
@@ -10,6 +12,7 @@
 //
 // Build: clang++ -std=c++20 -O3 -Wall -Wextra -pthread src/aquarium_server.cpp -o aquarium_server
 // Env:   AQUARIUM_PORT (18880), AQUARIUM_WEB_DIR (./web), AQUARIUM_SEED (random)
+//        AQUARIUM_STATE_PATH (./aquarium_raising_state.json)
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -210,13 +213,26 @@ constexpr std::array<Lair, 8> kLairs{{
     {2, 800, 1430}, {2, 720, 1610}, {2, 520, 1640},
 }};
 
+// Bogwood and boulders of the planted tank, and where a barramundi waits beside them.
+constexpr std::array<Reef, 6> kAmazonWood{{
+    {0, 330, 1080, 440, 380}, {0, 900, 1250, 300, 150},
+    {1, 330, 1300, 320, 100}, {1, 1270, 1300, 320, 100},
+    {2, 1010, 900, 300, 700}, {2, 640, 1500, 290, 170},
+}};
+constexpr std::array<Lair, 8> kAmazonLairs{{
+    {0, 1080, 1320}, {0, 900, 1360},
+    {1, 270, 1210}, {1, 800, 1300}, {1, 1290, 1200},
+    {2, 430, 1480}, {2, 560, 1330}, {2, 360, 1610},
+}};
+
 // ---------------------------------------------------------------------------------------------
 // Species
 // ---------------------------------------------------------------------------------------------
-enum SwimMode { kCarangiform = 0, kRajiform = 1, kChelonian = 2, kReefGlider = 3, kCephalopod = 4 };
+enum SwimMode { kCarangiform = 0, kRajiform = 1, kChelonian = 2, kReefGlider = 3, kCephalopod = 4, kCetacean = 5 };
 // Lair: waits in caves. Bottom: hovers over the rocks at the foot of the reef.
 // Stream: holds in a lie with its nose to the current, then moves on to another one.
-enum class Habit { Cruiser, Reef, Lair, Bottom, Stream };
+// Leviathan: too long to turn on one monitor; sweeps through all three and comes about beyond the edge.
+enum class Habit { Cruiser, Reef, Lair, Bottom, Stream, Leviathan };
 
 struct Species {
   const char* key;
@@ -243,6 +259,7 @@ struct Species {
   double dart = 0;            // dashes per second at drifting food while holding
   int trophies = 0;           // the first this many groups are old giants
   double bigLo = 0, bigHi = 0;
+  bool lane = false;          // never leaves its share of the water column
 };
 
 constexpr std::array<Species, 7> kReefSpecies{{
@@ -311,6 +328,38 @@ constexpr std::array<Species, 5> kKushiroSpecies{{
      0.88, 1.00, 0.78, 0.90, 0.30, 0.40, 0.70, 0.0, 1.2, 0.0, 0.0, 0.45, {1, 1, 1, 1, 1, 1}},
 }};
 
+// Sizes of the raised fish run from juvenile to trophy; kBreeds maps centimetres onto them.
+constexpr std::array<Species, 5> kAmazonSpecies{{
+    {"arowana", "アジアアロワナ・紅龍", 2, 190, 340, kCarangiform, Habit::Cruiser, 54, 68, 4.4, 1.15, 0.34, 0.36,
+     0.05, 0.335, 0.66, 0.94, 0.33, 0.62, 0.15, 0.0, 1.0, 0.0, 0.0, 1.1, {1, 1, 0, 0, 0, 0},
+     0.0, 0.42, 0.0, 0, 0, 0, true},
+    {"pirarucu", "ピラルク", 1, 330, 620, kCarangiform, Habit::Cruiser, 36, 46, 2.4, 0.46, 0.65, 0.40,
+     0.46, 0.86, 0.58, 0.78, 0.27, 0.66, 0.0, 0.0, 0.3, 0.0, 0.0, 0.7, {1, 0, 0, 0, 0, 0},
+     0.0, 0.16},
+    {"piranha", "ピラニア・ナッテリー", 9, 86, 132, kCarangiform, Habit::Cruiser, 62, 84, 3.4, 2.7, 0.13, 0.50,
+     0.38, 0.68, 0.66, 0.96, 0.58, 0.55, 0.60, 3.6, 1.05, 1.15, 0.95, 1.25, {9, 0, 0, 0, 0, 0},
+     0.0, 0.55},
+    {"barramundi", "バラマンディ", 2, 160, 320, kCarangiform, Habit::Lair, 52, 66, 3.8, 1.25, 0.30, 0.42,
+     0.60, 0.94, 0.64, 0.92, 0.44, 0.66, 0.35, 0.0, 0.8, 0.0, 0.0, 0.95, {1, 1, 0, 0, 0, 0},
+     0.0, 0.38},
+    {"puffer", "ミドリフグ", 4, 74, 122, kCarangiform, Habit::Reef, 30, 46, 2.4, 2.8, 0.13, 0.42,
+     0.34, 0.92, 0.84, 1.04, 0.40, 0.34, 0.30, 0.0, 1.2, 0.0, 0.0, 1.0, {1, 1, 1, 1, 0, 0},
+     0.0, 1.30},
+}};
+enum AmazonIndex { kArowana = 0, kPirarucu = 1, kPiranha = 2, kBarramundi = 3, kPuffer = 4 };
+
+constexpr std::array<Species, 4> kOceanSpecies{{
+    {"blue_whale", "シロナガスクジラ", 1, 1380, 1480, kCetacean, Habit::Leviathan, 90, 100, 1.0, 0.17, 2.4, 0.12,
+     0.34, 0.58, 0.56, 0.64, 0.25, 0.41, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, {1, 0, 0, 0, 0, 0}},
+    {"orca", "シャチ", 2, 430, 520, kCetacean, Habit::Cruiser, 98, 112, 1.5, 0.60, 0.55, 0.46,
+     0.06, 0.56, 0.68, 0.84, 0.36, 0.48, 0.0, 3.0, 0.55, 1.10, 0.55, 0.0, {2, 0, 0, 0, 0, 0}},
+    {"dolphin", "バンドウイルカ", 6, 188, 226, kCetacean, Habit::Cruiser, 168, 198, 1.6, 1.30, 0.24, 0.55,
+     0.05, 0.64, 0.76, 1.02, 0.32, 0.88, 0.35, 3.6, 0.95, 1.20, 0.75, 0.0, {6, 0, 0, 0, 0, 0}},
+    {"silver_jack", "ギンガメアジ", 14, 56, 72, kCarangiform, Habit::Cruiser, 100, 120, 1.7, 1.9, 0.17, 0.36,
+     0.20, 0.74, 0.72, 0.88, 0.42, 0.74, 0.50, 4.4, 1.05, 1.10, 1.15, 0.8, {14, 0, 0, 0, 0, 0}},
+}};
+enum OceanIndex { kBlueWhale = 0, kOrca = 1, kDolphin = 2 };
+
 // What the angler of a habitat fishes with.
 enum class Lure { None, Aoriika, DryFly, StreamerFly };
 constexpr std::array<std::string_view, 4> kLureNames{"", "aoriika", "dry_fly", "streamer_fly"};
@@ -327,13 +376,187 @@ struct Habitat {
   std::span<const Lie> lies{};
   double restLo = 0, restHi = 0;          // seconds between two casts
   double first = 0;                       // seconds until the first cast, so nobody waits for the show
+  std::span<const Lair> lairs{};
+  bool raising = false;                   // its fish are kept, fed and grown
+  bool abyss = false;                     // no bottom in sight
 };
-constexpr std::array<Habitat, 4> kHabitats{{
+constexpr std::array<Habitat, 6> kHabitats{{
     {"genryu", kGenryuSpecies, kGenryuRocks, "keiryu", Lure::DryFly, {690, 605, 250}, {650, 580, 212}, 52, kGenryuLies, 30, 50, 10},
     {"kushiro", kKushiroSpecies, kKushiroSnags, "keiryu", Lure::StreamerFly, {640, 600, 250}, {600, 570, 215}, 40, kKushiroLies, 34, 54, 10},
-    {"iso", kIsoSpecies, kIsoRocks, "coral", Lure::Aoriika, {560, 560, 95}, {}, 0, {}, 38, 62, 12},
+    {"iso", kIsoSpecies, kIsoRocks, "coral", Lure::Aoriika, {560, 560, 95}, {}, 0, {}, 38, 62, 12, kLairs},
     {"reef", kReefSpecies, kCoralReefs, "churaumi", Lure::None, {560, 560, 95}},
+    {"amazon", kAmazonSpecies, kAmazonWood, "churaumi", Lure::None, {590, 590, 200}, {}, 0, {}, 0, 0, 0, kAmazonLairs, true},
+    {"ocean", kOceanSpecies, {}, "whale", Lure::None, {575, 575, 130}, {}, 0, {}, 0, 0, 0, {}, false, true},
 }};
+
+// ---------------------------------------------------------------------------------------------
+// Raising: water chemistry, equipment and the growth of the fish in the planted tank
+// ---------------------------------------------------------------------------------------------
+enum class Food { Pellet = 0, Krill = 1, LiveFish = 2, Squid = 3 };
+constexpr std::array<std::string_view, 4> kFoods{"pellet", "krill", "live_fish", "squid"};
+struct Diet {
+  int count;         // pieces per helping
+  double fill;       // hunger points in one piece
+  double growth;     // share of the remaining growth in one piece
+  double waste;      // nitrite one helping leaves behind, ppm
+};
+constexpr std::array<Diet, 4> kDiets{{{18, 4.0, 0.0010, 0.014}, {24, 3.0, 0.0008, 0.018}, {6, 15.0, 0.0045, 0.026}, {8, 9.0, 0.0028, 0.034}}};
+
+struct Breed {
+  double minCm, maxCm;
+  std::array<double, 4> taste;  // liking for each food; 0 = will not touch it
+};
+constexpr std::array<Breed, 5> kBreeds{{  // in the order of kAmazonSpecies
+    {24.0, 72.0, {0.7, 1.2, 1.5, 0.8}},
+    {55.0, 195.0, {0.9, 0.7, 1.5, 1.1}},
+    {11.0, 28.0, {0.6, 0.8, 1.6, 1.5}},
+    {22.0, 96.0, {0.8, 0.9, 1.5, 1.1}},
+    {4.5, 14.5, {0.7, 1.5, 0.0, 1.2}},
+}};
+// One record per fish; the piranhas are looked after as a school.
+struct Keep { int sp; const char* name; int count; };
+constexpr std::array<Keep, 10> kKeeps{{
+    {kArowana, "紅龍アロワナ #1", 1}, {kArowana, "紅龍アロワナ #2", 1}, {kPirarucu, "ピラルク", 1},
+    {kBarramundi, "バラマンディ #1", 1}, {kBarramundi, "バラマンディ #2", 1},
+    {kPuffer, "ミドリフグ #1", 1}, {kPuffer, "ミドリフグ #2", 1}, {kPuffer, "ミドリフグ #3", 1}, {kPuffer, "ミドリフグ #4", 1},
+    {kPiranha, "ピラニア群", 9},
+}};
+
+struct Raised { double cm = 0, hunger = 78, health = 96, bond = 10; };
+
+struct Tank {
+  static constexpr double kDay = 360.0;       // real seconds per day in the tank
+  static constexpr double kSurge = 4.0;       // seconds a water change is visible
+  double temp = 26.5, heater = 26.5, ph = 6.85, no2 = 0.05, o2 = 95, filter = 100, clarity = 98;
+  double haze = 0;                            // fine matter afloat, 0 .. 1
+  bool aeration = true;
+  double days = 0, surge = 0;
+  Food food = Food::Pellet;
+  std::array<Raised, kKeeps.size()> fish{};
+
+  Tank() {
+    for (size_t i = 0; i < fish.size(); ++i) {
+      const Breed& b = kBreeds[static_cast<size_t>(kKeeps[i].sp)];
+      fish[i].cm = lerp(b.minCm, b.maxCm, 0.02 * static_cast<double>(i % 4));  // litter mates are never quite equal
+    }
+    clarity = clearness();
+  }
+
+  // Suspended waste scatters light; a clogged filter leaves it in the water.
+  double clearness() const {
+    return clampd(100.0 - 64.0 * std::pow(clampd(no2 / 2.0, 0, 1), 0.72) - 30.0 * std::pow(haze, 1.2), 4, 100);
+  }
+  // 0 perfect water .. 1 and beyond: the fish suffer.
+  double stress() const {
+    return smooth(0.45, 1.8, no2) + 0.8 * smooth(0.35, 1.0, std::max(6.6 - ph, ph - 7.0)) + 0.9 * smooth(72, 48, o2) +
+           0.6 * smooth(1.8, 4.5, std::abs(temp - 26.5));
+  }
+  std::string_view warning() const {
+    if (filter < 35) return "濾過点検";
+    const bool weak = std::any_of(fish.begin(), fish.end(), [](const Raised& r) { return r.health < 25; });
+    return no2 > 0.6 || ph < 6.25 || weak ? "水換え推奨" : "";
+  }
+
+  void step(double dt) {
+    days += dt / kDay;
+    surge = std::max(0.0, surge - dt);
+    temp += (heater - temp) * ease(dt, 90);
+    filter = std::max(0.0, filter - dt * 100.0 / 86400.0);
+    const double lost = 1.0 - filter / 100.0;  // what the filter no longer holds back
+    haze += (lost - haze) * ease(dt, lost < haze ? 7 : 2400);
+    // Waste comes with the fish and goes through the bacteria of the filter.
+    double mass = 0;
+    for (size_t i = 0; i < fish.size(); ++i) mass += share(i);
+    const double load = 0.6 + mass / static_cast<double>(fish.size());
+    no2 += (3.0e-5 * load - no2 * 4.5e-4 * std::pow(filter / 100.0, 1.5)) * dt;
+    ph -= 5.0e-6 * load * clampd((ph - 5.7) / 0.8, 0, 1) * dt;
+    const double air = aeration ? 97.0 - 0.05 * (100.0 - filter) - 0.8 * std::max(0.0, temp - 27.0) : 50.0;
+    o2 += (air - o2) * ease(dt, aeration ? 45 : 900);
+    clarity += (clearness() - clarity) * ease(dt, surge > 0 ? 1.6 : 3.0);
+
+    const double bad = stress();
+    for (size_t i = 0; i < fish.size(); ++i) {
+      Raised& r = fish[i];
+      const Breed& b = kBreeds[static_cast<size_t>(kKeeps[i].sp)];
+      r.hunger -= dt * 100.0 / 57600.0;
+      const double want = 100.0 - 62.0 * std::min(1.4, bad) - 45.0 * smooth(25, 0, r.hunger);
+      r.health += (std::max(8.0, want) - r.health) * ease(dt, want > r.health ? 420 : 1800);
+      r.bond -= dt * 100.0 / (86400.0 * 20);
+      // Well fed fish in good water grow: fast at first, ever slower toward their full length.
+      const double vigour = smooth(20, 70, r.hunger) * smooth(30, 80, r.health) * clampd(1.0 + (temp - 26.5) * 0.05, 0.8, 1.15);
+      r.cm += (b.maxCm - r.cm) * vigour * dt / (kDay * 250.0);
+    }
+    settle();
+  }
+
+  // A helping reaches everyone a little; the rest is up to whoever gets to it first.
+  void serve(Food f) {
+    food = f;
+    const auto k = static_cast<size_t>(f);
+    no2 += kDiets[k].waste;
+    for (size_t i = 0; i < fish.size(); ++i) nourish(i, f, 1.0, 1.4);
+    settle();
+  }
+  void nourish(size_t i, Food f, double pieces, double bond) {
+    const Breed& b = kBreeds[static_cast<size_t>(kKeeps[i].sp)];
+    const auto k = static_cast<size_t>(f);
+    const double amount = pieces * b.taste[k] / std::sqrt(static_cast<double>(kKeeps[i].count));
+    Raised& r = fish[i];
+    r.hunger += kDiets[k].fill * amount;
+    r.cm += (b.maxCm - r.cm) * kDiets[k].growth * amount;
+    r.bond += bond * b.taste[k] * (1.0 - 0.6 * r.bond / 100.0);
+    settle();
+  }
+  void changeWater() {
+    no2 *= 0.60;
+    ph += (6.8 - ph) * 0.5;
+    o2 += (96 - o2) * 0.35;
+    haze *= 0.35;
+    filter = std::min(100.0, filter + 6);
+    clarity += (clearness() - clarity) * 0.35;  // the rest clears before the viewer's eyes
+    surge = kSurge;
+    for (auto& r : fish) r.health += 5;
+    settle();
+  }
+  void cleanFilter() {
+    filter = 100;
+    o2 += 5;
+    clarity += (clearness() - clarity) * 0.35;
+    settle();
+  }
+
+  void settle() {
+    heater = clampd(heater, 22, 30);
+    temp = clampd(temp, 18, 32);
+    ph = clampd(ph, 5.8, 8.0);
+    no2 = clampd(no2, 0, 2);
+    o2 = clampd(o2, 45, 100);
+    filter = clampd(filter, 0, 100);
+    clarity = clampd(clarity, 0, 100);
+    for (size_t i = 0; i < fish.size(); ++i) {
+      const Breed& b = kBreeds[static_cast<size_t>(kKeeps[i].sp)];
+      Raised& r = fish[i];
+      r.cm = clampd(r.cm, b.minCm, b.maxCm);
+      r.hunger = clampd(r.hunger, 0, 100);
+      r.health = clampd(r.health, 5, 100);  // neglected fish turn sluggish, they never die
+      r.bond = clampd(r.bond, 0, 100);
+    }
+  }
+
+  // Growth so far, 0 juvenile .. 1 trophy.
+  double share(size_t i) const {
+    const Breed& b = kBreeds[static_cast<size_t>(kKeeps[i].sp)];
+    return (fish[i].cm - b.minCm) / (b.maxCm - b.minCm);
+  }
+  std::string_view stage(size_t i) const {
+    const double k = share(i);
+    return k < 0.20 ? "幼魚" : k < 0.50 ? "若魚" : k < 0.86 ? "成魚" : "巨魚";
+  }
+  double units(size_t i) const {  // drawn body length, world units
+    const Species& sp = kAmazonSpecies[static_cast<size_t>(kKeeps[i].sp)];
+    return lerp(sp.szLo, sp.szHi, share(i));
+  }
+};
 
 struct Fish {
   int id = 0, sp = 0, group = 0;
@@ -360,6 +583,13 @@ struct Fish {
   double ahead = 0;          // distance to its station, measured upstream
   double dart = 0;           // seconds left of a dash at something edible
   Vec3 dartTo;               // how far from its station the dash leads
+  int keep = -1;             // record in Tank::fish
+  double build = 1;          // own size relative to its record
+  double vigor = 1;          // < 1: weakened by neglect
+  double puff = 0, puffFrom = 0, puffAge = -1;  // pufferfish: 0 slim .. 1 ball; seconds since the fright
+  double breath = 0;         // pirarucu: seconds until it needs air
+  int airing = 0;            // 1 on its way up, 2 sinking back
+  double airAge = 0;
 };
 
 struct Group {
@@ -378,6 +608,7 @@ struct Pellet {
   int id;
   double x, y, z, vx, vy, flutter, age, rest;
   bool floats = false;       // a mayfly riding the surface film
+  int food = -1;             // Food of the planted tank; -1 elsewhere
 };
 
 // Line, lure and whatever hangs on it.
@@ -414,7 +645,7 @@ constexpr std::array<std::string_view, 8> kRigNames{
 
 // Moments the viewers should see or hear, handed to the network thread.
 struct Moment {
-  enum class Kind { Ripple, Splash, Strike, Struggle, FlyCast, FlyTake } kind;
+  enum class Kind { Ripple, Splash, Strike, Struggle, FlyCast, FlyTake, Gulp, Frenzy, Puff, WaterChange } kind;
   double x, y, t;
   bool big = false;
 };
@@ -446,6 +677,111 @@ void putNum(std::string& out, double v, int decimals) {
   out.append(buf, static_cast<size_t>(len));
 }
 
+// ---------------------------------------------------------------------------------------------
+// Minimal JSON reader for action requests and the saved tank
+// ---------------------------------------------------------------------------------------------
+struct Json {
+  enum class T { Null, Bool, Num, Str, Arr, Obj } type = T::Null;
+  double num = 0;
+  std::string str;
+  std::vector<Json> arr;
+  std::vector<std::pair<std::string, Json>> obj;
+
+  const Json* get(std::string_view k) const {
+    for (const auto& [key, v] : obj) if (key == k) return &v;
+    return nullptr;
+  }
+  std::string_view text(std::string_view k) const {
+    const Json* v = get(k);
+    return v && v->type == T::Str ? std::string_view(v->str) : std::string_view();
+  }
+  double number(std::string_view k, double fallback) const {
+    const Json* v = get(k);
+    return v && v->type == T::Num && std::isfinite(v->num) ? v->num : fallback;
+  }
+};
+
+class JsonReader {
+ public:
+  static std::optional<Json> parse(std::string_view s) {
+    JsonReader r(s);
+    Json v;
+    if (!r.value(v, 0)) return std::nullopt;
+    r.ws();
+    if (r.i_ != s.size()) return std::nullopt;
+    return v;
+  }
+
+ private:
+  explicit JsonReader(std::string_view s) : s_(s) {}
+  void ws() { while (i_ < s_.size() && std::strchr(" \t\r\n", s_[i_]) && s_[i_]) ++i_; }
+  bool eat(char c) { ws(); if (i_ < s_.size() && s_[i_] == c) { ++i_; return true; } return false; }
+  bool word(std::string_view w) { if (s_.substr(i_, w.size()) != w) return false; i_ += w.size(); return true; }
+
+  bool value(Json& out, int depth) {
+    if (depth > 8) return false;
+    ws();
+    if (i_ >= s_.size()) return false;
+    const char c = s_[i_];
+    if (c == '"') { out.type = Json::T::Str; return string(out.str); }
+    if (c == '{') {
+      ++i_; out.type = Json::T::Obj;
+      if (eat('}')) return true;
+      do {
+        ws();
+        std::string k;
+        Json v;
+        if (!string(k) || !eat(':') || !value(v, depth + 1)) return false;
+        out.obj.emplace_back(std::move(k), std::move(v));
+      } while (eat(','));
+      return eat('}');
+    }
+    if (c == '[') {
+      ++i_; out.type = Json::T::Arr;
+      if (eat(']')) return true;
+      do {
+        Json v;
+        if (!value(v, depth + 1)) return false;
+        out.arr.push_back(std::move(v));
+      } while (eat(','));
+      return eat(']');
+    }
+    if (word("true")) { out.type = Json::T::Bool; out.num = 1; return true; }
+    if (word("false")) { out.type = Json::T::Bool; return true; }
+    if (word("null")) return true;
+    size_t e = i_;
+    while (e < s_.size() && s_[e] && std::strchr("+-.eE0123456789", s_[e])) ++e;
+    if (e == i_) return false;
+    const std::string token(s_.substr(i_, e - i_));
+    char* end = nullptr;
+    out.num = std::strtod(token.c_str(), &end);
+    if (end != token.c_str() + token.size()) return false;
+    i_ = e;
+    out.type = Json::T::Num;
+    return true;
+  }
+  bool string(std::string& out) {
+    if (i_ >= s_.size() || s_[i_] != '"') return false;
+    for (++i_; i_ < s_.size(); ++i_) {
+      const char c = s_[i_];
+      if (c == '"') { ++i_; return true; }
+      if (c != '\\') { out += c; continue; }
+      if (++i_ >= s_.size()) return false;
+      switch (s_[i_]) {
+        case 'n': out += '\n'; break;
+        case 't': out += '\t'; break;
+        case 'r': out += '\r'; break;
+        case 'b': case 'f': break;
+        case 'u': i_ += 4; out += '?'; break;  // no action field needs non-ASCII escapes
+        default: out += s_[i_];
+      }
+    }
+    return false;
+  }
+  std::string_view s_;
+  size_t i_ = 0;
+};
+
 constexpr std::array<std::string_view, 4> kLightings{"day", "sunset", "deepnight", "biolum"};
 constexpr std::array<std::string_view, 6> kSounds{"keiryu", "coral", "churaumi", "whale", "suikinkutsu", "ambient"};
 
@@ -457,6 +793,156 @@ class World {
   explicit World(uint32_t seed) : rng_(seed), current_(rng_) {
     layout();
     restock();
+  }
+
+  // --- raising -------------------------------------------------------------------------------
+  bool raising() const { return habitat_->raising; }
+  void serve(Food food, double wx, double wy) {
+    tank_.serve(food);
+    saveDue_ = true;
+    if (!raising()) return;
+    wx = clampd(wx, 10, kWorldW - 10);
+    wy = clampd(wy, 5, kWorldH - 60);
+    const Diet& diet = kDiets[static_cast<size_t>(food)];
+    for (int i = 0; i < diet.count; ++i) {
+      if (pellets_.size() >= 180) pellets_.pop_front();
+      const double a = uni(0, kTau), r = (food == Food::Krill ? 84 : food == Food::Pellet ? 52 : 100) * std::sqrt(uni(0, 1));
+      Pellet p{nextPellet_++, clampd(wx + r * std::cos(a), 5, kWorldW - 5), wy + r * std::sin(a) * 0.5,
+               uni(0.74, 0.94), uni(-26, 26), uni(-8, 26), uni(0, kTau), 0, 0};
+      p.food = static_cast<int>(food);
+      pellets_.push_back(p);
+    }
+    if (food == Food::LiveFish || food == Food::Squid) {  // blood in the water
+      frenzy_ = 9.0;
+      frenzyAt_ = {wx, wy, 0.86};
+    }
+  }
+  void changeWater() {
+    tank_.changeWater();
+    saveDue_ = true;
+    if (raising()) moment(Moment::Kind::WaterChange, kWorldW * 0.5, 900);
+  }
+  void cleanFilter() { tank_.cleanFilter(); saveDue_ = true; }
+  void setHeater(double c) { tank_.heater = clampd(c, 22, 30); saveDue_ = true; }
+  void toggleAeration() { tank_.aeration = !tank_.aeration; saveDue_ = true; }
+  void resetRaising() { tank_ = Tank{}; saveDue_ = true; }
+
+  // Something stirred the water here: puffers take fright, dolphins and puffers come to look.
+  void poke(double x, double y) {
+    curio_ = {x, y, 0};
+    curious_ = 7.0;
+    if (raising()) startle(x, y, 90);
+  }
+  // Inflates every puffer within reach of the point; returns how many.
+  int startle(double x, double y, double reach) {
+    int n = 0;
+    for (auto& f : fish_)
+      if (raising() && f.sp == kPuffer && std::hypot(f.pos.x - x, f.pos.y - y) < reach + drawn(f) * 0.5) { inflate(f); ++n; }
+    return n;
+  }
+  int startleNearest(double x, double y) {
+    Fish* best = nullptr;
+    double bestD = 420;
+    for (auto& f : fish_) {
+      const double d = std::hypot(f.pos.x - x, f.pos.y - y);
+      if (f.sp == kPuffer && d < bestD) { bestD = d; best = &f; }
+    }
+    if (best) inflate(*best);
+    return best ? 1 : 0;
+  }
+
+  void putRaising(std::string& o) const {
+    const Tank& k = tank_;
+    o += "{\"tank\":{\"temp_c\":"; putNum(o, k.temp, 2);
+    o += ",\"heater_c\":"; putNum(o, k.heater, 1);
+    o += ",\"ph\":"; putNum(o, k.ph, 2);
+    o += ",\"no2\":"; putNum(o, k.no2, 3);
+    o += ",\"o2\":"; putNum(o, k.o2, 1);
+    o += ",\"filter_health\":"; putNum(o, k.filter, 1);
+    o += ",\"clarity\":"; putNum(o, k.clarity, 1);
+    o += ",\"aeration\":"; o += k.aeration ? "true" : "false";
+    o += ",\"day_count\":"; putNum(o, k.days, 3);
+    o += ",\"water_change_fx\":"; putNum(o, k.surge, 3);
+    o += ",\"feed_mode\":\""; o += kFoods[static_cast<size_t>(k.food)];
+    o += "\",\"frenzy\":"; putNum(o, raising() ? frenzy_ : 0, 2);
+    o += ",\"warning\":\""; o += k.warning();
+    o += "\"},\"fish\":[";
+    for (size_t i = 0; i < kKeeps.size(); ++i) {
+      const Raised& r = k.fish[i];
+      const Fish* body = nullptr;  // only while the tank is on show
+      if (raising()) for (const auto& f : fish_) if (f.keep == static_cast<int>(i)) { body = &f; break; }
+      if (i) o += ',';
+      o += "{\"id\":"; putInt(o, body ? body->id : 0);
+      o += ",\"species\":\""; o += kAmazonSpecies[static_cast<size_t>(kKeeps[i].sp)].key;
+      o += "\",\"name\":\""; o += kKeeps[i].name;
+      o += "\",\"count\":"; putInt(o, kKeeps[i].count);
+      o += ",\"length_cm\":"; putNum(o, r.cm, 2);
+      o += ",\"max_cm\":"; putNum(o, kBreeds[static_cast<size_t>(kKeeps[i].sp)].maxCm, 1);
+      o += ",\"sz\":"; putNum(o, k.units(i), 2);
+      o += ",\"hunger\":"; putNum(o, r.hunger, 1);
+      o += ",\"health\":"; putNum(o, r.health, 1);
+      o += ",\"bond\":"; putNum(o, r.bond, 1);
+      o += ",\"stage\":\""; o += k.stage(i);
+      o += "\",\"puff\":"; putNum(o, body ? body->puff : 0, 3);
+      o += '}';
+    }
+    o += "]}";
+  }
+
+  // The saved state, when it is time to write it: right after care, otherwise every 15 s.
+  std::optional<std::string> takeSave(bool force = false) {
+    if (!force && !saveDue_ && saveTimer_ > 0) return std::nullopt;
+    saveDue_ = false;
+    saveTimer_ = 15;
+    const Tank& k = tank_;
+    std::string o = "{\"version\":1,\"tank\":{";
+    const auto num = [&o](const char* key, double v) { o += '"'; o += key; o += "\":"; putNum(o, v, 4); o += ','; };
+    num("temp_c", k.temp); num("heater_c", k.heater); num("ph", k.ph); num("no2", k.no2); num("o2", k.o2);
+    num("filter_health", k.filter); num("clarity", k.clarity); num("haze", k.haze); num("day_count", k.days);
+    o += "\"aeration\":"; o += k.aeration ? "true" : "false";
+    o += ",\"feed_mode\":\""; o += kFoods[static_cast<size_t>(k.food)];
+    o += "\"},\"fish\":[";
+    for (size_t i = 0; i < kKeeps.size(); ++i) {
+      if (i) o += ',';
+      o += "{\"species\":\""; o += kAmazonSpecies[static_cast<size_t>(kKeeps[i].sp)].key;
+      o += "\",";
+      num("length_cm", k.fish[i].cm); num("hunger", k.fish[i].hunger); num("health", k.fish[i].health);
+      o += "\"bond\":"; putNum(o, k.fish[i].bond, 4);
+      o += '}';
+    }
+    o += "]}\n";
+    return o;
+  }
+  // Anything missing or out of range falls back to a sane value; false if the text is not a saved tank at all.
+  bool restore(std::string_view text) {
+    const auto doc = JsonReader::parse(text);
+    const Json* t = doc && doc->type == Json::T::Obj ? doc->get("tank") : nullptr;
+    const Json* list = t ? doc->get("fish") : nullptr;
+    if (!t || t->type != Json::T::Obj || !list || list->type != Json::T::Arr) return false;
+    Tank k;
+    k.temp = t->number("temp_c", k.temp);
+    k.heater = t->number("heater_c", k.heater);
+    k.ph = t->number("ph", k.ph);
+    k.no2 = t->number("no2", k.no2);
+    k.o2 = t->number("o2", k.o2);
+    k.filter = t->number("filter_health", k.filter);
+    k.haze = clampd(t->number("haze", 1.0 - clampd(k.filter, 0, 100) / 100.0), 0, 1);
+    k.days = clampd(t->number("day_count", 0), 0, 1e7);
+    if (const Json* a = t->get("aeration"); a && a->type == Json::T::Bool) k.aeration = a->num > 0;
+    if (const auto it = std::find(kFoods.begin(), kFoods.end(), t->text("feed_mode")); it != kFoods.end())
+      k.food = static_cast<Food>(it - kFoods.begin());
+    for (size_t i = 0; i < kKeeps.size() && i < list->arr.size(); ++i) {
+      const Json& r = list->arr[i];
+      if (r.text("species") != kAmazonSpecies[static_cast<size_t>(kKeeps[i].sp)].key) continue;
+      k.fish[i].cm = r.number("length_cm", k.fish[i].cm);
+      k.fish[i].hunger = r.number("hunger", k.fish[i].hunger);
+      k.fish[i].health = r.number("health", k.fish[i].health);
+      k.fish[i].bond = r.number("bond", k.fish[i].bond);
+    }
+    k.settle();
+    k.clarity = clampd(t->number("clarity", k.clearness()), 0, 100);
+    tank_ = k;
+    return true;
   }
 
   double time() const { return t_; }
@@ -514,6 +1000,7 @@ class World {
   }
 
   void feed(double wx, double wy) {
+    if (raising()) return serve(tank_.food, wx, wy);
     wx = clampd(wx, 10, kWorldW - 10);
     wy = clampd(wy, 5, kWorldH - 60);
     const int n = iso() ? 26 + static_cast<int>(uni(0, 9)) : 14 + static_cast<int>(uni(0, 7));  // krill comes in a cloud
@@ -528,6 +1015,12 @@ class World {
 
   void step() {
     t_ += kStep;
+    if (!settling_) {  // the tank lives on while another habitat is on show
+      tank_.step(kStep);
+      saveTimer_ -= kStep;
+    }
+    curious_ = std::max(0.0, curious_ - kStep);
+    frenzy_ = std::max(0.0, frenzy_ - kStep);
     stepPellets();
     stepGroups();
     stepRig();
@@ -591,7 +1084,9 @@ class World {
       o += ",\"swim_mode\":"; putInt(o, sp.mode);
       o += '}';
     }
-    o += "]}";
+    o += "],\"raising\":";
+    putRaising(o);
+    o += '}';
     return o;
   }
 
@@ -613,6 +1108,7 @@ class World {
       o += ','; putNum(o, f.phase, 3);
       o += ','; putNum(o, f.bend, 3);
       o += ','; putNum(o, f.yaw, 4);
+      if (f.puff > 0.0005) { o += ','; putNum(o, f.puff, 3); }
       o += ']';
     }
     o += "],\"f\":[";
@@ -624,10 +1120,12 @@ class World {
       o += ','; putNum(o, p.x, 1);
       o += ','; putNum(o, p.y, 1);
       if (p.floats) o += ",1";
+      if (p.food >= 0) { o += ','; putInt(o, 10 + p.food); o += ','; putNum(o, p.vx, 0); }  // 10 + Food, heading
       o += ']';
     }
     o += "],\"rig\":";
     putRig(o);
+    if (raising()) { o += ",\"raising\":"; putRaising(o); }
     o += '}';
     return o;
   }
@@ -661,10 +1159,13 @@ class World {
     pellets_.clear();
     rig_ = Rig{};
     rigTimer_ = 1e9;
+    curious_ = frenzy_ = 0;
     layout();
     populate();
     const double now = t_;
+    settling_ = true;
     for (int i = 0; i < 60 * 25; ++i) step();
+    settling_ = false;
     t_ = now;
     moments_.clear();
     rigTimer_ = habitat_->first;
@@ -767,10 +1268,35 @@ class World {
           f.yaw = yaw;
           f.cruise = f.speed = uni(sp.vLo, sp.vHi);
           f.phase = uni(0, kTau);
+          if (raising()) enroll(f, i);
+          else if (habitat_->abyss) launch(f, i);
           fish_.push_back(f);
         }
         groups_.push_back(g);
       }
+    }
+  }
+
+  // Ties a fish of the planted tank to its record.
+  void enroll(Fish& f, int member) {
+    int taken = 0;
+    for (const auto& other : fish_) if (other.sp == f.sp) ++taken;
+    for (size_t k = 0; k < kKeeps.size(); ++k) {
+      if (kKeeps[k].sp != f.sp || (taken -= kKeeps[k].count) >= 0) continue;
+      f.keep = static_cast<int>(k);
+      f.build = kKeeps[k].count > 1 && member > 0 ? uni(0.92, 1.08) : 1.0;
+      f.size = tank_.units(k) * f.build;
+      break;
+    }
+    f.breath = uni(26, 38);
+  }
+  // The open sea: the whale enters from beyond the edge, the orcas are a bull and a smaller female.
+  void launch(Fish& f, int member) {
+    if (f.sp == kBlueWhale) {
+      f.pos.x = std::cos(f.yaw) > 0 ? -700 : kWorldW + 700;
+    } else if (f.sp == kOrca) {
+      f.size = member == 0 ? uni(508, 532) : uni(420, 440);
+      f.offset = member == 0 ? Vec3{70, -60, -0.03} : Vec3{-90, 80, 0.04};
     }
   }
 
@@ -810,6 +1336,7 @@ class World {
   }
 
   void pickGoal(Group& g, const Species& sp) {
+    if (sp.habit == Habit::Leviathan) { g.timer = 60; return; }  // follows a course of its own
     if (sp.habit == Habit::Lair) return pickLair(g, sp);
     if (sp.habit == Habit::Bottom) return pickLedge(g, sp);
     if (sp.habit == Habit::Stream) return pickLie(g, sp);
@@ -842,7 +1369,7 @@ class World {
       g.goal.x = x0 + uni(0.12, 0.88) * def.w;
       const auto [lo, hi] = band(g.goal.x);
       double frac = uni(sp.fracLo, sp.fracHi);
-      if (def.portrait && uni(0, 1) < 0.5) frac = uni(0, 1) < 0.5 ? uni(0.02, 0.16) : uni(0.76, 0.97);
+      if (!sp.lane && def.portrait && uni(0, 1) < 0.5) frac = uni(0, 1) < 0.5 ? uni(0.02, 0.16) : uni(0.76, 0.97);
       if (iso()) frac = std::min(frac, uni(0.5, 1.0) * sp.fracHi);  // the deep water here belongs to the grouper
       g.goal.y = lerp(lo, hi, frac);
     }
@@ -856,11 +1383,11 @@ class World {
     if (s != 2) s = uni(0, 1) < 0.58 ? 1 : 0;
     std::array<const Lair*, 8> local{};
     size_t n = 0;
-    for (const auto& l : kLairs) if (l.screen == s) local[n++] = &l;
+    for (const auto& l : habitat_->lairs) if (l.screen == s) local[n++] = &l;
     const Lair& l = *local[std::min(n - 1, static_cast<size_t>(uni(0, static_cast<double>(n))))];
     const double x0 = screenX_[static_cast<size_t>(s)];
     g.goal = {x0 + l.x + uni(-60, 60), l.y + uni(-45, 45), uni(sp.zLo, lerp(sp.zLo, sp.zHi, 0.5))};
-    if (uni(0, 1) < 0.28) {  // a stately round in front of the rocks
+    if (uni(0, 1) < (raising() ? 0.55 : 0.28)) {  // a stately round in front of the rocks
       const auto& def = kScreens[static_cast<size_t>(s)];
       g.goal.x = x0 + uni(0.2, 0.8) * def.w;
       const auto [lo, hi] = band(g.goal.x);
@@ -936,6 +1463,23 @@ class World {
     p.y += p.vy * kStep;
   }
 
+  // A feeder fish: startled little dashes, always away from the nearest big mouth.
+  void swimFeeder(Pellet& p) {
+    Vec3 flee;
+    for (const auto& f : fish_) {
+      const double dx = p.x - f.pos.x, dy = p.y - f.pos.y, d = std::max(1.0, std::hypot(dx, dy));
+      if (f.sp != kPuffer && d < 260) flee += Vec3{dx / d, dy / d, 0} * (1.0 - d / 260);
+    }
+    const double dash = std::max(0.0, std::sin(p.age * 1.9 + p.flutter));
+    const double side = std::cos(p.flutter + 0.35 * p.age) >= 0 ? 1 : -1;
+    const Vec3 want{side * (34 + 80 * dash) + flee.x * 170, 26 * std::sin(p.age * 1.3 + p.flutter * 2) + flee.y * 110, 0};
+    p.vx += (want.x - p.vx) * ease(kStep, 0.22);
+    p.vy += (want.y - p.vy) * ease(kStep, 0.30);
+    p.x = clampd(p.x + p.vx * kStep, 4, kWorldW - 4);
+    const auto [lo, hi] = band(p.x);
+    p.y = clampd(p.y + p.vy * kStep, std::min(p.y, lo + 20), hi - 60);
+  }
+
   void stepPellets() {
     // Krill is lighter than pellets: it sinks slowly and flutters widely.
     const double weight = iso() ? 33.0 : 52.0, sway = iso() ? 1.7 : 1.0;
@@ -945,10 +1489,11 @@ class World {
       const double floor = sandY(p.z, tall);
       if (p.y >= floor) {
         p.y = floor;
-        p.rest += kStep;
+        p.rest += habitat_->abyss ? 60 : kStep;  // over the abyss it is simply gone
         continue;
       }
       if (river()) { driftInsect(p); continue; }
+      if (p.food == static_cast<int>(Food::LiveFish)) { swimFeeder(p); continue; }
       const Vec3 w = current_.at(p.x, p.y, t_);
       const double lateral = sway * (17 * std::sin(p.age * 3.4 + p.flutter) + 7 * std::sin(p.age * 7.9 + p.flutter * 2.3));
       p.vy += (weight - 1.15 * (p.vy - w.y)) * kStep;  // buoyancy-reduced gravity vs. drag: ~45 u/s
@@ -1614,10 +2159,11 @@ class World {
     steer_.assign(n, Vec3{});
     hunting_.assign(n, 0.0);
     flock();
+    if (raising()) keepFish();
     const size_t taker = rig_.active() && rig_.taker >= 0 ? static_cast<size_t>(rig_.taker) : n;
     const bool noticed = rig_.st != Rig::St::Dropping || rig_.age > (rig_.lure == Lure::DryFly ? 0.6 : 1.1);
     for (size_t i = 0; i < n; ++i) {
-      if (fish_[i].away > 0) continue;
+      if (fish_[i].away > 0 || spec(fish_[i]).habit == Habit::Leviathan) continue;
       if (i == taker && noticed) { if (!rig_.hooked() && !rig_.fly()) stalk(i); }
       else guide(i);
     }
@@ -1625,6 +2171,7 @@ class World {
       if (fish_[i].away > 0) continue;
       if (i == taker && noticed && rig_.fly() && rig_.st != Rig::St::Fighting) playFly(i);
       else if (i == taker && rig_.hooked()) fight(i);
+      else if (spec(fish_[i]).habit == Habit::Leviathan) sweep(fish_[i]);
       else swim(i);
     }
   }
@@ -1642,6 +2189,7 @@ class World {
         // Depth counts for less than its true distance: overlap on screen is what reads as a collision.
         const Vec3 d{b.pos.x - a.pos.x, b.pos.y - a.pos.y, (b.pos.z - a.pos.z) * kDepthUnits * 0.36};
         if (std::abs(d.x) > 520 || std::abs(d.y) > 520) continue;
+        if (spec(a).habit == Habit::Leviathan || spec(b).habit == Habit::Leviathan) continue;  // far behind everyone
         const double dist = std::max(1.0, d.len());
         const bool mates = a.group == b.group;
         const double room = (a.size + b.size) * (mates ? 0.52 : 0.68);
@@ -1671,6 +2219,143 @@ class World {
       steer_[i] = s;
     }
   }
+  // --- the open sea ----------------------------------------------------------------------------
+  // The whale's passage: straight through all three monitors, then a wide turn beyond the edge.
+  void sweep(Fish& f) {
+    const auto& sp = spec(f);
+    const bool right = std::abs(f.yaw) < kPi / 2;
+    if (f.turnLatch == 0) {
+      if (right && f.pos.x > kWorldW + 260) f.turnLatch = 1;
+      if (!right && f.pos.x < -260) f.turnLatch = -1;
+      f.wanderYaw = right ? 0 : kPi;  // course to keep
+    }
+    if (f.turnLatch != 0) {
+      f.wanderYaw = f.turnLatch > 0 ? kPi : 0;
+      if (std::abs(wrapPi(f.wanderYaw - f.yaw)) < 0.5) f.turnLatch = 0;
+    }
+    const double diff = wrapPi(f.wanderYaw - f.yaw);
+    const double rate = f.turnLatch ? f.turnLatch * sp.turnMax : clampd(diff * 0.35, -sp.turnMax, sp.turnMax);
+    f.yawRate += (rate - f.yawRate) * ease(kStep, sp.turnTau);
+    f.yaw = wrapPi(f.yaw + f.yawRate * kStep);
+
+    const auto [lo, hi] = band(clampd(f.pos.x, 0, kWorldW));
+    const double deep = 0.5 * (sp.fracLo + sp.fracHi) + 0.5 * (sp.fracHi - sp.fracLo) * std::sin(t_ * 0.047 + f.id);
+    const double climb = clampd((lerp(lo, hi, deep) - f.pos.y) * 0.10, -15, 15);
+    f.vel.y += (climb - f.vel.y) * ease(kStep, 3.0);
+    f.speed += (f.cruise * (1.0 - 0.25 * std::abs(f.yawRate) / sp.turnMax) - f.speed) * ease(kStep, 4.0);
+    f.vel.x = std::cos(f.yaw) * f.speed;
+    f.vel.z = 0;
+    f.pitch = std::atan2(-f.vel.y, f.speed);
+    f.pos.x += f.vel.x * kStep;
+    f.pos.y += f.vel.y * kStep;
+    f.pos.z += (f.zHome - f.pos.z) * ease(kStep, 6.0);
+    f.phase = std::fmod(f.phase + kTau * 0.16 * (f.speed / f.cruise) * kStep, kTau);
+    f.bend += (clampd(f.yawRate / sp.turnMax, -1, 1) - f.bend) * ease(kStep, 1.2);
+  }
+
+  // --- the planted tank ------------------------------------------------------------------------
+  void inflate(Fish& f) {
+    if (f.puffAge >= 0 && f.puffAge < kPuffIn + kPuffHold) {  // still round: just stays so for longer
+      f.puffAge = std::min(f.puffAge, kPuffIn);
+      return;
+    }
+    f.puffFrom = f.puff;
+    f.puffAge = 0;
+    moment(Moment::Kind::Puff, f.pos.x, f.pos.y);
+  }
+  static constexpr double kPuffIn = 0.35, kPuffHold = 3.5, kPuffOut = 2.5;
+
+  // Growth, strength and moods before anyone decides where to swim.
+  void keepFish() {
+    for (auto& f : fish_) {
+      const auto k = static_cast<size_t>(f.keep);
+      f.size += (tank_.units(k) * f.build - f.size) * ease(kStep, 0.8);
+      f.vigor = lerp(0.55, 1.0, smooth(12, 34, tank_.fish[k].health));
+      f.urge = 0;
+      f.agility = 1;
+      if (f.puffAge < 0) continue;
+      f.puffAge += kStep;
+      const double out = f.puffAge - kPuffIn - kPuffHold;
+      f.puff = out <= 0 ? lerp(f.puffFrom, 1.0, smooth(0, kPuffIn, f.puffAge)) : 1.0 - smooth(0, kPuffOut, out);
+      if (out >= kPuffOut) { f.puff = 0; f.puffAge = -1; }
+    }
+    if (frenzy_ > 0 && (frenzyTick_ -= kStep) <= 0) {
+      frenzyTick_ = uni(0.10, 0.22);
+      const auto first = std::find_if(fish_.begin(), fish_.end(), [](const Fish& q) { return q.sp == kPiranha; });
+      const Fish& f = first[static_cast<std::ptrdiff_t>(uni(0, kAmazonSpecies[kPiranha].count - 0.001))];
+      if ( std::hypot(f.pos.x - frenzyAt_.x, f.pos.y - frenzyAt_.y) < 420)
+        moment(Moment::Kind::Frenzy, mouth(f).x, mouth(f).y);
+    }
+  }
+
+  // Habits that take over from ordinary cruising.
+  void indulge(size_t i, Vec3& D) {
+    Fish& f = fish_[i];
+    const auto [lo, hi] = band(f.pos.x);
+    const double side = std::cos(f.yaw) >= 0 ? 1 : -1;
+    if (f.sp == kPirarucu) {
+      // An obligate air breather: it has to come up, whatever else is going on.
+      const double top = lo + f.size * 0.27 * 0.5;
+      const double ahead = f.pos.x < 420 ? 1 : f.pos.x > kWorldW - 420 ? -1 : side;
+      f.airAge += kStep;
+      f.breath -= kStep;
+      if (f.airing == 0 && f.breath <= std::max(0.0, f.pos.y - top) / 82.0) {  // leaves in time for the way up
+        f.airing = 1;
+        f.airAge = 0;
+      }
+      if (f.airing == 1) {
+        const double near = smooth(30, 260, f.pos.y - top);
+        D = {ahead * lerp(1.0, 0.55, near), lerp(-0.45, -1.2, near), clampd((0.80 - f.pos.z) * 2.0, -0.3, 0.3)};
+        f.urge = lerp(80, 138, near) * f.vigor;
+        f.agility = 1.5;
+        if (f.pos.y < top + 26 || f.airAge > 24) {
+          const Vec3 m = mouth(f);
+          moment(Moment::Kind::Gulp, m.x, m.y);
+          moment(Moment::Kind::Ripple, m.x, m.y - 12);
+          f.breath = uni(29, 43);
+          f.airing = 2;
+          f.airAge = 0;
+        }
+      } else if (f.airing == 2) {
+        const double sink = smooth(0.4, 1.6, f.airAge);
+        D = {ahead, lerp(-0.1, 0.62, sink), clampd((f.zHome - f.pos.z) * 2.0, -0.3, 0.3)};
+        f.urge = lerp(60, 78, sink) * f.vigor;
+        f.agility = 1.2;
+        if (f.pos.y > lerp(lo, hi, 0.52) || f.airAge > 11) f.airing = 0;
+      }
+    } else if (f.sp == kPiranha && frenzy_ > 0) {
+      // Everyone darts through the middle of it, each on a rhythm of its own.
+      Vec3 at = frenzyAt_;
+      double bestD = 900;
+      for (const auto& p : pellets_) {
+        if (p.food < static_cast<int>(Food::LiveFish)) continue;
+        const double d = std::hypot(p.x - f.pos.x, p.y - f.pos.y);
+        if (d < bestD) { bestD = d; at = {p.x, p.y, p.z}; }
+      }
+      if (f.keep >= 0 && bestD < 900) frenzyAt_ += (at - frenzyAt_) * ease(kStep, 1.2);
+      const double fury = smooth(0, 2.0, frenzy_), w = f.id * 2.399, reach = bestD < 90 ? 30 : 135;
+      const Vec3 aim{at.x + reach * std::cos(t_ * 4.1 + w) - f.pos.x, at.y + reach * 0.7 * std::sin(t_ * 5.3 + w * 1.7) - f.pos.y, 0};
+      D = D * (1.0 - 0.7 * fury) + (aim.unit() + Vec3{0, 0, 0.5 * std::sin(t_ * 3.7 + w)}) * (3.2 * fury);
+      D.z += clampd((0.86 - f.pos.z) * 5.0, -0.8, 0.8);
+      f.urge = lerp(90, 250 + 130 * std::sin(t_ * 6.1 + w), fury) * f.vigor;
+      f.agility = 1.0 + 1.3 * fury;
+    } else if (f.sp == kPuffer && curious_ > 0 && f.puff < 0.1) {
+      const double dx = curio_.x - f.pos.x, dy = curio_.y - f.pos.y, d = std::hypot(dx, dy);
+      if (d < 620 && d > 110) D += Vec3{dx / d, dy / d, 0} * 1.6;
+    }
+  }
+
+  // Dolphins cannot leave a ripple alone: they race over, circle it and lose interest again.
+  void play(size_t i, Vec3& D) {
+    const Fish& f = fish_[i];
+    if (f.sp != kDolphin || curious_ <= 0) return;
+    const double own = f.id * 1.047;
+    const Vec3 to{curio_.x + 210 * std::cos(t_ * 1.1 + own) - f.pos.x, curio_.y + 120 * std::sin(t_ * 1.1 + own) - f.pos.y, 0};
+    const double d = to.len(), keen = smooth(0, 1.5, curious_) * smooth(2600, 1500, d);
+    D = D * (1.0 - 0.45 * keen) + to.unit() * (2.4 * keen);
+    hunting_[i] = std::max(hunting_[i], 0.75 * keen);
+  }
+
   static Vec3 heading(const Fish& f) {
     const double c = std::cos(f.pitch);
     return {c * std::cos(f.yaw), -std::sin(f.pitch), c * std::sin(f.yaw)};
@@ -1720,6 +2405,11 @@ class World {
     const double yTop = lo + half * 0.6, yBot = hi - half * 0.5;
     if (ay < yTop) D.y += 2.4 * std::min(1.6, (yTop - ay) / 90.0);
     if (ay > yBot) D.y -= 2.4 * std::min(1.6, (ay - yBot) / 90.0);
+    if (sp.lane) {
+      const double from = lerp(lo, hi, sp.fracLo), to = lerp(lo, hi, sp.fracHi);
+      if (ay < from) D.y += 1.8 * std::min(1.5, (from - ay) / 60.0);
+      if (ay > to) D.y -= 1.8 * std::min(1.5, (ay - to) / 60.0);
+    }
 
     // Reef: steer around the mass and drift toward the viewer so the body clears it in depth too.
     double lift = 0;
@@ -1748,6 +2438,8 @@ class World {
     D.z = D.z * 0.55 + clampd((zWant - f.pos.z) * 4.0, -0.9, 0.9);
 
     hunt(i, D);
+    if (raising()) indulge(i, D);
+    else if (habitat_->abyss) play(i, D);
 
     // Nobody lingers near a big fish that is about to strike or fighting for its life.
     if (rig_.active() && rig_.taker >= 0 && rig_.st != Rig::St::BrokeOff && (rig_.st != Rig::St::Dropping || rig_.age > 1.1)) {
@@ -1806,11 +2498,20 @@ class World {
       const auto& p = pellets_[k];
       const double dx = p.x - mouth.x, dy = p.y - mouth.y;
       const double d = std::hypot(dx, dy);
+      const double liking = p.food < 0 ? 1.0 : kBreeds[static_cast<size_t>(f.sp)].taste[static_cast<size_t>(p.food)];
+      if (liking <= 0 || (sp.lane && p.y > lerp(band(p.x).first, band(p.x).second, sp.fracHi) + 50)) continue;
       if (f.chew <= 0 && d < 9 + f.size * 0.13) {  // gulp
         f.chew = uni(0.5, 1.1);
         if (p.floats && t_ - lastRise_ > 0.45) {  // a sip leaves a ring on the surface
           lastRise_ = t_;
           moment(Moment::Kind::Ripple, p.x, p.y);
+        }
+        if (p.food >= 0) {
+          tank_.nourish(static_cast<size_t>(f.keep), static_cast<Food>(p.food), 1.0, 0.5);
+          if (p.y < band(p.x).first + 130 && t_ - lastRise_ > 0.35) {  // a strike at the surface
+            lastRise_ = t_;
+            moment(Moment::Kind::Ripple, p.x, p.y);
+          }
         }
         pellets_.erase(pellets_.begin() + static_cast<std::ptrdiff_t>(k));
         f.satiety += f.size > 160 ? 0.35 : 1.0;
@@ -1819,7 +2520,7 @@ class World {
       }
       // Different fish favour different pellets, so the group fans out instead of stacking up.
       const double taste = 1.0 + 0.35 * std::fmod(static_cast<double>(f.id * 37 + p.id * 17), 11.0) / 11.0;
-      const double score = d * taste;
+      const double score = p.food < 0 ? d * taste : d * taste / liking;
       if (score < bestScore) { bestScore = score; best = k; }
     }
     if (best == pellets_.size()) return;
@@ -1833,6 +2534,12 @@ class World {
     D = D * (1.0 - 0.6 * hunger);
     D += Vec3{dx / (d + 1), dy / (d + 1), clampd((p.z - f.pos.z) * 2.0, -0.35, 0.35)} * pull;
     hunting_[i] = hunger * lerp(1.0, 0.55, smooth(300, 1100, d));
+    if (raising() && (f.sp == kArowana || f.sp == kBarramundi) && d < 520) {
+      // The ambush: one explosive dash, as soon as the prey is lined up.
+      const double align = clampd((h.x * dx + h.y * dy) / (d + 1), 0, 1);
+      f.urge = lerp(f.cruise, 470, align * align * smooth(0.1, 0.6, hunger)) * f.vigor;
+      f.agility = 1.7;
+    }
   }
 
   void swim(size_t i) {
@@ -1878,6 +2585,10 @@ class World {
       const double match = std::max(5.0, std::abs(flow) + trim) * lerp(0.45, 1.0, clampd(std::cos(f.yaw) * upstream(), 0, 1));
       vWant = lerp(vWant, match, smooth(0.35, 0.75, f.hold));
     }
+    if (raising()) {
+      if (f.sp == kPuffer) vWant *= lerp(0.40, 1.0, std::max(hunt, smooth(60, 380, f.goalDist))) * (1.0 - 0.72 * f.puff);
+      vWant *= f.vigor;
+    }
     const double bandHi = 1.0 + 0.16 * sp.burst, bandLo = 1.0 - 0.24 * sp.burst;
     if (f.bursting && f.speed > vWant * bandHi) f.bursting = false;
     if (!f.bursting && f.speed < vWant * bandLo) f.bursting = true;
@@ -1921,6 +2632,12 @@ class World {
     // Soft walls: only the part of the motion that leads further out is damped.
     if (f.pos.y < lo + half * 0.3 && f.vel.y < 60) f.vel.y += (lo + half * 0.3 - f.pos.y) * 1.2;
     if (f.pos.y > hi - half * 0.2 && f.vel.y > -60) f.vel.y -= (f.pos.y - hi + half * 0.2) * 1.2;
+    if (sp.lane) {  // surface hunters stay under the surface, also while they change monitors
+      const double from = lerp(lo, hi, sp.fracLo), to = lerp(lo, hi, sp.fracHi);
+      if (f.pos.y < from + 12) f.vel.y += (from + 12 - f.pos.y) * 2.2;
+      if (f.pos.y > to - 12) f.vel.y -= (f.pos.y - to + 12) * 2.2;
+    }
+    if (f.puff > 0) f.vel.y -= 13 * f.puff;  // a ball full of water bobs upward, helplessly
     f.vel.y = clampd(f.vel.y, -220, 220);
     f.pos.x += f.vel.x * kStep;
     f.pos.y += f.vel.y * kStep;
@@ -1951,111 +2668,14 @@ class World {
   std::vector<Vec3> steer_;
   std::vector<double> hunting_;
   std::vector<Acc> flockAcc_;
-};
-
-// ---------------------------------------------------------------------------------------------
-// Minimal JSON reader for action requests
-// ---------------------------------------------------------------------------------------------
-struct Json {
-  enum class T { Null, Bool, Num, Str, Arr, Obj } type = T::Null;
-  double num = 0;
-  std::string str;
-  std::vector<Json> arr;
-  std::vector<std::pair<std::string, Json>> obj;
-
-  const Json* get(std::string_view k) const {
-    for (const auto& [key, v] : obj) if (key == k) return &v;
-    return nullptr;
-  }
-  std::string_view text(std::string_view k) const {
-    const Json* v = get(k);
-    return v && v->type == T::Str ? std::string_view(v->str) : std::string_view();
-  }
-  double number(std::string_view k, double fallback) const {
-    const Json* v = get(k);
-    return v && v->type == T::Num && std::isfinite(v->num) ? v->num : fallback;
-  }
-};
-
-class JsonReader {
- public:
-  static std::optional<Json> parse(std::string_view s) {
-    JsonReader r(s);
-    Json v;
-    if (!r.value(v, 0)) return std::nullopt;
-    r.ws();
-    if (r.i_ != s.size()) return std::nullopt;
-    return v;
-  }
-
- private:
-  explicit JsonReader(std::string_view s) : s_(s) {}
-  void ws() { while (i_ < s_.size() && std::strchr(" \t\r\n", s_[i_]) && s_[i_]) ++i_; }
-  bool eat(char c) { ws(); if (i_ < s_.size() && s_[i_] == c) { ++i_; return true; } return false; }
-  bool word(std::string_view w) { if (s_.substr(i_, w.size()) != w) return false; i_ += w.size(); return true; }
-
-  bool value(Json& out, int depth) {
-    if (depth > 8) return false;
-    ws();
-    if (i_ >= s_.size()) return false;
-    const char c = s_[i_];
-    if (c == '"') { out.type = Json::T::Str; return string(out.str); }
-    if (c == '{') {
-      ++i_; out.type = Json::T::Obj;
-      if (eat('}')) return true;
-      do {
-        ws();
-        std::string k;
-        Json v;
-        if (!string(k) || !eat(':') || !value(v, depth + 1)) return false;
-        out.obj.emplace_back(std::move(k), std::move(v));
-      } while (eat(','));
-      return eat('}');
-    }
-    if (c == '[') {
-      ++i_; out.type = Json::T::Arr;
-      if (eat(']')) return true;
-      do {
-        Json v;
-        if (!value(v, depth + 1)) return false;
-        out.arr.push_back(std::move(v));
-      } while (eat(','));
-      return eat(']');
-    }
-    if (word("true")) { out.type = Json::T::Bool; out.num = 1; return true; }
-    if (word("false")) { out.type = Json::T::Bool; return true; }
-    if (word("null")) return true;
-    size_t e = i_;
-    while (e < s_.size() && s_[e] && std::strchr("+-.eE0123456789", s_[e])) ++e;
-    if (e == i_) return false;
-    const std::string token(s_.substr(i_, e - i_));
-    char* end = nullptr;
-    out.num = std::strtod(token.c_str(), &end);
-    if (end != token.c_str() + token.size()) return false;
-    i_ = e;
-    out.type = Json::T::Num;
-    return true;
-  }
-  bool string(std::string& out) {
-    if (i_ >= s_.size() || s_[i_] != '"') return false;
-    for (++i_; i_ < s_.size(); ++i_) {
-      const char c = s_[i_];
-      if (c == '"') { ++i_; return true; }
-      if (c != '\\') { out += c; continue; }
-      if (++i_ >= s_.size()) return false;
-      switch (s_[i_]) {
-        case 'n': out += '\n'; break;
-        case 't': out += '\t'; break;
-        case 'r': out += '\r'; break;
-        case 'b': case 'f': break;
-        case 'u': i_ += 4; out += '?'; break;  // no action field needs non-ASCII escapes
-        default: out += s_[i_];
-      }
-    }
-    return false;
-  }
-  std::string_view s_;
-  size_t i_ = 0;
+  Tank tank_;
+  bool saveDue_ = false;
+  double saveTimer_ = 15;
+  bool settling_ = false;    // finding formations before the habitat is shown
+  Vec3 curio_;               // the last place somebody touched, and for how long it stays interesting
+  double curious_ = 0;
+  double frenzy_ = 0, frenzyTick_ = 0;  // seconds of feeding frenzy left; until its next burst of bubbles
+  Vec3 frenzyAt_;
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -2063,6 +2683,48 @@ class JsonReader {
 // ---------------------------------------------------------------------------------------------
 using Payload = std::shared_ptr<const std::string>;
 struct Event { Payload data; bool droppable; };
+
+// Where the raised tank is remembered between runs. Trouble with the disk never stops the show.
+class StateFile {
+ public:
+  explicit StateFile(fs::path path) : path_(std::move(path)) {}
+
+  void load(World& world) const {
+    std::error_code ec;
+    if (!fs::exists(path_, ec)) return;  // first run
+    std::string text;
+    if (fs::is_regular_file(path_, ec) && fs::file_size(path_, ec) < 256 * 1024) {
+      std::ifstream in(path_, std::ios::binary);
+      text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    if (world.restore(text)) return;
+    fs::path aside = path_;
+    aside += ".corrupt";
+    fs::rename(path_, aside, ec);
+    std::fprintf(stderr, "%s is not a saved tank: starting with juveniles, the file is kept as %s\n", path_.c_str(), aside.c_str());
+  }
+  // Written beside the old file and moved over it, so a crash leaves one of the two intact.
+  void save(const std::string& text) {
+    fs::path fresh = path_;
+    fresh += ".tmp";
+    bool ok = false;
+    {
+      std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
+      out << text;
+      out.close();
+      ok = !out.fail();
+    }
+    std::error_code ec;
+    if (ok) fs::rename(fresh, path_, ec);
+    ok = ok && !ec;
+    if (!ok && !warned_) std::fprintf(stderr, "cannot save the tank to %s (set AQUARIUM_STATE_PATH)\n", path_.c_str());
+    warned_ = !ok;
+  }
+
+ private:
+  fs::path path_;
+  bool warned_ = false;
+};
 
 struct Hub {
   std::mutex mtx;            // guards world and outbox together, keeping meta/frame order exact
@@ -2110,12 +2772,16 @@ bool publishMoments(Hub& hub) {
       case Moment::Kind::Struggle: hub.outbox.push_back({sse("fishing", momentJson(m, "struggle")), false}); break;
       case Moment::Kind::FlyCast: hub.outbox.push_back({sse("fishing", momentJson(m, "fly_cast")), false}); break;
       case Moment::Kind::FlyTake: hub.outbox.push_back({sse("fishing", momentJson(m, "fly_take")), false}); break;
+      case Moment::Kind::Gulp: hub.outbox.push_back({sse("tank", momentJson(m, "gulp")), false}); break;
+      case Moment::Kind::Frenzy: hub.outbox.push_back({sse("tank", momentJson(m, "frenzy")), false}); break;
+      case Moment::Kind::Puff: hub.outbox.push_back({sse("tank", momentJson(m, "puff")), false}); break;
+      case Moment::Kind::WaterChange: hub.outbox.push_back({sse("tank", momentJson(m, "water_change")), false}); break;
     }
   }
   return true;
 }
 
-void simulate(Hub& hub) {
+void simulate(Hub& hub, StateFile& file) {
   auto next = Clock::now();
   uint64_t tick = 0;
   const auto step = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(kStep));
@@ -2125,9 +2791,11 @@ void simulate(Hub& hub) {
     // After sleep/suspend, resume from now instead of fast-forwarding.
     if (Clock::now() - next > std::chrono::milliseconds(250)) next = Clock::now();
     bool notify = false;
+    std::optional<std::string> save;
     {
       std::lock_guard lock(hub.mtx);
       hub.world.step();
+      save = hub.world.takeSave();
       notify = publishMoments(hub);
       if (++tick % 2 == 0 && hub.viewers.load(std::memory_order_relaxed) > 0) {
         hub.outbox.push_back({sse("frame", hub.world.frameJson()), true});
@@ -2135,6 +2803,7 @@ void simulate(Hub& hub) {
       }
     }
     if (notify) hub.wake();
+    if (save) file.save(*save);
   }
 }
 
@@ -2314,23 +2983,65 @@ class Server {
     const auto req = JsonReader::parse(body);
     if (!req || req->type != Json::T::Obj)
       return respond(c, "400 Bad Request", "application/json", R"({"ok":false,"error":"invalid JSON"})");
-    const std::string_view act = req->text("action");
+    // "type" and "x"/"y" are accepted next to the original "action" and "wx"/"wy".
+    std::string_view act = req->text("action");
+    if (act.empty()) act = req->text("type");
+    const auto coordinate = [&](const char* name, const char* old, double fallback, double hi) {
+      return clampd(req->number(name, req->number(old, fallback)), 0, hi);
+    };
+    const double px = coordinate("x", "wx", kWorldW / 2, kWorldW), py = coordinate("y", "wy", 700, kWorldH);
+    const bool placed = (req->get("x") || req->get("wx")) && (req->get("y") || req->get("wy"));
+    const bool garbled = std::any_of(req->obj.begin(), req->obj.end(), [](const auto& field) {
+      return (field.first == "x" || field.first == "y") && field.second.type != Json::T::Num;
+    });
     std::string error, reply;
     std::string_view status = "400 Bad Request";
     {
       std::lock_guard lock(hub_.mtx);
       World& w = hub_.world;
-      bool changed = false;
-      if (act == "feed") {
-        const double wx = clampd(req->number("wx", kWorldW / 2), 0, kWorldW);
-        const double wy = clampd(req->number("wy", 700), 0, kWorldH);
-        w.feed(wx, wy);
+      bool changed = false, care = false;
+      const auto ripple = [&] {
+        w.poke(px, py);
         std::string r = "{\"t\":";
         putNum(r, w.time(), 3);
-        r += ",\"wx\":"; putNum(r, wx, 1);
-        r += ",\"wy\":"; putNum(r, wy, 1);
+        r += ",\"wx\":"; putNum(r, px, 1);
+        r += ",\"wy\":"; putNum(r, py, 1);
         r += '}';
         hub_.outbox.push_back({sse("ripple", r), false});
+      };
+      if (garbled) {
+        error = "x and y must be numbers";
+      } else if (act == "feed") {
+        w.feed(px, py);
+        ripple();
+      } else if (act == "ripple") {
+        ripple();
+      } else if (act == "feed_type") {
+        const auto it = std::find(kFoods.begin(), kFoods.end(), req->text("food"));
+        if (it != kFoods.end()) {
+          w.serve(static_cast<Food>(it - kFoods.begin()), px, py);
+          if (w.raising()) ripple();
+          care = true;
+        } else error = "food must be pellet, krill, live_fish or squid";
+      } else if (act == "water_change") {
+        w.changeWater();
+        care = true;
+      } else if (act == "clean_filter") {
+        w.cleanFilter();
+        care = true;
+      } else if (act == "set_heater") {
+        const Json* temp = req->get("temp");
+        if (temp && temp->type == Json::T::Num && std::isfinite(temp->num)) { w.setHeater(temp->num); care = true; }
+        else error = "temp must be a number";
+      } else if (act == "toggle_aeration") {
+        w.toggleAeration();
+        care = true;
+      } else if (act == "reset_raising") {
+        w.resetRaising();
+        care = true;
+      } else if (act == "puff") {  // the puffer nearest to the point, or all of them
+        if (!w.raising()) { status = "409 Conflict"; error = "no pufferfish in this habitat"; }
+        else { placed ? w.startleNearest(px, py) : w.startle(px, py, 1e9); care = true; }
       } else if (act == "lighting") {
         if (w.setLighting(req->text("lighting"))) changed = true;
         else error = "unknown lighting";
@@ -2367,7 +3078,9 @@ class Server {
         reply += w.sound();
         reply += "\",\"rig\":\"";
         reply += w.rigState();
-        reply += "\"}";
+        reply += '"';
+        if (care) { reply += ",\"raising\":"; w.putRaising(reply); }
+        reply += '}';
       }
     }
     if (!error.empty())
@@ -2550,16 +3263,20 @@ int main(int, char** argv) {
   if (::pipe(wake) != 0) { std::perror("pipe"); return 1; }
   for (int fd : wake) { ::fcntl(fd, F_SETFL, O_NONBLOCK); ::fcntl(fd, F_SETFD, FD_CLOEXEC); }
 
+  const char* state = std::getenv("AQUARIUM_STATE_PATH");
+  StateFile file(state && *state ? state : "./aquarium_raising_state.json");
   Hub hub(seed);
+  file.load(hub.world);
   hub.wakeFd = wake[1];
   std::printf("Fleet aquarium (C++20, 60 Hz sim / 30 Hz SSE) on http://0.0.0.0:%u - %zu creatures, web: %s\n",
               static_cast<unsigned>(port), hub.world.fishCount(), root.c_str());
   std::fflush(stdout);
 
-  std::thread sim(simulate, std::ref(hub));
+  std::thread sim(simulate, std::ref(hub), std::ref(file));
   Server(hub, root, listener, wake[0]).run();
   gStop.store(true);
   sim.join();
+  if (const auto save = hub.world.takeSave(true)) file.save(*save);
   ::close(listener);
   ::close(wake[0]);
   ::close(wake[1]);

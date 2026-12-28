@@ -12,7 +12,7 @@
   const GRID_U = 32;
   const GRID_V = 12;
   const TAU = Math.PI * 2;
-  const MODE = { CARANGIFORM: 0, RAJIFORM: 1, CHELONIAN: 2, GLIDER: 3, CEPHALOPOD: 4 };
+  const MODE = { CARANGIFORM: 0, RAJIFORM: 1, CHELONIAN: 2, GLIDER: 3, CEPHALOPOD: 4, CETACEAN: 5 };
 
   // thick: half body width / length.  amp: head and tail sweep, waves along the body, envelope power.
   // pec: pectoral fin root u, v, radius, flutter.  gloss: wet-scale highlight.  beat: cruising tail-beat Hz.
@@ -43,6 +43,20 @@
     // Flies. The streamer borrows the squid's rig: feathers trail from the head and breathe.
     dry_fly:       { mode: 0, thick: 0.060, amp: [0.000, 0.00, 1.0, 1.0], pec: [0, 0, 0.1, 0],            gloss: 0.20, beat: 1.00 },
     streamer_fly:  { mode: 4, thick: 0.045, amp: [0.000, 0.03, 4.0, 1.6], pec: [0.30, 0.060, 0.014, 0],   gloss: 0.34, beat: 1.00 },
+    // glint: how much brighter the scales flash in a feeding frenzy.
+    // vivid: extra saturation.  lap: how far the two flanks overlap along the outline (hides the seam head-on).
+    //  matte: scale at which a hard cut-out edge is smoothed before use.
+    // Planted tropical tank. ball: radius of an inflated pufferfish / its length.
+    arowana:       { mode: 0, thick: 0.074, amp: [0.013, 0.115, 7.4, 1.35], pec: [0.72, 0.74, 0.12, 0.030], gloss: 0.95, beat: 0.62, vivid: 1.45, lap: 0.20 },
+    pirarucu:      { mode: 0, thick: 0.096, amp: [0.006, 0.100, 6.2, 1.70], pec: [0.76, 0.86, 0.09, 0.026], gloss: 0.55, beat: 0.24, vivid: 1.25, lap: 0.20 },
+    piranha:       { mode: 0, thick: 0.094, amp: [0.010, 0.120, 4.9, 2.20], pec: [0.66, 0.74, 0.11, 0.030], gloss: 0.95, beat: 1.25, vivid: 1.30, lap: 0.20, glint: 1.6 },
+    barramundi:    { mode: 0, thick: 0.100, amp: [0.008, 0.115, 5.0, 2.30], pec: [0.62, 0.62, 0.11, 0.034], gloss: 0.80, beat: 0.62, lap: 0.20 },
+    puffer:        { mode: 0, thick: 0.120, amp: [0.002, 0.070, 4.6, 2.70], pec: [0.60, 0.50, 0.14, 0.075], gloss: 0.40, beat: 1.50, vivid: 1.15, ball: 0.335, lap: 0.20 },
+    // Whales and dolphins beat their flukes up and down. pec: flipper root u, v, radius, sweep.
+    // lift: how far the tail is raised out of the downstroke the photo was taken in.
+    blue_whale:    { mode: 5, thick: 0.088, amp: [0.006, 0.070, 2.5, 1.90], pec: [0.68, 0.72, 0.20, 0.030], gloss: 0.26, beat: 0.16, lift: 0.050, matte: 2, lap: 0.42 },
+    orca:          { mode: 5, thick: 0.108, amp: [0.010, 0.092, 2.7, 2.00], pec: [0.70, 0.74, 0.18, 0.030], gloss: 0.55, beat: 0.45, lift: 0.085, matte: 1, lap: 0.36 },
+    dolphin:       { mode: 5, thick: 0.092, amp: [0.013, 0.100, 2.9, 2.00], pec: [0.68, 0.76, 0.16, 0.026], gloss: 0.55, beat: 1.00, lift: 0.080, matte: 1, lap: 0.36 },
   };
 
   // Colours are display-space; the shaders square them into approximate linear light.
@@ -89,11 +103,29 @@
     biolum:    { scatter: [0.016, 0.082, 0.112], murk: 0.80 },
   };
 
+  // A planted tank under strong lamps: clear teal with green in it. Dirty water turns amber-green (TURBID).
+  const AMAZON_LOOK = {
+    day:       { scatter: [0.060, 0.330, 0.340], sun: [1.03, 1.00, 0.88], ambient: [0.84, 0.95, 0.92], ray: [0.085, 0.125, 0.110], caustic: 1.05, murk: 0.34 },
+    sunset:    { scatter: [0.215, 0.250, 0.230], caustic: 0.80, murk: 0.60 },
+    deepnight: { scatter: [0.016, 0.082, 0.128], murk: 0.70 },
+    biolum:    { scatter: [0.012, 0.088, 0.116], murk: 0.70 },
+  };
+  const TURBID = [0.400, 0.410, 0.170];
+  // Blue water far from any coast, with cathedral light.
+  const OCEAN_LOOK = {
+    day:       { scatter: [0.012, 0.270, 0.440], sun: [0.98, 1.00, 0.96], ambient: [0.74, 0.92, 1.04], ray: [0.115, 0.205, 0.240], caustic: 0.85, murk: 0.80 },
+    sunset:    { scatter: [0.150, 0.210, 0.350], ray: [0.200, 0.140, 0.095], caustic: 0.65, murk: 0.85 },
+    deepnight: { scatter: [0.010, 0.060, 0.160], murk: 0.90 },
+    biolum:    { scatter: [0.008, 0.062, 0.148], murk: 0.90 },
+  };
+
   // Everything tied to the backdrop photo, in screen-local world units.
   // vents: where air escapes from the rocks.  surf: x, y, spread of the foam under breaking waves.
   // cave: x, y, radii of picard's cave, whose shade swallows whatever waits inside.
   // surface: where the photo shows the water ending (rivers); bubbles burst and motes stop there.
   // snow: share of drifting motes.  food: what the feed button drops.
+  // still: file type of the photo.  abyss: no bottom to receive shadows or return light.
+  // curtain: x range, foot and top of the wall of air bubbles.
   const HABITATS = {
     reef: {
       tank: "tank", look: {}, horizon: { landscape: 0.655, portrait: 0.705 },
@@ -117,6 +149,15 @@
       surf: { spock: [[450, 800, 150]], picard: [[860, 260, 130], [710, 510, 110]] },
       cave: ["picard", 815, 1405, 270, 215], snow: 1, food: "krill",
     },
+    amazon: {
+      tank: "amazon", still: "jpg", look: AMAZON_LOOK, horizon: { landscape: 0.640, portrait: 0.685 },
+      vents: {}, surf: { picard: [[800, 330, 150]] }, cave: null, snow: 0.35, food: "pellet",
+      curtain: { screen: "picard", x0: 150, x1: 560, foot: 1590, top: 130 },
+    },
+    ocean: {
+      tank: "ocean", still: "jpg", look: OCEAN_LOOK, horizon: { landscape: 2, portrait: 2 },
+      vents: {}, surf: {}, cave: null, snow: 1.25, food: "krill", abyss: true,
+    },
   };
 
   // How the water of each habitat moves. Speeds are world units / s and point away from picard's waterfall.
@@ -130,12 +171,14 @@
     kushiro: { waves: 88, drift: 50, cycle: 1.50, falls: [0, 0], refract: 0.80, shimmer: 0.70, foam: 0.0, weed: 11.0, weedHz: 0.42, bed: 76, web: 0.85, swell: 0, veins: 0.75, specks: 160, streaks: 72, froth: 110 },
     iso:     { waves: 46, drift: 20, cycle: 2.00, falls: [92, 40], refract: 0.85, shimmer: 0.34, foam: 0.9, weed: 8.0, weedHz: 0.20, bed: 16, web: 0.55, swell: 13, veins: 0, specks: 0, streaks: 0, froth: 0 },
     reef:    { waves: 24, drift: 9, cycle: 2.60, falls: [0, 0], refract: 0.45, shimmer: 0.20, foam: 0.0, weed: 0.0, weedHz: 0.20, bed: 7, web: 0.50, swell: 5, veins: 0, specks: 0, streaks: 0, froth: 0 },
+    amazon:  { waves: 34, drift: 13, cycle: 2.30, falls: [84, 30], refract: 0.75, shimmer: 0.46, foam: 0.7, weed: 8.5, weedHz: 0.17, bed: 11, web: 0.80, swell: 4, veins: 0, specks: 0, streaks: 0, froth: 0 },
+    ocean:   { waves: 52, drift: 20, cycle: 2.80, falls: [0, 0], refract: 1.25, shimmer: 0.55, foam: 0.0, weed: 0.0, weedHz: 0.12, bed: 14, web: 0.00, swell: 26, veins: 0, specks: 0, streaks: 0, froth: 0 },
   };
 
   // Which parts of each photo move, outlined in image fractions as [weight, x, y, x, y, ...].
   // surface: seen from below, carried by the current (the trees above it only ripple).  falls: white water.
   // fixed: logs and stones among the weeds, too green for colour alone to tell apart.
-  // far: height at which the surface meets its horizon.
+  // far: height at which the surface meets its horizon.  trim: leaves cut off by the frame stay put there.
   // weed: where plants grow; colour decides which pixels are leaves.  bed: stone, sand and wood, which never move.
   const SCENERY = {
     genryu_spock: {
@@ -205,6 +248,36 @@
       weed: [[1, 0.48, 0.42, 0.65, 0.39, 0.78, 0.38, 0.70, 0.50, 0.60, 0.55, 0.47, 0.52], [1, 0.80, 0.30, 1, 0.26, 1, 0.38, 0.88, 0.37]],
       bed: [[1, 0, 0.62, 0.30, 0.60, 0.42, 0.45, 0.55, 0.32, 0.67, 0.25, 0.76, 0.17, 0.85, 0.09, 1, 0.03, 1, 1, 0, 1]],
     },
+    amazon_spock: {
+      trim: true,
+      far: 0.27,
+      surface: [[1, 0.55, 0, 1, 0, 1, 0.27, 0.62, 0.27, 0.59, 0.20, 0.52, 0.17], [0.8, 0.13, 0, 0.55, 0, 0.52, 0.17, 0.40, 0.21, 0.30, 0.20, 0.20, 0.16, 0.14, 0.12]],
+      fixed: [[1, 0.06, 0.21, 0.20, 0.22, 0.21, 0.36, 0.10, 0.36], [1, 0.30, 0.31, 0.50, 0.19, 0.59, 0.20, 0.50, 0.29, 0.47, 0.38, 0.35, 0.37],
+        [1, 0.43, 0.56, 0.56, 0.54, 0.70, 0.44, 0.70, 0.51, 0.56, 0.60, 0.44, 0.61], [1, 0.54, 0.65, 0.60, 0.68, 0.70, 0.80, 0.70, 0.90, 0.60, 0.80]],
+      weed: [[1, 0, 0.27, 0.05, 0.30, 0.18, 0.40, 0.20, 0.55, 0.12, 0.70, 0, 0.68], [1, 0.18, 0.20, 0.31, 0.20, 0.32, 0.34, 0.45, 0.42, 0.45, 0.55, 0.26, 0.55, 0.20, 0.42],
+        [1, 0.42, 0.33, 0.58, 0.36, 0.56, 0.46, 0.44, 0.46], [1, 0.54, 0.46, 0.68, 0.48, 0.68, 0.70, 0.56, 0.66], [1, 0.10, 0.58, 0.46, 0.60, 0.44, 0.78, 0.14, 0.74]],
+      bed: [[1, 0, 0.10, 0.12, 0.13, 0.20, 0.18, 0.28, 0.33, 0.36, 0.36, 0.50, 0.20, 0.58, 0.21, 0.49, 0.30, 0.47, 0.36, 0.56, 0.48, 0.70, 0.45, 0.70, 0.52, 0.62, 0.62, 0.70, 0.63, 1, 0.63, 1, 1, 0, 1]],
+    },
+    amazon_scotty: {
+      trim: true,
+      far: 0.34,
+      surface: [[1, 0, 0, 1, 0, 1, 0.34, 0, 0.34]],
+      fixed: [[1, 0.09, 0.73, 0.26, 0.70, 0.34, 0.72, 0.46, 0.83, 0.40, 0.86, 0.10, 0.82], [1, 0.62, 0.70, 0.78, 0.72, 0.86, 0.70, 0.95, 0.74, 0.95, 0.84, 0.70, 0.88]],
+      weed: [[1, 0, 0.48, 0.10, 0.56, 0.20, 0.66, 0.22, 0.73, 0.09, 0.80, 0.04, 0.88, 0, 0.88], [1, 1, 0.50, 0.90, 0.58, 0.78, 0.66, 0.77, 0.72, 0.90, 0.74, 0.97, 0.84, 1, 0.84]],
+      bed: [[1, 0, 0.72, 0.10, 0.70, 0.25, 0.67, 0.75, 0.67, 0.90, 0.70, 1, 0.72, 1, 1, 0, 1]],
+    },
+    amazon_picard: {
+      trim: true,
+      far: 0.32,
+      surface: [[1, 0, 0, 0.94, 0, 0.90, 0.07, 0.80, 0.14, 0.74, 0.26, 0.66, 0.32, 0, 0.32]],
+      falls: [[0.9, 0.52, 0.05, 0.70, 0.03, 0.86, 0.05, 0.84, 0.12, 0.76, 0.20, 0.72, 0.28, 0.62, 0.30, 0.58, 0.16]],
+      fixed: [[1, 0.60, 0.34, 0.76, 0.26, 0.84, 0.10, 1, 0.05, 1, 0.34, 0.84, 0.50, 0.68, 0.62, 0.55, 0.68, 0.36, 0.70, 0.24, 0.68, 0.45, 0.66, 0.60, 0.60, 0.70, 0.48, 0.71, 0.38, 0.60, 0.40]],
+      weed: [[1, 0.38, 0.38, 0.52, 0.39, 0.70, 0.39, 0.70, 0.50, 0.60, 0.60, 0.30, 0.67, 0.38, 0.56], [1, 0.84, 0.36, 1, 0.33, 1, 0.70, 0.86, 0.64, 0.80, 0.56], [1, 0.45, 0.76, 0.62, 0.74, 1, 0.70, 1, 0.95, 0.80, 0.94]],
+      bed: [[1, 0, 0.685, 0.24, 0.68, 0.55, 0.62, 0.70, 0.50, 0.72, 0.38, 0.60, 0.40, 0.60, 0.36, 0.72, 0.32, 0.80, 0.16, 0.90, 0.08, 1, 0.05, 1, 1, 0, 1]],
+    },
+    ocean_spock: { far: 0.40, surface: [[1, 0, 0, 1, 0, 1, 0.40, 0, 0.40]] },
+    ocean_scotty: { far: 0.42, surface: [[1, 0, 0, 1, 0, 1, 0.42, 0, 0.42]] },
+    ocean_picard: { far: 0.32, surface: [[1, 0, 0, 1, 0, 1, 0.32, 0, 0.32]] },
   };
 
   // ------------------------------------------------------------------ shaders
@@ -286,6 +359,7 @@
     uniform vec4 uCarry;       // cycle position, reach per cycle: surface x, falls x, falls y
     uniform vec4 uWater;       // refraction, shimmer, foam, light on the bed
     uniform vec4 uWeed;        // two phases, reach, swell
+    uniform vec4 uTurbid;      // colour and share of suspended waste (0 = clear)
     void main() {
       vec2 s = (vWorld - uView.xy) / uView.zw;
       vec2 slope = rippleSlope(vWorld);
@@ -352,6 +426,13 @@
       c *= 1.0 + (boil - 0.62) * (0.55 + 0.9 * lng.a) * falls;
       c += vec3(0.80, 0.93, 0.97) * smoothstep(0.62, 1.02, boil) * falls * smoothstep(0.05, 0.40, around) * 0.26;
 
+      // Waste afloat: contrast drowns in amber-green light, most of all in the distance.
+      if (uTurbid.a > 0.0) {
+        float far = mix(0.72, 1.0, smoothstep(0.75, 0.0, bed)) * (0.88 + 0.24 * lng.a);
+        vec3 soup = lin(uTurbid.rgb) * (0.42 + 1.9 * around + 0.35 * luma);
+        c = mix(c * mix(vec3(1.0), vec3(0.94, 0.90, 0.52), uTurbid.a), soup, uTurbid.a * far * 0.86);
+      }
+
       c = mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, uSat) * lin(uGrade);
       // Night bloom: living coral answers in its own colour.
       if (uBio > 0.0) {
@@ -375,10 +456,13 @@
     uniform vec4 uAmp;         // head sweep, tail sweep, wave number, envelope power
     uniform vec4 uPec;
     uniform float uFrenzy;     // 0 calm .. 1 fighting for its life
+    uniform vec2 uPuff;        // pufferfish: 0 slim .. 1 ball; radius of the ball / length
+    uniform float uLift;       // cetaceans: resting height of the flukes
     varying vec2 vUv;          // body uv
     varying vec2 vTex;
     varying vec2 vWorld;
     varying vec3 vFwd, vUp, vOut;
+    varying float vRound;      // how much steeper the relief has become
 
     const float WING = 1.7;    // manta: sideways reach per unit of height in the photo
     const float PIVOT = 0.42;  // centre of mass, measured from the snout
@@ -395,6 +479,18 @@
       float back = max(0.0, s - PIVOT) / (1.0 - PIVOT);
       float front = max(0.0, PIVOT - s) / PIVOT;
       return -atan(slope) - uBend * (1.05 * pow(back + 1e-5, 1.35) - 0.20 * front);
+    }
+    // Cetaceans: the same wave stands upright. The back and peduncle rise and fall, y(s) = A(s) sin(k s - phase),
+    // and the flukes, hinged at the end of the spine, trail the stroke by a quarter beat.
+    float heave(float s, float gain) {
+      float e = pow(max(s, 1e-4), uAmp.w);
+      float A = (uAmp.x + uAmp.y * e) * gain;
+      float dA = uAmp.y * uAmp.w * e / max(s, 0.02) * gain;
+      float w = uAmp.z * s - uPhase;
+      float back = max(0.0, s - PIVOT) / (1.0 - PIVOT);
+      float slope = dA * sin(w) + A * uAmp.z * cos(w) + uLift * 2.0 * back / (1.0 - PIVOT);
+      float fluke = smoothstep(0.84, 0.97, s) * 0.42 * gain * sin(uAmp.z - uPhase - 0.5);
+      return -atan(slope) + fluke;
     }
     vec2 turn(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
 
@@ -450,7 +546,7 @@
         p.y += neck * 0.010 * sin(uPhase + 0.8);
         along = p.x - aMesh.x;
         up = p.y - 0.010 * sin(uPhase - 0.5) * g;
-      } else if (uSwimMode > 3.5) {
+      } else if (uSwimMode > 3.5 && uSwimMode < 4.5) {
         // Squid, mantle first: the mantle pumps, its side fins ripple and the arms trail loosely behind.
         float arms = smoothstep(uPec.x, 1.0, s);
         float mantle = smoothstep(uPec.x + 0.04, uPec.x - 0.10, s);
@@ -467,6 +563,13 @@
         float edge = smoothstep(0.45, 1.0, abs(v - 0.5) * 2.0);
         lat += edge * mantle * uPec.z * sin(15.0 * s - 3.0 * uPhase);
         up += edge * mantle * uPec.z * 0.30 * sin(15.0 * s - 3.0 * uPhase + 1.2);
+      } else if (uSwimMode > 4.5) {
+        // Flippers steer: they sweep slowly at the shoulder, half a beat behind the tail.
+        vec2 d = vec2(aMesh.x - uPec.x, (v - uPec.y) * aspect);
+        float blade = smoothstep(0.55, 0.95, v) * smoothstep(uPec.z, 0.0, abs(d.x)) * uPec.w;
+        up += blade * 0.8 * sin(uPhase - 2.2) * gain;
+        along -= blade * 0.9 * cos(uPhase - 2.2) * gain;
+        lat += blade * (0.8 + 0.5 * sin(uPhase - 1.4));
       } else {
         // Bony fish: soft fins trail the body wave, pectorals scull.
         float edge = abs(v - 0.5) * 2.0;
@@ -486,9 +589,43 @@
         up += fin * 0.60 * cos(scull);
       }
 
+      // Inflation: every cross-section of the trunk grows into the matching slice of a sphere, while
+      // snout, tail and fins keep their size and end up sitting on the ball.
+      float girth = aMesh.z * uShape.y;
+      vRound = 1.0;
+      if (uPuff.x > 0.0) {
+        float R = uPuff.y, x = aMesh.x - 0.585;
+        float slice = sqrt(max(0.0, R * R - x * x));
+        float slim = aspect * 0.445 * (1.0 - 0.62 * pow(min(1.0, abs(x) / 0.40), 2.0));   // half height of the calm trunk
+        float swell = max(1.0, (slice + 0.02) / slim);
+        float fins = smoothstep(0.30, 0.10, aMesh.x);
+        up = mix(up, (up + 0.012) * mix(swell, 1.0, fins), uPuff.x);
+        // One factor per column for both sides of the outline, so the flanks keep closing exactly along it.
+        float trunk = max(uShape.y, slice * 1.04), ball = aMesh.z * trunk;
+        ball = mix(ball, max(ball, sqrt(max(0.0, trunk * trunk - up * up))), 0.60 * smoothstep(0.0, 0.45, aMesh.z));
+        girth = mix(girth, ball, uPuff.x);
+        along += uPuff.x * 0.055 * smoothstep(0.32, 0.0, aMesh.x);   // the tail is drawn in
+        vRound = mix(1.0, 2.3, uPuff.x);
+      }
+
+      vec3 p, f, u, o;
+      float ds = (s - PIVOT) / 12.0;
+      if (uSwimMode > 4.5) {
+        // Vertical stroke plus a sideways lean into the turn, walked along the spine in three dimensions.
+        vec3 joint = vec3(0.0);
+        for (int i = 0; i < 12; i++) {
+          float q = PIVOT + (float(i) + 0.5) * ds;
+          float a = heave(q, gain), b = -uBend * (q - PIVOT);
+          joint -= vec3(cos(a) * cos(b), sin(a), cos(a) * sin(b)) * ds;
+        }
+        float a = heave(s, gain), b = -uBend * (s - PIVOT);
+        f = vec3(cos(a) * cos(b), sin(a), cos(a) * sin(b));
+        u = vec3(-sin(a) * cos(b), cos(a), -sin(a) * sin(b));
+        o = vec3(-sin(b), 0.0, cos(b)) * side;
+        p = joint + f * along + u * up + o * (girth + lat);
+      } else {
       // Walk the 12-segment spine from the centre of mass to this vertex.
       vec2 joint = vec2(0.0);
-      float ds = (s - PIVOT) / 12.0;
       for (int i = 0; i < 12; i++) {
         float a = spine(PIVOT + (float(i) + 0.5) * ds, gain);
         joint -= vec2(cos(a), sin(a)) * ds;
@@ -496,12 +633,13 @@
       float a = spine(s, gain);
       vec2 tangent = vec2(cos(a), sin(a));
       vec2 normal = vec2(-tangent.y, tangent.x);
-      vec2 fs = joint + tangent * along + normal * side * (rajiform ? lat : aMesh.z * uShape.y + lat);
+      vec2 fs = joint + tangent * along + normal * side * (rajiform ? lat : girth + lat);
 
-      vec3 p = vec3(fs.x, up, fs.y);
-      vec3 f = vec3(tangent.x, 0.0, tangent.y);
-      vec3 u = vec3(0.0, 1.0, 0.0);
-      vec3 o = rajiform ? vec3(0.0, 0.80, 0.60 * side) : vec3(normal.x, 0.0, normal.y) * side;
+      p = vec3(fs.x, up, fs.y);
+      f = vec3(tangent.x, 0.0, tangent.y);
+      u = vec3(0.0, 1.0, 0.0);
+      o = rajiform ? vec3(0.0, 0.80, 0.60 * side) : vec3(normal.x, 0.0, normal.y) * side;
+      }
 
       #define POSE(q) q.yz = turn(q.yz, uRoll); q.xy = turn(q.xy, uPitch); q.xz = turn(q.xz, uYaw);
       POSE(p) POSE(f) POSE(u) POSE(o)
@@ -523,11 +661,12 @@
     varying vec2 vTex;
     varying vec2 vWorld;
     varying vec3 vFwd, vUp, vOut;
+    varying float vRound;
     uniform sampler2D uSkin, uRelief, uTank;
     uniform vec4 uCover;
     uniform vec3 uGrade, uScatter, uSun, uAmbient;
     uniform float uDepth, uCaustic, uBio, uGloss, uGround, uSat, uOpacity, uMurk;
-    uniform vec4 uSway, uCave, uWebShift;
+    uniform vec4 uSway, uCave, uWebShift, uTurbid;
 
     void main() {
       float far = clamp((1.05 - uDepth) / 0.60, 0.0, 1.0);
@@ -537,7 +676,7 @@
       vec3 albedo = lin(min(skin.rgb / skin.a, 1.0));
 
       vec4 relief = texture2D(uRelief, vUv);
-      vec2 g = (relief.gb - 0.5) * 5.0;
+      vec2 g = (relief.gb - 0.5) * 5.0 * vRound;
       vec3 N = normalize(vOut - g.x * vFwd - g.y * vUp);
       float body = relief.r;
       float back = smoothstep(0.15, 0.85, 1.0 - vUv.y);
@@ -586,6 +725,10 @@
       c *= exp(-vec3(1.05, 0.30, 0.15) * path);
       float fog = 1.0 - exp(-(0.03 + far * 0.62) * uMurk);
       c = mix(c, scatter, fog);
+      if (uTurbid.a > 0.0) {
+        float haze = uTurbid.a * (0.34 + 0.42 * far);
+        c = mix(c * mix(vec3(1.0), vec3(0.96, 0.92, 0.58), uTurbid.a), (lin(uTurbid.rgb) * 0.62 + water * 0.5) * lin(uGrade), haze);
+      }
 
       // Deep inside the cave only a trace of blue light is left.
       if (uCave.z > 0.0) {
@@ -661,6 +804,35 @@
         float d = clamp(-vCorner.y * 0.65 + z * 0.45 + 0.18, 0.05, 1.0);
         vec3 c = vec3(0.50, 0.24, 0.085) * lump * (d * lin(uSun) + 0.30 * lin(uAmbient));
         float a = smoothstep(1.0, 0.80, r) * vInfo.y;
+        OUT = vec4(disp(c) * a, a);
+      } else if (vInfo.x > 13.5) {             // scale torn loose: a silver or red flake that flashes as it spins
+        float ca = cos(vInfo.z), sa = sin(vInfo.z), face = abs(sin(vInfo.z * 2.3));
+        vec2 q = vec2(ca * vCorner.x - sa * vCorner.y, (sa * vCorner.x + ca * vCorner.y) / (0.18 + 0.42 * face));
+        float flake = smoothstep(0.70, 0.52, length(q));
+        float star = 0.7 * pow(face, 16.0) * exp(-abs(vCorner.x) * 9.0 - abs(vCorner.y) * 4.0);
+        vec3 c = mix(vec3(0.70, 0.76, 0.74), vec3(0.62, 0.10, 0.05), vInfo.w) * (0.30 + 0.85 * pow(face, 4.0)) * lin(uSun);
+        float a = min(1.0, flake * 0.88 + star) * vInfo.y;
+        OUT = vec4(disp(c + star * 0.6 * lin(uSun)) * a, a);
+      } else if (vInfo.x > 12.5) {             // strip of squid: pale, translucent, softly folding
+        float ca = cos(vInfo.z), sa = sin(vInfo.z);
+        vec2 q = vec2(ca * vCorner.x - sa * vCorner.y, sa * vCorner.x + ca * vCorner.y) * 1.08;
+        q.y += 0.20 * sin(q.x * 3.2 + vInfo.z * 1.7);
+        float strip = smoothstep(1.0, 0.66, length(vec2(pow(abs(q.x), 1.6), q.y / (0.27 + 0.05 * q.x))));
+        float skin = smoothstep(0.05, 0.28, -q.y);
+        vec3 c = mix(vec3(0.86, 0.82, 0.76), vec3(0.72, 0.42, 0.42), skin * 0.55) * (0.46 * lin(uSun) + 0.52 * lin(uAmbient));
+        float a = strip * vInfo.y * (0.62 + 0.28 * skin);
+        OUT = vec4(disp(c) * a, a);
+      } else if (vInfo.x > 11.5) {             // feeder fish: a sliver of silver with a dark eye; w: swims right (1) or left (0)
+        vec2 q = vec2(vCorner.x * (vInfo.w * 2.0 - 1.0), vCorner.y);
+        q.y += 0.10 * sin(q.x * 3.0 - vInfo.z) * smoothstep(0.5, -1.0, q.x);
+        float girth = 0.44 * sqrt(max(0.0, 1.0 - pow((q.x - 0.18) / 0.78, 2.0)));
+        float body = smoothstep(0.05, -0.05, abs(q.y) - girth);
+        float fork = smoothstep(-0.42, -0.60, q.x) * step(-0.98, q.x) * smoothstep(0.10, 0.0, abs(abs(q.y) - (-q.x - 0.50) * 0.85) - 0.10);
+        float eye = smoothstep(0.10, 0.06, length(q - vec2(0.70, -0.08)));
+        vec3 c = mix(vec3(0.62, 0.70, 0.68), vec3(0.20, 0.30, 0.24), smoothstep(-0.02, -0.34, q.y));
+        c += vec3(0.55) * smoothstep(0.10, 0.0, abs(q.y + 0.02)) * step(-0.5, q.x);
+        c = mix(c, vec3(0.02), eye) * (0.62 * lin(uSun) + 0.55 * lin(uAmbient));
+        float a = max(body, fork * 0.55) * vInfo.y;
         OUT = vec4(disp(c) * a, a);
       } else if (vInfo.x > 10.5) {             // scrap of leaf or bark, rolling along
         float ca = cos(vInfo.z), sa = sin(vInfo.z);
@@ -920,6 +1092,7 @@
       surface[p] *= 1 - step(0.02, 0.45, still[p]);
       falls[p] *= step(0.27, 0.52, (r + g + b) / 3);
       weed[p] *= leaf;
+      if (scenery.trim) weed[p] *= step(0, 0.03, Math.min(p % w, w - 1 - p % w) / w);      // nothing to pull in from beyond the frame
     }
     const far = scenery.far || 0.42;           // the surface thins out toward its horizon
     for (let p = 0; p < size; p++) surface[p] *= 1 - 0.85 * step(far * 0.60, far, Math.floor(p / w) / h);
@@ -936,6 +1109,38 @@
       out[p * 4 + 3] = bed[p] * 255;
     }
     return { data: out, width: w, height: h };
+  }
+
+  // A cut-out shown larger than life betrays its stair-stepped mask and the dark seam along it. The mask is
+  // drawn in and rounded off by about two pixels, and the seam takes its colour from the skin just inside.
+  function smoothEdge(img, scale) {
+    const w = Math.round(img.width * scale), h = Math.round(img.height * scale), size = w * h, r = Math.max(1, Math.round(1.5 * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, w, h);
+    const pixels = ctx.getImageData(0, 0, w, h), px = pixels.data;
+    const solid = new Uint8Array(size), alpha = new Float32Array(size);
+    for (let i = 0; i < size; i++) { alpha[i] = px[i * 4 + 3] / 255; solid[i] = alpha[i] > 0.5 ? 1 : 0; }
+    const depth = distanceField(solid, w, h), seam = 3.2 * scale;
+    const inner = Float32Array.from(depth, d => (d > seam ? 1 : 0)), share = boxBlur(inner, w, h, r * 2, 2);
+    for (let ch = 0; ch < 3; ch++) {
+      const skin = boxBlur(inner.map((k, i) => k * px[i * 4 + ch]), w, h, r * 2, 2);
+      for (let i = 0; i < size; i++) {
+        if (inner[i] || share[i] < 0.004 || !alpha[i]) continue;
+        const k = Math.min(1, (seam - depth[i]) / (seam * 0.5));
+        px[i * 4 + ch] += (skin[i] / share[i] - px[i * 4 + ch]) * k;
+      }
+    }
+    const soft = boxBlur(alpha, w, h, r, 2);
+    for (let i = 0; i < size; i++) {
+      const k = Math.min(1, Math.max(0, (soft[i] - 0.52) / 0.42));
+      px[i * 4 + 3] = Math.min(alpha[i], k * k * (3 - 2 * k)) * 255;
+    }
+    ctx.putImageData(pixels, 0, 0);
+    return canvas;
   }
 
   function loadImage(url) {
@@ -965,6 +1170,9 @@
       this.surf = [];
       this.plume = [];         // bubbles stirred up by the fishing
       this.plumeClock = null;
+      this.tank = null;        // state of the raised tank: { clarity, aeration, surge }
+      this.haze = 0;           // drawn turbidity, 0 .. 1
+      this.air = { on: true, since: -Infinity, level: 1 };
       this.frame = 0;
 
       const opts = { alpha: false, antialias: true, depth: false, stencil: false, powerPreference: "high-performance" };
@@ -1098,6 +1306,11 @@
       return t;
     }
 
+    static still(habitat, screen) {
+      const h = HABITATS[habitat] || HABITATS.genryu;
+      return `assets/${h.tank}_${screen}.${h.still || "webp"}`;
+    }
+
     // ---------------------------------------------------------------- assets
     // Shows the backdrop of one monitor in one habitat; the old one stays up until the new one is ready.
     async setTank(screen, habitat) {
@@ -1107,7 +1320,7 @@
       this.tankKey = key;
       this.pendingTank = true;
       try {
-        const img = await loadImage(`assets/${HABITATS[key].tank}_${screen}.webp`);
+        const img = await loadImage(ReefRenderer.still(key, screen));
         if (this.tankKey !== key) return;      // switched again meanwhile
         this.tankImage = img;
         this.habitat = key;
@@ -1137,8 +1350,9 @@
       this.sprites.set(key, sprite);
       try {
         const img = await loadImage(`assets/fish/${key}.png`);
-        this._sculpt(sprite, img);
-        sprite.source = img;
+        const cut = sprite.spec.matte ? smoothEdge(img, sprite.spec.matte) : img;
+        this._sculpt(sprite, cut);
+        sprite.source = cut;
         if (!this.lost) this._uploadSprite(sprite);
       } catch (err) {
         sprite.source = null;
@@ -1201,13 +1415,14 @@
       }
       sprite.relief = new ImageData(map, w, h);
 
+      const lap = sprite.spec.lap || 0.09;
       const mesh = new Float32Array((GRID_U + 1) * (GRID_V + 1) * 3);
       let k = 0;
       for (let j = 0; j <= GRID_V; j++) for (let i = 0; i <= GRID_U; i++) {
         mesh[k++] = i / GRID_U;
         mesh[k++] = j / GRID_V;
         // The small bias makes the flanks overlap a little at the outline instead of leaving a slit.
-        mesh[k++] = at(Math.round(i / GRID_U * (w - 1)), Math.round(j / GRID_V * (h - 1))) * 1.09 - 0.09;
+        mesh[k++] = at(Math.round(i / GRID_U * (w - 1)), Math.round(j / GRID_V * (h - 1))) * (1 + lap) - lap;
       }
       // Vertices outside the outline get a negative height, extrapolated so that the surface crosses
       // zero right on the outline: the two flanks then close along it without a gap.
@@ -1225,7 +1440,7 @@
           sum += Math.max(0, heights[(j + b) * (GRID_U + 1) + i + a]) * hollow[c] / Math.max(1.5, dist[q]);
           n++;
         }
-        mesh[(j * (GRID_U + 1) + i) * 3 + 2] = n ? -Math.min(0.8, sum / n) - 0.09 : -0.09;
+        mesh[(j * (GRID_U + 1) + i) * 3 + 2] = n ? -Math.min(0.8, sum / n) - lap : -lap;
       }
       sprite.mesh = mesh;
     }
@@ -1305,17 +1520,19 @@
     // ---------------------------------------------------------------- drawing
     // scene: { time, dt, fish: [{sp,x,y,z,size,yaw,pitch,bend,phase,effort,frenzy}], foods: [[id,x,y]],
     //          ripples: [{x,y,age}], bursts: [{kind,x,y}] that begin this frame,
+    //          tank: null | { clarity, aeration, surge: seconds since the water change began },
     //          rig: null | { st, lure, age, tx, ty, x, y, z, ten, bait, body: {x,y,len,yaw} | null } }
     draw(scene) {
       const gl = this.gl;
       if (this.lost || !this.tankTexture) return;
       this.frame++;
       this._blendLook(scene.dt);
+      this._keepTank(scene);
       this.veil += ((this.pendingTank ? 1 : 0) - this.veil) * (1 - Math.exp(-scene.dt / (this.pendingTank ? 0.10 : 0.55)));
       if (this.veil < 0.004) this.veil = 0;
       gl.viewport(0, 0, this.canvas.width, this.canvas.height);
 
-      const t = scene.time;
+      const t = this.time = scene.time;
       const v = this.view;
       const imgAspect = this.tankImage.width / this.tankImage.height, viewAspect = v.w / v.h;
       const sx = Math.min(1, viewAspect / imgAspect), sy = Math.min(1, imgAspect / viewAspect);
@@ -1339,6 +1556,7 @@
         uHorizon: HABITATS[this.habitat].horizon[v.h > v.w ? "portrait" : "landscape"],
         uCave: this.cave, uVeil: this.veil,
         ...this._water(t),
+        uTurbid: [...TURBID, this.haze],
         uTank: 0, uSkin: 1, uRelief: 2, uMask: 3, uWave: 4,
       };
       gl.activeTexture(gl.TEXTURE3);
@@ -1349,7 +1567,7 @@
       gl.bindTexture(gl.TEXTURE_2D, this.tankTexture);
 
       this._screenPass(this.programs.backdrop);
-      this._particles(this._shadows(scene.fish));
+      if (!HABITATS[this.habitat].abyss) this._particles(this._shadows(scene.fish));
       this._particles(this._current(t, false));
       const rig = scene.rig;
       if (rig) {
@@ -1363,8 +1581,22 @@
       }
       this._particles(this._current(t, true));
       this._particles(this._ambient(t, scene.foods));
+      this._particles(this._curtain(t));
+      if (HABITATS[this.habitat].abyss) this._wake(t, scene.fish);
       this._particles(this._stir(t, rig, scene.bursts || []));
+      this._particles(this._surge(t, scene.tank));
       this._screenPass(this.programs.air);
+    }
+
+    // Follows the water quality of the raised tank; everywhere else the water is what it always was.
+    _keepTank({ tank, dt, time }) {
+      const own = this.habitat === "amazon" && tank;
+      const want = own ? Math.min(1, Math.max(0, (96 - tank.clarity) / 78)) ** 0.85 : 0;
+      this.haze = own && this.tank ? this.haze + (want - this.haze) * (1 - Math.exp(-dt / 0.5)) : want;
+      if (this.haze < 0.004) this.haze = 0;
+      if (own && tank.aeration !== this.air.on) this.air = { on: tank.aeration, since: this.tank ? time : -Infinity, level: this.air.level };
+      this.air.level += ((this.air.on ? 1 : 0) - this.air.level) * (1 - Math.exp(-dt / 1.5));
+      this.tank = own ? tank : null;
     }
 
     // Away from picard and its waterfall, also where the server reports no current.
@@ -1390,7 +1622,7 @@
         uWebShift: drifted(w.bed),
         uBedWeb: drifted(w.bed * 0.55),
         uCarry: [fract(t / w.cycle), dir * w.drift * w.cycle, dir * w.falls[1] * w.cycle * 0.8, w.falls[0] * w.cycle * 0.62],
-        uWater: [w.refract, w.shimmer, w.foam, w.web],
+        uWater: [w.refract, w.shimmer * (this.tank ? 0.62 + 0.55 * this.air.level : 1), w.foam, w.web],
         uWeed: [phase(t, w.weedHz * TAU), phase(t, w.weedHz * TAU * 1.83), w.weed, surge],
       };
     }
@@ -1452,7 +1684,7 @@
       gl.enable(gl.CULL_FACE);
       let bound = null;
       for (const f of list) {
-        const s = this.sprites.get(f.sp), spec = s.spec;
+        const s = this.sprites.get(f.sp), spec = s.spec, t = this.time;
         if (s !== bound) {
           bound = s;
           gl.activeTexture(gl.TEXTURE1);
@@ -1466,15 +1698,19 @@
           gl.uniform4fv(u.uPec, spec.pec);
           gl.uniform1f(u.uSwimMode, spec.mode);
           gl.uniform1f(u.uGloss, spec.gloss);
+          gl.uniform1f(u.uSat, this.look.sat * (spec.vivid || 1));
         }
         const len = ReefRenderer.drawnLength(f);
         const cos = Math.cos(f.yaw), sin = Math.sin(f.yaw);
-        const bank = spec.mode === MODE.RAJIFORM ? 0.42 : spec.mode === MODE.CHELONIAN ? 0.30 : 0.10;
+        const bank = spec.mode === MODE.RAJIFORM ? 0.42 : spec.mode === MODE.CHELONIAN ? 0.30 : spec.mode === MODE.CETACEAN ? 0.34 : 0.10;
         gl.uniform3f(u.uPos, f.x, f.y, len);
         gl.uniform1f(u.uPhase, f.phase);
         gl.uniform1f(u.uBend, f.bend * (spec.mode === MODE.RAJIFORM ? 0.25 : spec.mode === MODE.CHELONIAN ? 0.12 : 1));
         gl.uniform1f(u.uSpeedNorm, f.effort);
         gl.uniform1f(u.uFrenzy, f.frenzy || 0);
+        gl.uniform2f(u.uPuff, spec.ball ? f.puff || 0 : 0, spec.ball || 0.3);
+        gl.uniform1f(u.uLift, spec.lift || 0);
+        if (spec.glint) gl.uniform1f(u.uGloss, spec.gloss * (1 + spec.glint * (f.frenzy || 0) * (0.5 + 0.5 * Math.sin(t * 9 + f.id * 2.4))));
         gl.uniform1f(u.uYaw, f.yaw);
         gl.uniform1f(u.uPitch, f.pitch);
         gl.uniform1f(u.uRoll, f.bend * bank);
@@ -1482,7 +1718,7 @@
         gl.uniform1f(u.uTilt, spec.mode === MODE.RAJIFORM ? 0.40 : 0.10 + eye);
         gl.uniform1f(u.uDepth, f.z);
         const gap = this._sandY(f.x, f.z) - f.y;
-        gl.uniform1f(u.uGround, Math.exp(-Math.max(0, gap) / 230));
+        gl.uniform1f(u.uGround, HABITATS[this.habitat].abyss ? 0 : Math.exp(-Math.max(0, gap) / 230));
 
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sin >= 0 ? this.meshHeadLast : this.meshTailLast);
         if (spec.mode === MODE.RAJIFORM) {
@@ -1578,14 +1814,70 @@
         }
       });
 
-      for (const [id, x, y, floats] of foods) {
-        if (place.food === "insect") {
+      for (const [id, x, y, floats, heading] of foods) {
+        if (floats >= 10) {                    // the raised tank: 10 + pellet, krill, live fish, squid
+          const kind = floats - 10, spin = (hash(id + 0.5) * TAU + t * (hash(id + 3) - 0.5) * 2.2) % TAU;
+          if (kind === 0) add(x, y, 4.6 + 1.6 * hash(id), 2, 1, id % 31, 0.9);
+          else if (kind === 1) add(x, y, 6.6 + 3.0 * hash(id), 6, 0.95, spin, 0.9);
+          else if (kind === 2) { if (this._visible(x, y, 24)) out.push(x, y, 21 + 6 * hash(id), 10 + 3 * hash(id), 12, 1, (t * (16 + 6 * hash(id)) + id) % TAU, heading < 0 ? 0 : 1); }
+          else add(x, y, 13 + 5 * hash(id), 13, 0.95, spin, 0.9);
+        } else if (place.food === "insect") {
           const spin = floats ? t * 1.7 + id : (hash(id + 0.5) * TAU + t * (hash(id + 3) - 0.5) * 2.4) % TAU;
           add(x, y, (floats ? 8.2 : 6.6) + 2.0 * hash(id), 8, 0.95, spin, floats ? 1 : 0);
         } else if (place.food === "krill") add(x, y, 5.2 + 2.6 * hash(id), 6, 0.95, (hash(id + 0.5) * TAU + t * (hash(id + 3) - 0.5) * 3.2) % TAU, 0.9);
         else add(x, y, 3.6 + 1.7 * hash(id), 2, 1, id % 31, 0.9);
       }
       return out;
+    }
+
+    // The wall of air at the back of picard. Bubbles released before the pump stopped still finish their way up.
+    _curtain(t) {
+      const out = [], c = HABITATS[this.habitat].curtain, home = c && this.layout?.[c.screen];
+      if (!home || !this.tank) return out;
+      for (let i = 0; i < 1150; i++) {
+        const r = 1.7 + 7.2 * hash(i + 0.31) ** 3.2, speed = 118 + r * 15, life = (c.foot - c.top) / speed + 0.4 * hash(i + 9.7);
+        const clock = t / life + hash(i + 4.4), lap = Math.floor(clock), age = (clock - lap) * life, born = t - age;
+        if (this.air.on ? born < this.air.since : born >= this.air.since) continue;
+        const h = k => hash(i * 1.31 + k * 9.1 + (lap % 997) * 0.71);
+        const rise = age * speed, k = rise / (c.foot - c.top);
+        const jet = Math.round(h(1) * 17) / 17;                 // holes of the air pipe
+        const lean = 26 * Math.sin(t * 0.31 + k * 2.6) * k + 60 * (h(2) - 0.5) * k;
+        const x = home.x + lerp(c.x0, c.x1, jet) + 12 * (h(3) - 0.5) + lean + (2 + r) * Math.sin(age * (6.4 - r * 0.45) + i);
+        const size = r * (1 + 0.35 * k), y = c.foot + 26 * Math.sin(jet * 5) - rise;
+        if (!this._visible(x, y, size)) continue;
+        const fade = Math.min(1, age * 6) * Math.min(1, (life - age) * 2.2);
+        out.push(x, y, size, size * (r > 3.4 ? 0.84 : 1), r > 3.6 ? 1 : 7, fade * (r > 3.6 ? 1 : 0.62), i, 0.7);
+      }
+      return out;
+    }
+
+    // Fresh water rushing in: for some seconds bubbles sweep up through all three monitors.
+    _surge(t, tank) {
+      const out = [], age = tank?.surge;
+      if (this.habitat !== "amazon" || age === undefined || age === null || age > 6.5) return out;
+      for (let i = 0; i < 1500; i++) {
+        const born = 2.6 * hash(i + 0.9) ** 1.4, a = age - born;
+        if (a < 0) continue;
+        const r = 1.6 + 7.5 * hash(i + 2.2) ** 3, x0 = hash(i + 5.6) * 4400, foot = this._sandY(x0, 0.5 + 0.5 * hash(i + 7.1)) + 30;
+        const y = foot - (230 + r * 26) * a - 60 * a * a, life = 3.6;
+        if (a > life) continue;
+        const x = x0 + 60 * Math.sin(a * 1.7 + x0 * 0.004) * a * 0.6 + (3 + r) * Math.sin(a * (8 - r * 0.5) + i);
+        if (!this._visible(x, y, r)) continue;
+        out.push(x, y, r, r * (r > 4 ? 0.86 : 1), r > 2.8 ? 1 : 7, Math.min(1, a * 5) * Math.min(1, (life - a) * 1.4) * (r > 2.8 ? 0.95 : 0.6), i, 0.9);
+      }
+      return out;
+    }
+
+    // Tiny bubbles peel off a whale's flukes and flippers and hang in its wake.
+    _wake(t, fish) {
+      const whale = fish.find(f => f.sp === "blue_whale");
+      if (!whale || this.plumeClock === null || t < this.plumeClock || t - this.plumeClock > 1) return;
+      const len = ReefRenderer.drawnLength(whale), c = Math.cos(whale.yaw), LATTICE = 1 / 60;
+      for (let n = Math.floor(this.plumeClock / LATTICE) + 1, end = Math.floor(t / LATTICE); n <= end; n++) {
+        const h = k => hash((n % 99991) * 1.71 + k * 13.3), tail = h(0) < 0.6;
+        const u = tail ? -0.50 - 0.05 * h(1) : 0.10 + 0.14 * h(1), v = tail ? 0.075 + 0.05 * h(2) : 0.10 + 0.03 * h(2);
+        if (this.plume.length < 1200) this.plume.push({ x: whale.x + c * u * len, y: whale.y + v * len, seed: n % 997, t0: n * LATTICE, r: 0.9 + 1.5 * h(3) ** 2, life: 2.2 + 2.6 * h(4), down: 16 * h(5), vx: c * 34 });
+      }
     }
 
     // What a river carries: threads of aerated water, sunlit specks, scraps of leaf and the froth of the
@@ -1738,7 +2030,7 @@
     // function of its birth, so two monitors showing the same spot show the same bubbles.
     _stir(t, rig, bursts) {
       const born = (x, y, seed, o) => {
-        if (this.plume.length < 1200) this.plume.push({ x, y, seed, t0: o.t0 ?? t, r: o.r, life: o.life, down: o.down || 0, vx: o.vx || 0 });
+        if (this.plume.length < 1200) this.plume.push({ x, y, seed, t0: o.t0 ?? t, r: o.r, life: o.life, down: o.down || 0, vx: o.vx || 0, scale: o.scale });
       };
       if (this.plumeClock === null || t < this.plumeClock || t - this.plumeClock > 1) this.plumeClock = t;
       const rates = { DROPPING: 38, DANGLING: 7, STRIKE: 300, FIGHTING: 270, LANDED: 210, BROKE_OFF: 70 };
@@ -1762,6 +2054,8 @@
       this.plumeClock = t;
       for (const b of bursts) {
         // A rise breaks the surface; a take in midwater only stirs it.
+        if (b.kind === "water_change") continue;
+        if (b.kind === "gulp" || b.kind === "puff" || b.kind === "frenzy") { this._breathe(b, born); continue; }
         const rise = b.kind === "fly_take" && !b.big, splash = b.kind === "splash" || rise;
         const n = rise ? 150 : splash ? 110 : b.kind === "strike" || b.kind === "fly_take" ? 90 : b.kind === "fly_cast" ? 9 : 30;
         for (let i = 0; i < n; i++) {
@@ -1774,6 +2068,11 @@
       this.plume = this.plume.filter(p => t - p.t0 < p.life && t >= p.t0 - 0.5);
       for (const p of this.plume) {
         const age = Math.max(0, t - p.t0), ease = 1 - Math.exp(-age * 3.2);
+        if (p.scale !== undefined) {           // a scale tumbles away and sinks
+          const x = p.x + p.vx * ease * 0.6 + 7 * Math.sin(age * 4 + p.seed), y = p.y + p.down * ease * 0.6 + 22 * age;
+          if (this._visible(x, y, p.r)) out.push(x, y, p.r, p.r, 14, Math.min(1, (p.life - age) * 1.8), (age * (5 + p.seed % 5) + p.seed) % TAU, p.scale);
+          continue;
+        }
         const rise = (46 + p.r * 17) * Math.max(0, age - 0.18 * (1 - Math.exp(-age * 5)));
         const x = p.x + p.vx * ease * 0.45 + this.flow * 0.8 * age + Math.min(1, age * 2) * (2 + p.r) * Math.sin(age * (6.5 - p.r * 0.4) + p.seed);
         const y = p.y + p.down * ease - rise;
@@ -1782,6 +2081,24 @@
         out.push(x, y, r, r * (p.r > 3 ? 0.86 : 1), p.r > 3.6 && p.seed % 3 ? 1 : 7, fade * (p.r > 3 ? 0.80 : 0.66), p.seed, 0.9);
       }
       return out;
+    }
+
+    // Bubbles of the raised tank: a pirarucu's breath, a frightened puffer, a feeding frenzy.
+    _breathe(b, born) {
+      const n = b.kind === "gulp" ? 130 : b.kind === "puff" ? 26 : 34;
+      for (let i = 0; i < n; i++) {
+        const h = k => hash(i * 2.93 + k * 7.7 + (b.t * 7.7) % 1000);
+        if (b.kind === "gulp") {
+          // Air escapes from the gills in a gush that is first dragged under.
+          born(b.x + (h(1) - 0.5) * 120 * h(2), b.y + 6 + 30 * h(3), i, { t0: b.t + 0.7 * h(8) ** 2, r: 1.4 + 6.4 * h(4) ** 2, life: 1.1 + 2.4 * h(5), down: 30 + 170 * h(6) ** 1.5, vx: (h(7) - 0.5) * 130 });
+        } else if (b.kind === "puff") {
+          const a = h(1) * TAU;
+          born(b.x + 40 * Math.cos(a), b.y + 30 * Math.sin(a), i, { r: 1.0 + 2.6 * h(2) ** 2, life: 0.8 + 1.2 * h(3), vx: 80 * Math.cos(a), down: 50 * Math.sin(a) });
+        } else {
+          born(b.x + (h(1) - 0.5) * 70, b.y + (h(2) - 0.5) * 60, i, { r: 1.0 + 3.8 * h(3) ** 2, life: 0.8 + 1.3 * h(4), vx: (h(5) - 0.5) * 260, down: (h(6) - 0.4) * 120 });
+          if (i % 2 === 0) born(b.x + (h(1) - 0.5) * 60, b.y + (h(2) - 0.5) * 50, i, { r: 5 + 4 * h(3), life: 0.9 + 1.0 * h(4), vx: (h(6) - 0.5) * 300, down: (h(5) - 0.5) * 200, scale: h(7) < 0.4 ? 1 : 0 });
+        }
+      }
     }
 
     _particles(items) {
