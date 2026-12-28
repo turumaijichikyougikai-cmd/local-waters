@@ -3405,7 +3405,8 @@ class Server {
         {".html", "text/html; charset=utf-8"}, {".css", "text/css; charset=utf-8"},
         {".js", "text/javascript; charset=utf-8"}, {".json", "application/json; charset=utf-8"},
         {".png", "image/png"}, {".webp", "image/webp"}, {".jpg", "image/jpeg"}, {".jpeg", "image/jpeg"},
-        {".svg", "image/svg+xml"}, {".ico", "image/x-icon"}, {".woff2", "font/woff2"}};
+        {".svg", "image/svg+xml"}, {".ico", "image/x-icon"}, {".woff2", "font/woff2"},
+        {".glb", "model/gltf-binary"}};
     const auto it = types.find(ext);
     return it == types.end() ? std::string_view("application/octet-stream") : it->second;
   }

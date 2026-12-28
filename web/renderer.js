@@ -3,6 +3,7 @@
 // Fish are photographs wrapped on a 32x12 mesh that is inflated into a real 3D body: the mesh gets
 // its thickness from the silhouette, bends along a 12-segment spine and is rotated by the simulated
 // yaw, so a U-turn shows the fish turning toward or away from the viewer instead of flipping.
+// The giants listed in MODELS_3D are real 3D meshes (glTF binaries) that share the same pose, spine and water.
 //
 // Coordinates: world x right / y down (as sent by the server). Inside the shaders a body is
 // F(orward), U(p), S(ide) in body lengths, then X right, Y up, Z toward the viewer.
@@ -72,6 +73,29 @@
 
   // Colours are display-space; the shaders square them into approximate linear light.
   // murk: how fast distance swallows colour and contrast (1 = sea water).
+  // Species that exist as real 3D bodies: assets/models/<species>.glb, one mesh of length 1 with the nose at
+  // x = +0.5, the back at +y and the right flank at +z. Mode, beat and spine wave come from SPECIES; while a
+  // model loads, or if it is missing, the photograph above is drawn instead. To add one, drop in the file and
+  // add a line here.
+  // fore / hind: the pair of flippers whose outermost point lies between x0 and x1; reach is the distance
+  // over the skin from there to the shoulder.  amp, lift, gloss, vivid (colour strength): override SPECIES.  bump: relief strength.
+  const MODELS_3D = {
+    // Pelagic ocean (all 3 cetaceans in full 3D)
+    blue_whale:   { fore: [0.04, 0.24, 0.16], bump: 0.40, gloss: 0.32 },
+    orca:         { fore: [0.15, 0.32, 0.13], bump: 0.35 },
+    dolphin:      { fore: [0.10, 0.28, 0.12], bump: 0.35, gloss: 0.58 },
+    // Cretaceous sea (all 4 giant marine reptiles in full 3D)
+    mosasaurus:   { fore: [0.08, 0.26, 0.17], hind: [-0.20, -0.09, 0.13], vivid: 0.60, gloss: 0.50 },
+    archelon:     { fore: [0.03, 0.30, 0.38], hind: [-0.48, -0.33, 0.20], vivid: 0.82, gloss: 0.32 },
+    elasmosaurus: { fore: [-0.08, 0.08, 0.17], hind: [-0.34, -0.18, 0.15], vivid: 0.82, gloss: 0.42, bump: 0.55 },
+    kronosaurus:  { fore: [0.04, 0.20, 0.21], hind: [-0.32, -0.16, 0.19], vivid: 0.80, gloss: 0.42, bump: 0.60 },
+    // Planted tropical tank (3 hero species in full 3D)
+    puffer:       { fore: [0.08, 0.26, 0.11], bump: 0.45, gloss: 0.45 },
+    arowana:      { fore: [0.10, 0.28, 0.09], bump: 0.45, gloss: 0.90, vivid: 1.15 },
+    pirarucu:     { fore: [0.10, 0.28, 0.08], bump: 0.50, gloss: 0.60, vivid: 1.08 },
+  };
+  const DEPTH_SLABS = 64;    // each 3D body gets its own slice of the depth buffer, nearer ones in front
+
   const LIGHTING = {
     day: {
       grade: [1.00, 1.00, 1.00], sat: 1.05, scatter: [0.027, 0.231, 0.361], sun: [1.00, 0.98, 0.90],
@@ -496,26 +520,10 @@
     }
   `;
 
-  const FISH_VS = `
-    attribute vec3 aMesh;      // u (0 tail .. 1 head), v (0 back .. 1 belly), relief height
-    uniform vec4 uView;
-    uniform vec3 uPos;         // world x, y, drawn body length
-    uniform vec3 uShape;       // height / length, half thickness, side (+1 / -1)
-    uniform vec4 uCrop;        // sprite uv scale, offset
-    uniform float uPhase, uBend, uSpeedNorm, uSwimMode, uYaw, uPitch, uRoll, uTilt;
+  // The swimming spine, shared by the photographs and the 3D bodies.
+  const SPINE = `
+    uniform float uPhase, uBend, uLift;   // uLift, cetaceans: resting height of the flukes
     uniform vec4 uAmp;         // head sweep, tail sweep, wave number, envelope power
-    uniform vec4 uPec;
-    uniform float uFrenzy;     // 0 calm .. 1 fighting for its life
-    uniform vec2 uPuff;        // pufferfish: 0 slim .. 1 ball; radius of the ball / length
-    uniform float uLift;       // cetaceans: resting height of the flukes
-    uniform vec4 uLimb[2];     // plesiosaurs: shoulder and tip of the front and the hind wing
-    varying vec2 vUv;          // body uv
-    varying vec2 vTex;
-    varying vec2 vWorld;
-    varying vec3 vFwd, vUp, vOut;
-    varying float vRound;      // how much steeper the relief has become
-
-    const float WING = 1.7;    // manta: sideways reach per unit of height in the photo
     const float PIVOT = 0.42;  // centre of mass, measured from the snout
 
     // Direction of the spine at s (0 snout .. 1 tail), relative to the heading.
@@ -544,6 +552,26 @@
       return -atan(slope) + fluke;
     }
     vec2 turn(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
+  `;
+
+  const FISH_VS = SPINE + `
+    attribute vec3 aMesh;      // u (0 tail .. 1 head), v (0 back .. 1 belly), relief height
+    uniform vec4 uView;
+    uniform vec3 uPos;         // world x, y, drawn body length
+    uniform vec3 uShape;       // height / length, half thickness, side (+1 / -1)
+    uniform vec4 uCrop;        // sprite uv scale, offset
+    uniform float uSpeedNorm, uSwimMode, uYaw, uPitch, uRoll, uTilt;
+    uniform vec4 uPec;
+    uniform float uFrenzy;     // 0 calm .. 1 fighting for its life
+    uniform vec2 uPuff;        // pufferfish: 0 slim .. 1 ball; radius of the ball / length
+    uniform vec4 uLimb[2];     // plesiosaurs: shoulder and tip of the front and the hind wing
+    varying vec2 vUv;          // body uv
+    varying vec2 vTex;
+    varying vec2 vWorld;
+    varying vec3 vFwd, vUp, vOut;
+    varying float vRound;      // how much steeper the relief has become
+
+    const float WING = 1.7;    // manta: sideways reach per unit of height in the photo
 
     // Flipper hinged at the shoulder; the blade bends progressively toward the tip.
     void flipper(inout vec2 p, inout float lat, vec2 root, vec2 tip, float width, float stroke, float sweep) {
@@ -731,17 +759,51 @@
     }
   `;
 
-  const FISH_FS = COMMON + CAUSTIC + `
+  // The water around an animal and between it and the viewer, shared by the photographs and the 3D bodies.
+  const WATER_COLUMN = `
+    uniform sampler2D uTank;
+    uniform vec4 uCover, uCave, uTurbid;
+    uniform vec3 uGrade, uScatter;
+    uniform float uDepth, uMurk;
+
+    // In-scattered light takes the colour of the open water around the fish. It is capped so pale
+    // sand behind a distant fish never shines through it.
+    vec3 surroundings(vec2 world) {
+      vec2 s = clamp((world - uView.xy) / uView.zw, 0.0, 1.0);
+      vec3 water = lin(texture2D(uTank, s * uCover.xy + uCover.zw, 7.0).rgb) * lin(uGrade);
+      return min(water, lin(uScatter) * 2.6 + 0.004);
+    }
+    vec3 submerge(vec3 c, vec3 water, float far, vec2 world) {
+      // Beer-Lambert absorption (red dies first), then in-scattered water light.
+      vec3 scatter = mix(lin(uScatter), water, 0.62);
+      float path = (0.10 + far * 0.95) * uMurk;
+      c *= exp(-vec3(1.05, 0.30, 0.15) * path);
+      float fog = 1.0 - exp(-(0.03 + far * 0.62) * uMurk);
+      c = mix(c, scatter, fog);
+      if (uTurbid.a > 0.0) {
+        float haze = uTurbid.a * (0.34 + 0.42 * far);
+        c = mix(c * mix(vec3(1.0), vec3(0.96, 0.92, 0.58), uTurbid.a), (lin(uTurbid.rgb) * 0.62 + water * 0.5) * lin(uGrade), haze);
+      }
+
+      // Deep inside the cave only a trace of blue light is left.
+      if (uCave.z > 0.0) {
+        float inside = smoothstep(1.12, 0.45, length((world - uCave.xy) / uCave.zw)) * smoothstep(0.90, 0.76, uDepth);
+        c = mix(c, c * vec3(0.16, 0.22, 0.27), inside);
+      }
+      return c;
+    }
+  `;
+
+  const FISH_FS = COMMON + CAUSTIC + WATER_COLUMN + `
     varying vec2 vUv;
     varying vec2 vTex;
     varying vec2 vWorld;
     varying vec3 vFwd, vUp, vOut;
     varying float vRound;
-    uniform sampler2D uSkin, uRelief, uTank;
-    uniform vec4 uCover;
-    uniform vec3 uGrade, uScatter, uSun, uAmbient;
-    uniform float uDepth, uCaustic, uBio, uGloss, uGround, uSat, uOpacity, uMurk;
-    uniform vec4 uSway, uCave, uWebShift, uTurbid;
+    uniform sampler2D uSkin, uRelief;
+    uniform vec3 uSun, uAmbient;
+    uniform float uCaustic, uBio, uGloss, uGround, uSat, uOpacity;
+    uniform vec4 uSway, uWebShift;
 
     void main() {
       float far = clamp((1.05 - uDepth) / 0.60, 0.0, 1.0);
@@ -756,12 +818,7 @@
       float body = relief.r;
       float back = smoothstep(0.15, 0.85, 1.0 - vUv.y);
 
-      // In-scattered light takes the colour of the open water around the fish. It is capped so pale
-      // sand behind a distant fish never shines through it.
-      vec2 s = clamp((vWorld - uView.xy) / uView.zw, 0.0, 1.0);
-      vec3 water = lin(texture2D(uTank, s * uCover.xy + uCover.zw, 7.0).rgb) * lin(uGrade);
-      water = min(water, lin(uScatter) * 2.6 + 0.004);
-      vec3 scatter = mix(lin(uScatter), water, 0.62);
+      vec3 water = surroundings(vWorld);
 
       // Sun from above, sky-blue fill, and light returned by pale sand to the belly.
       vec3 L = normalize(vec3(-0.22, 0.90, 0.38));
@@ -795,21 +852,7 @@
       float rim = edge * smoothstep(0.10, 0.80, N.y) * back;
       c += mix(ambient, sun, 0.5) * vec3(0.62, 0.92, 1.0) * rim * (0.16 + 0.30 * web * uCaustic);
 
-      // Beer-Lambert absorption (red dies first), then in-scattered water light.
-      float path = (0.10 + far * 0.95) * uMurk;
-      c *= exp(-vec3(1.05, 0.30, 0.15) * path);
-      float fog = 1.0 - exp(-(0.03 + far * 0.62) * uMurk);
-      c = mix(c, scatter, fog);
-      if (uTurbid.a > 0.0) {
-        float haze = uTurbid.a * (0.34 + 0.42 * far);
-        c = mix(c * mix(vec3(1.0), vec3(0.96, 0.92, 0.58), uTurbid.a), (lin(uTurbid.rgb) * 0.62 + water * 0.5) * lin(uGrade), haze);
-      }
-
-      // Deep inside the cave only a trace of blue light is left.
-      if (uCave.z > 0.0) {
-        float inside = smoothstep(1.12, 0.45, length((vWorld - uCave.xy) / uCave.zw)) * smoothstep(0.90, 0.76, uDepth);
-        c = mix(c, c * vec3(0.16, 0.22, 0.27), inside);
-      }
+      c = submerge(c, water, far, vWorld);
 
       if (uBio > 0.0) {
         float run = 0.5 + 0.5 * sin(vUv.x * 17.0 + uSway.w * 2.0 + vUv.y * 5.0);
@@ -821,6 +864,216 @@
 
       float alpha = skin.a * mix(0.86, 1.0, smoothstep(0.02, 0.22, body)) * uOpacity;
       OUT = vec4(disp(c) * alpha, alpha);
+    }
+  `;
+
+  // ------------------------------------------------------------------ 3D bodies
+  const BODY_VS = SPINE + `
+    attribute vec3 aPoint;     // x nose +0.5 .. tail -0.5, y back, z right flank
+    attribute vec3 aNormal;
+    attribute vec2 aUv;
+    attribute vec2 aLimb;      // fore and hind flipper: 0 body .. 1 tip
+    uniform vec4 uView;
+    uniform vec3 uPos;         // world x, y, drawn body length
+    uniform vec3 uRoot[2];     // right shoulder and right hip; the left ones are mirrored
+    uniform vec2 uPuff;        // 3D pufferfish inflation: 0 slim .. 1 ball; target radius
+    uniform float uSpeedNorm, uFrenzy, uSwimMode, uYaw, uPitch, uRoll, uTilt;
+    varying vec2 vTex;
+    varying vec2 vWorld;
+    varying vec3 vNormal;
+    varying vec3 vBody;        // turned body in body lengths: x right, y up, z toward the viewer
+    varying vec2 vPlace;       // 0 snout .. 1 tail, 0 back .. 1 belly
+
+    // A flipper hinged at its root, in the space of the right side. up lifts the tip, back sweeps it
+    // tailward, nose raises the leading edge.
+    vec3 wing(vec3 p, vec3 root, float w, float up, float back, float nose) {
+      float k = smoothstep(0.0, 0.55, w);
+      vec3 d = p - root;
+      d.xy = turn(d.xy, nose * k);
+      d.zy = turn(d.zy, up * k);
+      d.xz = turn(d.xz, back * k);
+      return root + d;
+    }
+
+    vec3 swim(vec3 p) {
+      float left = p.z < 0.0 ? 1.0 : 0.0, mirror = 1.0 - 2.0 * left;
+      float gain = mix(0.30, 1.0, clamp(uSpeedNorm, 0.0, 1.0)) + 0.30 * max(0.0, uSpeedNorm - 1.0);
+      gain *= 1.0 + 0.55 * uFrenzy;
+      float g = mix(0.45, 1.0, clamp(uSpeedNorm, 0.0, 1.2));
+      bool cetacean = uSwimMode > 4.5 && uSwimMode < 5.5, chelonian = uSwimMode > 1.5 && uSwimMode < 2.5, plesiosaur = uSwimMode > 5.5;
+      float fore = aLimb.x, hind = aLimb.y;
+
+      // 3D radial inflation for a startled pufferfish: swells trunk into a sphere while snout, tail & fins ride outside.
+      if (uPuff.x > 0.0) {
+        vec3 c = vec3(0.06, -0.01, 0.0);
+        vec3 d = p - c;
+        float trunk = smoothstep(-0.34, -0.06, p.x) * smoothstep(0.46, 0.20, p.x) * (1.0 - 0.85 * fore);
+        float r = length(d) + 1e-4;
+        float target = max(r, uPuff.y * (0.88 + 0.14 * (1.0 - abs(d.x) / max(uPuff.y, 0.1))));
+        p = mix(p, c + d * (target / r), uPuff.x * trunk * 0.92);
+      }
+
+      p.z *= mirror;
+      if (chelonian) {
+        // Underwater flight: down and back, up and forward, the blade twisting at each end of the stroke and
+        // its tip lagging behind. The hind pair trims. The shell stays rigid.
+        float ph = uPhase - 0.75 * fore;
+        p = wing(p, uRoot[0], fore, 0.10 + 0.56 * g * sin(ph), g * (0.10 - 0.26 * sin(ph + 0.7) + 0.07 * sin(2.0 * ph)), 0.42 * g * cos(ph));
+        p = wing(p, uRoot[1], hind, 0.17 * g * sin(uPhase + 1.9 - 0.5 * hind), 0.12 * g * cos(uPhase + 1.9) - uBend * mirror * 1.5, 0.16 * g * cos(uPhase + 1.9));
+      } else if (plesiosaur) {
+        // Four-wing underwater flight: both sides row together, hind flippers half a beat behind the fore pair.
+        float pf = uPhase - 0.65 * fore, ph = uPhase - 2.2 - 0.65 * hind;
+        p = wing(p, uRoot[0], fore, 0.06 + 0.46 * g * sin(pf), g * (0.06 - 0.20 * sin(pf + 0.7)), 0.34 * g * cos(pf));
+        p = wing(p, uRoot[1], hind, 0.04 + 0.40 * g * sin(ph), g * (0.05 - 0.18 * sin(ph + 0.7)) - uBend * mirror * 0.5, 0.30 * g * cos(ph));
+      } else if (cetacean) {
+        // Flippers steer: they sweep slowly at the shoulder, half a beat behind the tail.
+        float ph = uPhase - 2.2 - 0.4 * fore;
+        p = wing(p, uRoot[0], fore, 0.17 * gain * sin(ph), 0.12 * gain * cos(ph), 0.12 * gain * cos(ph) - uBend * mirror * 0.35);
+        // The fluke tips give way to the water.
+        p.y += smoothstep(-0.40, -0.48, p.x) * p.z * p.z * 1.3 * gain * cos(uAmp.z - uPhase);
+      } else {
+        // Paddles feather in turn, left against right, and are pressed to the body in a charge.
+        float ph = uPhase + 3.14159 * left, tuck = 0.45 * uFrenzy;
+        p = wing(p, uRoot[0], fore, 0.20 * g * sin(ph - 0.5 * fore), tuck + 0.13 * g * cos(ph), 0.24 * g * cos(ph) - uBend * mirror * 0.45);
+        p = wing(p, uRoot[1], hind, 0.17 * g * sin(ph - 1.7 - 0.5 * hind), tuck + 0.11 * g * cos(ph - 1.7), 0.20 * g * cos(ph - 1.7) + uBend * mirror * 0.30);
+      }
+      p.z *= mirror;
+
+      if (chelonian) {
+        // The neck looks into the turn and nods against the stroke.
+        float neck = smoothstep(0.25, 0.44, p.x);
+        vec2 d = vec2(p.x - 0.27, p.z);
+        p.xz = vec2(0.27, 0.0) + turn(d, uBend * 2.2 * neck);
+        p.y += neck * 0.010 * sin(uPhase + 0.8) - 0.014 * g * sin(uPhase - 0.5);
+        return p - vec3(0.5 - PIVOT, 0.0, 0.0);
+      }
+      if (plesiosaur) {
+        // Long neck glides gracefully ahead of the shoulders while the trunk rides the wing strokes.
+        float neckStart = max(0.06, uRoot[0].x + 0.06);
+        float neck = smoothstep(neckStart, 0.48, p.x);
+        float curl = 5.0 * neck - uPhase;
+        p.y += neck * 0.028 * (sin(curl) + 0.35 * sin(1.7 * curl + 0.8)) - 0.010 * g * sin(uPhase - 0.5);
+        p.z += neck * 0.036 * sin(0.8 * curl - 1.1);
+      }
+
+      // Hang every cross-section on the bent spine. A flipper is carried whole by the section of its root.
+      float s = 0.5 - p.x;
+      s = mix(s, 0.5 - uRoot[0].x, smoothstep(0.0, 0.4, fore));
+      s = mix(s, 0.5 - uRoot[1].x, smoothstep(0.0, 0.4, hind));
+      float along = p.x - (0.5 - s), ds = (s - PIVOT) / 12.0;
+      vec3 joint = vec3(0.0);
+      for (int i = 0; i < 12; i++) {
+        float q = PIVOT + (float(i) + 0.5) * ds;
+        float a = cetacean ? heave(q, gain) : 0.0, b = cetacean ? -uBend * (q - PIVOT) : spine(q, gain);
+        joint -= vec3(cos(a) * cos(b), sin(a), cos(a) * sin(b)) * ds;
+      }
+      float a = cetacean ? heave(s, gain) : 0.0, b = cetacean ? -uBend * (s - PIVOT) : spine(s, gain);
+      return joint + vec3(cos(a) * cos(b), sin(a), cos(a) * sin(b)) * along
+                   + vec3(-sin(a) * cos(b), cos(a), -sin(a) * sin(b)) * p.y
+                   + vec3(-sin(b), 0.0, cos(b)) * p.z;
+    }
+
+    void main() {
+      // The normal follows whatever the body does: two short steps along the skin are carried through the motion.
+      const float STEP = 0.004;
+      vec3 t1 = normalize(cross(aNormal, abs(aNormal.y) < 0.8 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+      vec3 t2 = cross(aNormal, t1);
+      vec3 p = swim(aPoint);
+      vec3 n = cross(swim(aPoint + t1 * STEP) - p, swim(aPoint + t2 * STEP) - p);
+
+      #define POSE(q) q.yz = turn(q.yz, uRoll); q.xy = turn(q.xy, uPitch); q.xz = turn(q.xz, uYaw);
+      POSE(p) POSE(n)
+      vNormal = normalize(n);
+      vBody = p;
+      vTex = aUv;
+      vPlace = vec2(0.5 - aPoint.x, 0.5 - 0.5 * aNormal.y);
+
+      // The same mild perspective and eye-level tilt as the photographs.
+      float persp = 1.0 / (1.0 - p.z * 0.24);
+      vec2 w = uPos.xy + uPos.z * vec2(p.x * persp, -(p.y * persp - p.z * uTilt));
+      vWorld = w;
+      vec2 c = (w - uView.xy) / uView.zw;
+      gl_Position = vec4(c.x * 2.0 - 1.0, 1.0 - c.y * 2.0, clamp(-p.z * 1.2, -0.999, 0.999), 1.0);
+    }
+  `;
+
+  const BODY_FS = COMMON + CAUSTIC + WATER_COLUMN + `
+    varying vec2 vTex;
+    varying vec2 vWorld;
+    varying vec3 vNormal, vBody;
+    varying vec2 vPlace;
+    uniform sampler2D uSkin, uOrm, uBump;
+    uniform vec3 uPos, uSun, uAmbient;
+    uniform float uCaustic, uBio, uGloss, uGround, uSat, uTilt, uBumpiness;
+    uniform vec4 uSway, uWebShift;
+
+    // Tangent-space relief without stored tangents: the frame comes from screen derivatives.
+    vec3 bumped(vec3 N) {
+      vec3 b = texture2D(uBump, vTex, 0.9).xyz * 2.0 - 1.0;
+      vec3 px = dFdx(vBody), py = dFdy(vBody);
+      vec2 tx = dFdx(vTex), ty = dFdy(vTex);
+      vec3 qx = cross(py, N), qy = cross(N, px);
+      vec3 T = qx * tx.x + qy * ty.x, B = qx * tx.y + qy * ty.y;
+      float size = max(dot(T, T), dot(B, B));
+      if (size <= 0.0) return N;
+      // Slivers in the atlas hold extreme slopes that only suit the original surface; let them fade out.
+      b.xy *= uBumpiness * smoothstep(0.30, 0.80, b.z);
+      return normalize((T * b.x - B * b.y) * inversesqrt(size) + N * max(b.z, 0.3));
+    }
+
+    void main() {
+      // A giant seen end-on reaches deep into the water: its far end is veiled more than its near end.
+      float far = clamp((1.05 - uDepth) / 0.60 - vBody.z * uPos.z / 2600.0, 0.0, 1.0);
+      vec3 albedo = lin(texture2D(uSkin, vTex, far * 1.15 - 0.45).rgb);
+      vec3 orm = texture2D(uOrm, vTex).rgb;
+      float ao = mix(0.35, 1.0, orm.r), rough = clamp(orm.g, 0.12, 0.95);
+
+      vec3 G = normalize(vNormal), N = bumped(G);
+      vec3 V = normalize(vec3(0.0, uTilt, 1.0));
+      float body = clamp(dot(G, V), 0.0, 1.0);        // 0 on the outline .. 1 facing us
+      vec3 water = surroundings(vWorld);
+
+      // Sun from above, sky-blue fill, and light returned by pale sand to the belly.
+      vec3 L = normalize(vec3(-0.22, 0.90, 0.38));
+      float wrap = clamp(dot(N, L) * 0.60 + 0.40, 0.0, 1.0);
+      float sky = N.y * 0.5 + 0.5;
+      // A bare albedo, unlike a photo taken under water, still has to be lit by water: both lights are cooled.
+      vec3 tint = mix(vec3(1.0), water / max(max(water.r, water.g), max(water.b, 0.001)), 0.20) * 1.10;
+      vec3 sun = lin(uSun) * tint, ambient = lin(uAmbient) * tint;
+      vec3 light = ambient * mix(0.40, 0.78, sky) * ao + sun * wrap * 0.80 * mix(0.6, 1.0, ao);
+      light += ambient * vec3(0.95, 1.0, 0.92) * uGround * (1.0 - sky) * 0.45 * ao;
+      light *= mix(0.66, 1.0, smoothstep(-0.75, 0.25, G.y));    // ventral shade
+      vec3 c = mix(vec3(dot(albedo, vec3(0.3, 0.55, 0.15))), albedo, uSat) * light;
+
+      // The caustic web falls from above and drapes over the back, in world space so it continues across monitors.
+      vec2 fall = vec2(vWorld.x * 1.15, vWorld.y * 0.60 + vBody.z * uPos.z * 1.15) + N.xy * 16.0;
+      float web = caustics(fall, uWebShift);
+      float lit = smoothstep(0.0, 0.70, N.y) * ao * mix(1.0, 0.55, far);
+      c += (albedo * 1.15 + 0.030) * sun * web * lit * uCaustic * 5.0;
+      c *= 1.0 - 0.20 * lit * uCaustic;
+
+      // Wet skin: a broad sheen and a glint, both as tight as the skin is smooth, and the water mirrored at grazing angles.
+      float nh = max(dot(N, normalize(L + V)), 0.0), smooth_ = 1.0 - rough;
+      float sheen = pow(nh, mix(6.0, 16.0, smooth_)) * 0.24 + pow(nh, mix(22.0, 90.0, smooth_)) * mix(0.18, 0.60, smooth_) * (0.6 + web);
+      c += sun * vec3(0.86, 0.97, 1.0) * sheen * uGloss * ao;
+      float graze = pow(1.0 - clamp(max(dot(N, V), body), 0.0, 1.0), 5.0);
+      c += (water * 1.3 + ambient * 0.06 * sky) * graze * mix(0.10, 0.45, smooth_) * ao;
+
+      // Downwelling light grazing the dorsal contour.
+      float edge = 1.0 - smoothstep(0.03, 0.42, body);
+      float rim = edge * smoothstep(0.10, 0.80, N.y);
+      c += mix(ambient, sun, 0.5) * vec3(0.62, 0.92, 1.0) * rim * (0.16 + 0.30 * web * uCaustic);
+
+      c = submerge(c, water, far, vWorld);
+
+      if (uBio > 0.0) {
+        float run = 0.5 + 0.5 * sin((1.0 - vPlace.x) * 17.0 + uSway.w * 2.0 + vPlace.y * 5.0);
+        float skinLight = smoothstep(0.02, 0.45, dot(albedo, vec3(0.33)));
+        float line = edge * (0.10 + 0.55 * skinLight) * (0.45 + 0.55 * sky) + 0.10 * skinLight;
+        vec3 glow = mix(vec3(0.02, 0.46, 0.56), vec3(0.62, 0.30, 0.05), smoothstep(0.62, 0.95, sin((1.0 - vPlace.x) * 9.0 - uSway.w) * 0.5 + 0.5));
+        c += glow * line * (0.25 + 0.75 * run * run) * uBio * mix(0.62, 0.35, far);
+      }
+      OUT = vec4(disp(c), 1.0);
     }
   `;
 
@@ -1099,7 +1352,7 @@
   }
 
   // Tileable field of ripples. R, G: slope.  B: clotted froth.  A: height.
-  const SAMPLERS = new Set(["uTank", "uSkin", "uRelief", "uMask", "uWave"]);
+  const SAMPLERS = new Set(["uTank", "uSkin", "uRelief", "uMask", "uWave", "uOrm", "uBump"]);
   const WAVE_SIZE = 256;
   function waveField() {
     const n = WAVE_SIZE, size = n * n;
@@ -1232,6 +1485,99 @@
     });
   }
 
+  // ------------------------------------------------------------------ glTF binaries
+  // Reads the first primitive of a GLB 2.0 file: positions, normals, uvs, indices and up to three images.
+  async function parseGLB(data) {
+    const head = new DataView(data);
+    if (data.byteLength < 20 || head.getUint32(0, true) !== 0x46546c67 || head.getUint32(4, true) !== 2) throw new Error("not a GLB 2.0 file");
+    let json = null, bin = 0;
+    for (let at = 12, end = Math.min(data.byteLength, head.getUint32(8, true)); at + 8 <= end;) {
+      const size = head.getUint32(at, true), type = head.getUint32(at + 4, true);
+      if (type === 0x4e4f534a) json = JSON.parse(new TextDecoder().decode(new Uint8Array(data, at + 8, size)));
+      else if (type === 0x004e4942 && !bin) bin = at + 8;
+      at += 8 + size;
+    }
+    if (!json || !bin) throw new Error("GLB without a JSON or BIN chunk");
+    if (json.extensionsRequired?.length) throw new Error(`GLB needs ${json.extensionsRequired}`);
+
+    const TYPES = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+    const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+    const read = (index, float) => {
+      const a = json.accessors[index], view = json.bufferViews[a.bufferView], Type = TYPES[a.componentType], n = WIDTH[a.type];
+      if (!Type || !n || (float && Type !== Float32Array)) throw new Error(`GLB accessor ${index} has an unsupported type`);
+      const from = bin + (view.byteOffset || 0) + (a.byteOffset || 0), row = n * Type.BYTES_PER_ELEMENT, stride = view.byteStride || row;
+      if (stride === row) return new Type(data.slice(from, from + a.count * row));
+      const out = new Uint8Array(a.count * row);
+      for (let i = 0; i < a.count; i++) out.set(new Uint8Array(data, from + i * stride, row), i * row);
+      return new Type(out.buffer);
+    };
+    const image = async ref => {
+      const source = json.images?.[json.textures?.[ref?.index]?.source];
+      if (!source) return null;
+      const view = json.bufferViews[source.bufferView];
+      const blob = new Blob([new Uint8Array(data, bin + (view.byteOffset || 0), view.byteLength)], { type: source.mimeType });
+      return createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+    };
+
+    const primitive = json.meshes[0].primitives[0], at = primitive.attributes, material = json.materials?.[primitive.material] || {};
+    const pbr = material.pbrMetallicRoughness || {};
+    const position = read(at.POSITION, true), indices = read(primitive.indices);
+    const [base, orm, normal] = await Promise.all([pbr.baseColorTexture, pbr.metallicRoughnessTexture || material.occlusionTexture, material.normalTexture].map(image));
+    return {
+      position, normal: read(at.NORMAL, true), uv: read(at.TEXCOORD_0, true),
+      indices: indices instanceof Uint8Array ? new Uint16Array(indices) : indices, images: { base, orm, normal },
+    };
+  }
+
+  // Finds the flippers of a body and interleaves position, normal, uv and how far out on either pair a vertex
+  // lies. Distance is measured over the skin, so a flipper never drags along the flank or shell it passes.
+  function rigBody({ position: P, normal: N, uv: T, indices }, make) {
+    const count = P.length / 3, vertices = new Float32Array(count * 10), roots = new Float32Array(6);
+    const weld = new Int32Array(count), first = new Map();      // vertices split by uv seams count as one
+    for (let i = 0; i < count; i++) {
+      const key = `${P[i * 3]},${P[i * 3 + 1]},${P[i * 3 + 2]}`;
+      if (!first.has(key)) first.set(key, i);
+      weld[i] = first.get(key);
+      vertices.set([P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2], T[i * 2], T[i * 2 + 1]], i * 10);
+    }
+    [make.fore, make.hind].forEach((limb, pair) => {
+      if (!limb) return;
+      const [x0, x1, reach] = limb, far = new Float64Array(count).fill(Infinity);
+      let right = -1, left = -1;
+      for (let i = 0; i < count; i++) {
+        const x = P[i * 3], z = P[i * 3 + 2];
+        if (x < x0 || x > x1) continue;
+        if (right < 0 || z > P[right * 3 + 2]) right = i;
+        if (left < 0 || z < P[left * 3 + 2]) left = i;
+      }
+      if (right < 0) return;
+      far[weld[right]] = far[weld[left]] = 0;
+      for (let moved = true; moved;) {
+        moved = false;
+        for (let k = 0; k < indices.length; k++) {
+          const a = weld[indices[k]], b = weld[indices[k % 3 === 2 ? k - 2 : k + 1]];
+          if (Math.min(far[a], far[b]) > reach) continue;
+          const d = Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]);
+          if (far[a] + d < far[b]) { far[b] = far[a] + d; moved = true; }
+          else if (far[b] + d < far[a]) { far[a] = far[b] + d; moved = true; }
+        }
+      }
+      // The joint sits in the middle of the ring of skin where the flipper meets the body.
+      let ring = 0;
+      const root = [0, 0, 0];
+      for (let i = 0; i < count; i++) {
+        const w = Math.max(0, 1 - far[weld[i]] / reach);
+        vertices[i * 10 + 8 + pair] = w;
+        if (w > 0 && w < 0.15 && P[i * 3 + 2] > 0) {
+          for (let c = 0; c < 3; c++) root[c] += P[i * 3 + c];
+          ring++;
+        }
+      }
+      if (ring) roots.set(root.map(v => v / ring), pair * 3);
+    });
+    return { vertices, roots };
+  }
+
   // ------------------------------------------------------------------ renderer
   class ReefRenderer {
     constructor(canvas) {
@@ -1241,6 +1587,7 @@
       this.look = structuredClone(LIGHTING.day);
       this.lookTarget = LIGHTING.day;
       this.sprites = new Map();
+      this.models = new Map();
       this.tankImage = null;
       this.habitat = "genryu";
       this.flow = 0;           // river current, world units / s
@@ -1255,7 +1602,7 @@
       this.air = { on: true, since: -Infinity, level: 1 };
       this.frame = 0;
 
-      const opts = { alpha: false, antialias: true, depth: false, stencil: false, powerPreference: "high-performance" };
+      const opts = { alpha: false, antialias: true, depth: true, stencil: false, powerPreference: "high-performance" };
       this.gl = canvas.getContext("webgl2", opts);
       this.gl2 = !!this.gl;
       if (!this.gl) this.gl = canvas.getContext("webgl", opts);
@@ -1267,6 +1614,7 @@
         this._setup();
         if (this.tankImage) this._uploadTank();
         for (const s of this.sprites.values()) if (s.source) this._uploadSprite(s);
+        this.models.clear();     // fetched again on the next frame
         this.lost = false;
       });
       this._setup();
@@ -1278,6 +1626,7 @@
       this.programs = {
         backdrop: this._program(SCREEN_VS, BACKDROP_FS),
         fish: this._program(FISH_VS, FISH_FS),
+        body: this.gl2 ? this._program(BODY_VS, BODY_FS) : null,
         particle: this._program(PARTICLE_VS, PARTICLE_FS),
         line: this._program(LINE_VS, LINE_FS),
         air: this._program(SCREEN_VS, AIR_FS),
@@ -1424,6 +1773,7 @@
 
     // Loads assets/fish/<key>.png once; a missing sprite is retried so it can be dropped in live.
     async ensureSprite(key) {
+      this._ensureModel(key);
       const known = this.sprites.get(key);
       if (known && (known.source || known.loading || performance.now() < known.retryAt)) return;
       const sprite = { key, spec: SPECIES[key] || SPECIES.blue_tang, loading: true, source: null, retryAt: 0 };
@@ -1440,6 +1790,39 @@
         console.warn(err.message);
       }
       sprite.loading = false;
+    }
+
+    // Loads assets/models/<key>.glb once for the species that have one. Needs WebGL2; the photo stands in until then.
+    async _ensureModel(key) {
+      const make = MODELS_3D[key], known = this.models.get(key);
+      if (!make || !this.gl2 || this.lost || (known && (known.ready || known.loading || performance.now() < known.retryAt))) return;
+      const model = { key, make, loading: true, ready: false, retryAt: 0 };
+      this.models.set(key, model);
+      try {
+        const res = await fetch(`assets/models/${key}.glb`);
+        if (!res.ok) throw new Error(`cannot load ${key}.glb (${res.status})`);
+        const glb = await parseGLB(await res.arrayBuffer());
+        const { vertices, roots } = rigBody(glb, make);
+        if (this.lost || this.models.get(key) !== model) return;     // the context went away meanwhile
+        const gl = this.gl, buffer = (target, data) => {
+          const b = gl.createBuffer();
+          gl.bindBuffer(target, b);
+          gl.bufferData(target, data, gl.STATIC_DRAW);
+          return b;
+        };
+        const texture = (image, blank) => image ? this._texture(image, false) : this._dataTexture(new Uint8Array(blank), 1, 1, gl.CLAMP_TO_EDGE);
+        Object.assign(model, {
+          roots, vbo: buffer(gl.ARRAY_BUFFER, vertices), ebo: buffer(gl.ELEMENT_ARRAY_BUFFER, glb.indices),
+          count: glb.indices.length, indexType: glb.indices.BYTES_PER_ELEMENT === 4 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
+          skin: texture(glb.images.base, [150, 150, 150, 255]), orm: texture(glb.images.orm, [255, 140, 0, 255]),
+          bump: texture(glb.images.normal, [128, 128, 255, 255]), ready: true,
+        });
+        for (const image of Object.values(glb.images)) image?.close();
+      } catch (err) {
+        model.retryAt = performance.now() + 30000;
+        console.warn(err.message);
+      }
+      model.loading = false;
     }
 
     // Finds the animal inside the padded photo and derives a rounded relief from its outline.
@@ -1611,6 +1994,8 @@
       this.veil += ((this.pendingTank ? 1 : 0) - this.veil) * (1 - Math.exp(-scene.dt / (this.pendingTank ? 0.10 : 0.55)));
       if (this.veil < 0.004) this.veil = 0;
       gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      this.slab = 0;
 
       const t = this.time = scene.time;
       const v = this.view;
@@ -1638,7 +2023,7 @@
         uCave: this.cave, uVeil: this.veil,
         ...this._water(t),
         uTurbid: [...TURBID, this.haze],
-        uTank: 0, uSkin: 1, uRelief: 2, uMask: 3, uWave: 4,
+        uTank: 0, uSkin: 1, uRelief: 2, uMask: 3, uWave: 4, uOrm: 2, uBump: 5,
       };
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, this.maskTexture);
@@ -1758,15 +2143,23 @@
     _fish(fish) {
       const gl = this.gl, prog = this.programs.fish, u = prog.u;
       const list = fish.filter(f => {
-        const s = this.sprites.get(f.sp);
-        return s?.skin && this._visible(f.x, f.y, ReefRenderer.drawnLength(f) * 0.95);
+        return (this.models.get(f.sp)?.ready || this.sprites.get(f.sp)?.skin) && this._visible(f.x, f.y, ReefRenderer.drawnLength(f) * 0.95);
       }).sort((a, b) => a.z - b.z || a.id - b.id);
-      if (!list.length) return;
 
-      this._use(prog);
+      let bound = null;        // the sprite whose buffers are set; null while the sprite program is not in use
+      const close = () => {
+        if (bound) this._release(prog);
+        bound = null;
+      };
       gl.enable(gl.CULL_FACE);
-      let bound = null;
       for (const f of list) {
+        const model = this.models.get(f.sp);
+        if (model?.ready) {
+          close();
+          this._body(f, model);
+          continue;
+        }
+        if (!bound) this._use(prog);
         const s = this.sprites.get(f.sp), spec = s.spec, t = this.time;
         if (s !== bound) {
           bound = s;
@@ -1784,25 +2177,10 @@
           if (spec.limbs) gl.uniform4fv(u.uLimb, spec.limbs);
           gl.uniform1f(u.uSat, this.look.sat * (spec.vivid || 1));
         }
-        const len = ReefRenderer.drawnLength(f);
         const cos = Math.cos(f.yaw), sin = Math.sin(f.yaw);
-        const bank = spec.mode === MODE.RAJIFORM ? 0.42 : spec.mode === MODE.CHELONIAN ? 0.30 : spec.mode === MODE.CETACEAN ? 0.34 : spec.bank || 0.10;
-        gl.uniform3f(u.uPos, f.x, f.y, len);
-        gl.uniform1f(u.uPhase, f.phase);
-        gl.uniform1f(u.uBend, f.bend * (spec.mode === MODE.RAJIFORM ? 0.25 : spec.mode === MODE.CHELONIAN ? 0.12 : spec.flex ?? 1));
-        gl.uniform1f(u.uSpeedNorm, f.effort);
-        gl.uniform1f(u.uFrenzy, f.frenzy || 0);
+        this._pose(u, f, spec);
         gl.uniform2f(u.uPuff, spec.ball ? f.puff || 0 : 0, spec.ball || 0.3);
-        gl.uniform1f(u.uLift, spec.lift || 0);
         if (spec.glint) gl.uniform1f(u.uGloss, spec.gloss * (1 + spec.glint * (f.frenzy || 0) * (0.5 + 0.5 * Math.sin(t * 9 + f.id * 2.4))));
-        gl.uniform1f(u.uYaw, f.yaw);
-        gl.uniform1f(u.uPitch, f.pitch);
-        gl.uniform1f(u.uRoll, f.bend * bank);
-        const eye = Math.max(-0.16, Math.min(0.16, (f.y - 1000) / 4200));
-        gl.uniform1f(u.uTilt, spec.mode === MODE.RAJIFORM ? 0.40 : 0.10 + eye);
-        gl.uniform1f(u.uDepth, f.z);
-        const gap = this._sandY(f.x, f.z) - f.y;
-        gl.uniform1f(u.uGround, HABITATS[this.habitat].abyss ? 0 : Math.exp(-Math.max(0, gap) / 230));
 
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sin >= 0 ? this.meshHeadLast : this.meshTailLast);
         if (spec.mode === MODE.RAJIFORM) {
@@ -1826,7 +2204,65 @@
           gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0);
         }
       }
+      close();
       gl.disable(gl.CULL_FACE);
+    }
+
+    // Where an animal is, which way it faces and how it is swimming: the same for a photograph and a 3D body.
+    _pose(u, f, spec) {
+      const gl = this.gl;
+      const bank = spec.mode === MODE.RAJIFORM ? 0.42 : spec.mode === MODE.CHELONIAN ? 0.30 : spec.mode === MODE.CETACEAN ? 0.34 : spec.bank || 0.10;
+      gl.uniform3f(u.uPos, f.x, f.y, ReefRenderer.drawnLength(f));
+      gl.uniform1f(u.uPhase, f.phase);
+      gl.uniform1f(u.uBend, f.bend * (spec.mode === MODE.RAJIFORM ? 0.25 : spec.mode === MODE.CHELONIAN ? 0.12 : spec.flex ?? 1));
+      gl.uniform1f(u.uSpeedNorm, f.effort);
+      gl.uniform1f(u.uFrenzy, f.frenzy || 0);
+      gl.uniform1f(u.uLift, spec.lift || 0);
+      gl.uniform1f(u.uYaw, f.yaw);
+      gl.uniform1f(u.uPitch, f.pitch);
+      gl.uniform1f(u.uRoll, f.bend * bank);
+      const eye = Math.max(-0.16, Math.min(0.16, (f.y - 1000) / 4200));
+      gl.uniform1f(u.uTilt, spec.mode === MODE.RAJIFORM ? 0.40 : 0.10 + eye);
+      gl.uniform1f(u.uDepth, f.z);
+      const gap = this._sandY(f.x, f.z) - f.y;
+      gl.uniform1f(u.uGround, HABITATS[this.habitat].abyss ? 0 : Math.exp(-Math.max(0, gap) / 230));
+    }
+
+    // One 3D body. The depth buffer sorts its own parts; its slice of the depth range lies in front of every
+    // body drawn before it, so between animals the painter's order of the sprites still decides.
+    _body(f, model) {
+      const gl = this.gl, prog = this.programs.body, u = prog.u, spec = { ...SPECIES[f.sp], ...model.make };
+      if (this.slab === DEPTH_SLABS) {
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        this.slab = 0;
+      }
+      this._use(prog);
+      this._pose(u, f, spec);
+      gl.uniform4fv(u.uAmp, spec.amp);
+      gl.uniform1f(u.uSwimMode, spec.mode);
+      gl.uniform1f(u.uGloss, spec.gloss);
+      gl.uniform1f(u.uBumpiness, spec.bump ?? 0.85);
+      gl.uniform1f(u.uSat, this.look.sat * (spec.vivid || 1));
+      gl.uniform2f(u.uPuff, spec.ball ? f.puff || 0 : 0, spec.ball || 0.3);
+      gl.uniform3fv(u.uRoot, model.roots);
+      [[gl.TEXTURE1, model.skin], [gl.TEXTURE2, model.orm], [gl.TEXTURE5, model.bump]].forEach(([unit, texture]) => {
+        gl.activeTexture(unit);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+      });
+      gl.bindBuffer(gl.ARRAY_BUFFER, model.vbo);
+      this._attribute(prog.a.aPoint, 3, 40, 0);
+      this._attribute(prog.a.aNormal, 3, 40, 12);
+      this._attribute(prog.a.aUv, 2, 40, 24);
+      this._attribute(prog.a.aLimb, 2, 40, 32);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, model.ebo);
+
+      gl.enable(gl.DEPTH_TEST);
+      gl.frontFace(gl.CCW);
+      gl.depthRange(1 - (this.slab + 1) / DEPTH_SLABS, 1 - this.slab / DEPTH_SLABS);
+      this.slab++;
+      gl.drawElements(gl.TRIANGLES, model.count, model.indexType, 0);
+      gl.depthRange(0, 1);
+      gl.disable(gl.DEPTH_TEST);
       this._release(prog);
     }
 
