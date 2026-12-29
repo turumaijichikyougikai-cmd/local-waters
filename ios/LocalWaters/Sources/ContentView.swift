@@ -1,0 +1,182 @@
+import SwiftUI
+
+struct ContentView: View {
+    @Environment(AppModel.self) private var model
+    @State private var sheet: Sheet?
+
+    enum Sheet: String, Identifiable { case log, connection, care; var id: String { rawValue } }
+
+    var body: some View {
+        GeometryReader { space in
+            let isLandscape = space.size.width > space.size.height
+            ZStack {
+                AquariumWebView(model: model, page: model.page)
+                    .ignoresSafeArea()
+                    .accessibilityAction { model.game.phase == .bite ? model.setHook() : model.cast() }
+                if !model.isReady { LoadingView() }
+                if model.isReady {
+                    VStack(spacing: 0) {
+                        TopBar(isLandscape: isLandscape, sheet: $sheet)
+                        Spacer(minLength: 0)
+                        BottomControls(isLandscape: isLandscape, sheet: $sheet)
+                    }
+                    .padding(.horizontal, isLandscape ? 8 : 14)
+                    .padding(.top, 6)
+                    .padding(.bottom, isLandscape ? 6 : 10)
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.4), value: model.isReady)
+            .onChange(of: isLandscape, initial: true) { _, now in model.setLandscape(now) }
+        }
+        .background(Color.deepWater.ignoresSafeArea())
+        .persistentSystemOverlays(.hidden)
+        .sheet(item: $sheet) { which in
+            switch which {
+            case .log: CatchLogSheet()
+            case .connection: ConnectionSheet()
+            case .care: CareSheet()
+            }
+        }
+    }
+}
+
+private struct LoadingView: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        VStack(spacing: 18) {
+            if let failure = model.failure {
+                Text(failure).multilineTextAlignment(.center)
+                Button("もう一度試す") { model.retry() }.buttonStyle(GlassButtonStyle())
+            } else {
+                ProgressView().controlSize(.large).tint(.aqua)
+                Text("水槽に水を張っています…").foregroundStyle(.white.opacity(0.8))
+            }
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(LinearGradient(colors: [Color(red: 0.03, green: 0.20, blue: 0.28), .deepWater], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+    }
+}
+
+// MARK: - Top
+
+private struct TopBar: View {
+    @Environment(AppModel.self) private var model
+    let isLandscape: Bool
+    @Binding var sheet: ContentView.Sheet?
+
+    /// From the bite to the trophy the player looks at the fish, not at menus.
+    private var isQuiet: Bool { [.bite, .fighting, .landed].contains(model.game.phase) || model.trophy != nil }
+
+    var body: some View {
+        let layout = isLandscape ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 10))
+        layout {
+            HabitatPills()
+            HStack(spacing: 10) {
+                if !isLandscape { ConnectionPill { sheet = .connection }; Spacer(minLength: 0) }
+                IconButton(symbol: model.isAudioOn ? "speaker.wave.2.fill" : "speaker.slash.fill", label: model.isAudioOn ? "音を消す" : "音を出す") {
+                    model.isAudioOn.toggle()
+                }
+                IconButton(symbol: "book.fill", label: "釣果図鑑、\(model.records.total)匹", badge: model.records.total) { sheet = .log }
+                if isLandscape {
+                    IconButton(symbol: model.linkMode == .standalone ? "iphone" : "desktopcomputer", label: "接続と設定", isDimmed: !model.isOnline) { sheet = .connection }
+                }
+            }
+        }
+        .opacity(isQuiet ? 0 : 1)
+        .allowsHitTesting(!isQuiet)
+        .accessibilityHidden(isQuiet)
+        .animation(.easeInOut(duration: 0.25), value: isQuiet)
+    }
+}
+
+private struct HabitatPills: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal) {
+                HStack(spacing: 2) {
+                    ForEach(Habitat.allCases) { place in
+                        let isOn = place == model.habitat
+                        Button { model.choose(place) } label: {
+                            Text(place.title)
+                                .font(.subheadline.weight(isOn ? .bold : .medium))
+                                .foregroundStyle(isOn ? Color.black.opacity(0.85) : .white)
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 36)
+                                .background(isOn ? Color.aqua : .clear, in: .capsule)
+                                .frame(minHeight: 44)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(isOn ? .isSelected : [])
+                        .id(place)
+                    }
+                }
+                .padding(.horizontal, 5)
+            }
+            .scrollIndicators(.hidden)
+            .clipShape(.capsule)
+            .glass(.capsule)
+            .onChange(of: model.habitat, initial: true) { _, now in
+                withAnimation(.snappy) { reader.scrollTo(now, anchor: .center) }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("水辺")
+    }
+}
+
+private struct ConnectionPill: View {
+    @Environment(AppModel.self) private var model
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Circle().fill(model.isOnline ? Color.calm : Color.gold).frame(width: 8, height: 8)
+                Text(model.linkMode == .standalone ? "この iPhone" : model.isOnline ? "Mac 同期中" : "Mac に接続中…")
+                    .font(.footnote.weight(.semibold))
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).opacity(0.7)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .contentShape(.capsule)
+            .glass(.capsule, interactive: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("接続と設定")
+    }
+}
+
+private struct IconButton: View {
+    let symbol: String, label: String
+    var badge = 0
+    var isDimmed = false
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white.opacity(isDimmed ? 0.55 : 1))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 44, height: 44)
+                .contentShape(.circle)
+                .glass(.circle, interactive: true)
+                .overlay(alignment: .topTrailing) {
+                    if badge > 0 {
+                        Text(badge > 999 ? "999+" : "\(badge)")
+                            .font(.caption2.weight(.bold).monospacedDigit())
+                            .foregroundStyle(.black.opacity(0.85))
+                            .padding(.horizontal, 5)
+                            .frame(minWidth: 18, minHeight: 18)
+                            .background(Color.gold, in: .capsule)
+                            .offset(x: 3, y: -3)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}

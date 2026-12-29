@@ -13,6 +13,12 @@
 // Build: clang++ -std=c++20 -O3 -Wall -Wextra -pthread src/aquarium_server.cpp -o aquarium_server
 // Env:   AQUARIUM_PORT (18880), AQUARIUM_WEB_DIR (./web), AQUARIUM_SEED (random)
 //        AQUARIUM_STATE_PATH (./aquarium_raising_state.json)
+//
+// With -DAQUARIUM_EMBEDDED there is no main(): an app starts and stops the same engine through
+// aquarium_start_embedded() / aquarium_stop_embedded(), served to itself on 127.0.0.1 only.
+//
+// Interactive fishing ("game_mode"): a player takes the rod over from the unseen angler. While it is off,
+// nothing of it runs and nothing of it is sent.
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -422,6 +428,112 @@ constexpr std::array<Habitat, 7> kHabitats{{
 }};
 
 // ---------------------------------------------------------------------------------------------
+// The fishing game: what a player can catch where, how it fights and how big it gets
+// ---------------------------------------------------------------------------------------------
+struct Quarry {
+  std::string_view habitat, species;
+  double eager;              // how readily it takes the lure, relative to the others
+  double grit;               // 0 comes in easily .. 1 a brute
+  double cmLo, cmHi;
+  double stout;              // kg = stout * cm^3 / 100000
+};
+// Turtles, mantas and the giant reptiles are never fished for.
+constexpr std::array<Quarry, 20> kQuarry{{
+    {"genryu", "iwana", 1.00, 0.34, 16, 48, 1.00},
+    {"genryu", "yamame", 1.00, 0.24, 14, 38, 1.10},
+    {"genryu", "rainbow_trout", 0.75, 0.50, 24, 68, 1.15},
+    {"kushiro", "itou", 0.80, 0.92, 62, 135, 0.95},
+    {"kushiro", "amemasu", 1.00, 0.46, 26, 78, 0.95},
+    {"kushiro", "rainbow_trout", 0.90, 0.52, 24, 68, 1.15},
+    {"kushiro", "yamame", 0.90, 0.24, 14, 38, 1.10},
+    {"iso", "kue", 0.85, 1.00, 58, 142, 1.75},
+    {"iso", "hiramasa", 0.80, 0.88, 60, 138, 1.20},
+    {"iso", "ishidai", 0.95, 0.60, 28, 72, 2.10},
+    {"iso", "ishigakidai", 0.95, 0.62, 26, 78, 2.30},
+    {"iso", "gure", 0.90, 0.42, 22, 60, 2.00},
+    {"iso", "kasago", 1.00, 0.20, 13, 36, 1.90},
+    {"reef", "silver_jack", 0.90, 0.70, 34, 98, 1.45},
+    {"reef", "emperor_angel", 1.00, 0.40, 18, 42, 3.20},
+    {"reef", "blue_tang", 1.00, 0.28, 14, 31, 2.90},
+    {"reef", "moorish_idol", 1.00, 0.22, 12, 24, 3.20},
+    {"cretaceous", "xiphactinus", 0.85, 1.00, 320, 580, 0.45},
+    {"cretaceous", "ichthyosaurus", 0.90, 0.82, 160, 340, 0.75},
+    {"cretaceous", "ammonite", 0.50, 0.50, 45, 180, 4.00},
+}};
+constexpr std::array<std::string_view, 5> kRanks{"C", "B", "A", "S", "SSS"};
+constexpr double kBiteWindow = 1.5;          // seconds to set the hook
+constexpr double kSnapAfter = 0.45;          // seconds at full tension until the line parts
+constexpr double kSlipAfter = 3.5;           // seconds on a slack line until the hook falls out
+
+struct Game {
+  enum class St { Idle, Casting, Waiting, Bite, Fighting, Landed, BrokeOff, Escaped, Miss };
+  bool on = false;
+  int screen = 2;            // the monitor the player looks at
+  St st = St::Idle;
+  double age = 0;            // seconds in this state
+  double hx = 0, hy = 0;     // where the lure was sent: x from the left edge of the screen, world y
+  double sink = 0;           // height of the water surface above it
+  double biteAt = 0;         // seconds after the cast when the fish takes
+  double sinceCast = 0;
+  double bite = 0;           // seconds left to set the hook
+  double tension = 0, progress = 0, stamina = 1, drag = 0.55;
+  bool reeling = false, running = false;
+  double runTimer = 0, splashTimer = 0;
+  double taut = 0, slack = 0;  // seconds without a break at full tension, or on a slack line
+  int side = 1;              // where the fish pulls to
+  double strikeY = 0;
+  int spooked = -1;          // fish that has just got away, and for how long it bolts
+  double spook = 0;
+  double unattended = 0;     // seconds since the player last did anything
+  // The fish on the hook.
+  const Quarry* quarry = nullptr;
+  std::string_view name;
+  double cm = 0, kg = 0;
+  int rank = 0;
+  bool record = false;
+
+  bool ended() const { return st == St::Landed || st == St::BrokeOff || st == St::Escaped || st == St::Miss; }
+};
+constexpr std::array<std::string_view, 9> kGameNames{
+    "IDLE", "CASTING", "WAITING", "BITE", "FIGHTING", "LANDED", "BROKE_OFF", "ESCAPED", "MISS"};
+// A shared aquarium goes back to its own angler when the player has walked away; an app is never shared.
+#ifdef AQUARIUM_EMBEDDED
+constexpr double kUnattended = 1e18;
+#else
+constexpr double kUnattended = 900;
+#endif
+
+// Every catch, remembered on disk next to the raised tank.
+struct CatchLog {
+  struct Best { std::string_view species, name; int count = 0; double cm = 0, kg = 0; int rank = 0; };
+  struct Catch { std::string_view species, name; double cm = 0, kg = 0; int rank = 0; bool record = false; double at = 0; };
+  static constexpr size_t kKept = 50, kShown = 10;
+  std::vector<Best> best;    // in the order of the first catch
+  std::deque<Catch> recent;  // newest first
+  long long total = 0;
+
+  const Best* find(std::string_view species) const {
+    const auto it = std::find_if(best.begin(), best.end(), [&](const Best& b) { return b.species == species; });
+    return it == best.end() ? nullptr : &*it;
+  }
+  bool beats(std::string_view species, double cm) const {
+    const Best* b = find(species);
+    return !b || cm > b->cm;
+  }
+  void add(const Catch& c) {
+    auto it = std::find_if(best.begin(), best.end(), [&](const Best& b) { return b.species == c.species; });
+    if (it == best.end()) it = best.insert(best.end(), Best{c.species, c.name});
+    ++it->count;
+    it->cm = std::max(it->cm, c.cm);
+    it->kg = std::max(it->kg, c.kg);
+    it->rank = std::max(it->rank, c.rank);
+    ++total;
+    recent.push_front(c);
+    if (recent.size() > kKept) recent.pop_back();
+  }
+};
+
+// ---------------------------------------------------------------------------------------------
 // Raising: water chemistry, equipment and the growth of the fish in the planted tank
 // ---------------------------------------------------------------------------------------------
 enum class Food { Pellet = 0, Krill = 1, LiveFish = 2, Squid = 3 };
@@ -619,6 +731,7 @@ struct Fish {
   double build = 1;          // own size relative to its record
   double vigor = 1;          // < 1: weakened by neglect
   double puff = 0, puffFrom = 0, puffAge = -1;  // pufferfish: 0 slim .. 1 ball; seconds since the fright
+  double wary = 0;           // no lure fools it before this time (fishing game)
   double breath = 0;         // pirarucu: seconds until it needs air
   int airing = 0;            // 1 on its way up, 2 sinking back
   double airAge = 0;
@@ -957,7 +1070,13 @@ class World {
       o += "\"bond\":"; putNum(o, k.fish[i].bond, 4);
       o += '}';
     }
-    o += "]}\n";
+    o += ']';
+    if (log_.total > 0) {  // a tank nobody has fished in is saved exactly as before
+      o += ",\"fishing_records\":{";
+      putRecords(o, CatchLog::kKept);
+      o += '}';
+    }
+    o += "}\n";
     return o;
   }
   // Anything missing or out of range falls back to a sane value; false if the text is not a saved tank at all.
@@ -989,7 +1108,167 @@ class World {
     k.settle();
     k.clarity = clampd(t->number("clarity", k.clearness()), 0, 100);
     tank_ = k;
+    if (const Json* r = doc->get("fishing_records"); r && r->type == Json::T::Obj) restoreRecords(*r);
     return true;
+  }
+
+  // --- the fishing game: what the player does ------------------------------------------------
+  // Each returns an empty string, or why it is not possible right now.
+  bool gameOn() const { return game_.on; }
+  bool fishable() const {
+    return std::any_of(kQuarry.begin(), kQuarry.end(), [&](const Quarry& q) { return q.habitat == habitat_->key; });
+  }
+  // unseen: nobody is watching, so the fish may simply be put in front of the player.
+  void setGame(bool on, int screen, bool unseen) {
+    const bool moved = on && (!game_.on || game_.screen != screen);
+    if (game_.on == on && !moved) { game_.unattended = 0; return; }
+    dropLine();
+    const double drag = game_.drag;
+    game_ = Game{};
+    game_.on = on;
+    game_.screen = screen;
+    game_.drag = drag;
+    if (!on) {
+      rigTimer_ = hasAngler() ? uni(habitat_->restLo, habitat_->restHi) : 1e9;
+      return;
+    }
+    if (unseen) restock();
+    else gather();
+  }
+  std::string_view gameCast(double nx, double ny) {
+    if (!game_.on) return "game mode is off";
+    if (!fishable()) return "nobody fishes in this habitat";
+    if (game_.st != Game::St::Idle && !game_.ended()) return "the line is already in the water";
+    dropLine();
+    Game& g = game_;
+    const auto s = static_cast<size_t>(g.screen);
+    const auto& def = kScreens[s];
+    const double x0 = screenX_[s];
+    g.unattended = 0;
+    g.hx = clampd(nx, 0.08, 0.92) * def.w;
+    g.sink = river() ? habitat_->surface[s] : def.y;
+    const auto [lo, hi] = band(x0 + g.hx);
+    // Nothing flies over a river: a lure sent above the surface lands on it.
+    g.hy = clampd(def.y + clampd(ny, 0.08, 0.92) * def.h, river() ? g.sink + 6 : def.y + 40, hi - 30);
+    rig_ = Rig{};
+    rig_.lure = habitat_->lure != Lure::None ? habitat_->lure : primeval() ? Lure::Aoriika : Lure::StreamerFly;
+    rig_.screen = g.screen;
+    rig_.tx = x0 + clampd(g.hx + (g.hx < def.w * 0.5 ? 1 : -1) * uni(60, 130), 30, def.w - 30);
+    rig_.ty = def.y;
+    rig_.x = x0 + g.hx;
+    rig_.y = def.y - 10;
+    rig_.z = 0.88;
+    rig_.bait = true;
+    const int k = gameTaker(rig_.x, g.hy);
+    if (k < 0) { dropLine(); return "no fish is around"; }
+    rig_.taker = k;
+    const Fish& f = fish_[static_cast<size_t>(k)];
+    // A cast that lands in front of a fish is taken almost at once.
+    const double d = std::hypot(f.pos.x - rig_.x, f.pos.y - g.hy);
+    g.biteAt = clampd(2.5 + std::max(0.0, d - 240) / 430 + uni(0, d < 300 ? 0.5 : 1.1), 2.5, 5.6);
+    g.sinceCast = 0;
+    enter(Rig::St::Dropping, kCastTime);
+    turn(Game::St::Casting);
+    g.quarry = quarry(f.sp);
+    return "";
+  }
+  std::string_view gameHookset() {
+    if (!game_.on) return "game mode is off";
+    if (game_.st != Game::St::Bite) return "nothing is biting";
+    Game& g = game_;
+    Fish& f = taker();
+    g.unattended = 0;
+    g.progress = 0.22;
+    g.tension = 0.35;
+    g.stamina = 1.0;
+    g.reeling = false;
+    g.running = uni(0, 1) < 0.5;
+    g.runTimer = g.running ? uni(0.8, 1.4) : uni(0.9, 1.6);
+    g.splashTimer = 0.4;
+    g.taut = g.slack = 0;
+    g.strikeY = f.pos.y;
+    g.side = f.pos.x < screenX_[static_cast<size_t>(g.screen)] + kScreens[static_cast<size_t>(g.screen)].w * 0.5 ? 1 : -1;
+    measure(f);
+    enter(Rig::St::Fighting, 1e9);
+    turn(Game::St::Fighting);
+    const bool big = f.size > 170;
+    moment(rig_.fly() ? Moment::Kind::FlyTake : Moment::Kind::Strike, rig_.x, rig_.y, big);
+    moment(Moment::Kind::Ripple, rig_.x, rig_.y);
+    moment(Moment::Kind::Struggle, rig_.x, rig_.y);
+    return "";
+  }
+  std::string_view gameReel(bool reeling) {
+    if (!game_.on) return "game mode is off";
+    if (reeling && game_.st != Game::St::Fighting) return "no fish is on the line";
+    game_.unattended = 0;
+    game_.reeling = reeling;  // letting go is always fine: the fight may have ended a moment ago
+    return "";
+  }
+  std::string_view gameDrag(double drag) {
+    if (!game_.on) return "game mode is off";
+    game_.unattended = 0;
+    game_.drag = clampd(drag, 0.25, 0.95);
+    return "";
+  }
+  std::string_view gameCancel() {
+    if (!game_.on) return "game mode is off";
+    game_.unattended = 0;
+    dropLine();
+    turn(Game::St::Idle);
+    return "";
+  }
+
+  void putGame(std::string& o) const {
+    const Game& g = game_;
+    const bool known = g.st == Game::St::Fighting || g.ended();  // until it is hooked nobody knows what bites
+    const bool sized = known && g.quarry && g.cm > 0;
+    o += "{\"on\":"; o += g.on ? '1' : '0';
+    o += ",\"st\":\""; o += kGameNames[static_cast<size_t>(g.st)];
+    o += "\",\"sp\":\""; if (sized) o += g.quarry->species;
+    o += "\",\"name\":\""; if (sized) o += g.name;
+    o += "\",\"tension\":"; putNum(o, g.tension, 3);
+    o += ",\"progress\":"; putNum(o, g.progress, 3);
+    o += ",\"stamina\":"; putNum(o, g.stamina, 2);
+    o += ",\"drag\":"; putNum(o, g.drag, 2);
+    o += ",\"running\":"; o += g.running ? '1' : '0';
+    o += ",\"bite\":"; putNum(o, g.bite, 2);
+    o += ",\"reeling\":"; o += g.reeling ? '1' : '0';
+    o += ",\"cm\":"; putNum(o, sized ? g.cm : 0, 1);
+    o += ",\"kg\":"; putNum(o, sized ? g.kg : 0, 2);
+    o += ",\"rank\":\""; if (sized) o += kRanks[static_cast<size_t>(g.rank)];
+    o += "\",\"record\":"; o += sized && g.record ? '1' : '0';
+    o += ",\"catches\":"; putInt(o, log_.total);
+    o += '}';
+  }
+  // The members "records", "total_catches" and "recent_catches", without the braces around them.
+  void putRecords(std::string& o, size_t shown = CatchLog::kShown) const {
+    o += "\"records\":{";
+    for (size_t i = 0; i < log_.best.size(); ++i) {
+      const auto& b = log_.best[i];
+      if (i) o += ',';
+      o += '"'; o += b.species;
+      o += "\":{\"name\":\""; o += b.name;
+      o += "\",\"count\":"; putInt(o, b.count);
+      o += ",\"best_cm\":"; putNum(o, b.cm, 1);
+      o += ",\"best_kg\":"; putNum(o, b.kg, 2);
+      o += ",\"best_rank\":\""; o += kRanks[static_cast<size_t>(b.rank)];
+      o += "\"}";
+    }
+    o += "},\"total_catches\":"; putInt(o, log_.total);
+    o += ",\"recent_catches\":[";
+    for (size_t i = 0; i < std::min(shown, log_.recent.size()); ++i) {
+      const auto& c = log_.recent[i];
+      if (i) o += ',';
+      o += "{\"species\":\""; o += c.species;
+      o += "\",\"name\":\""; o += c.name;
+      o += "\",\"cm\":"; putNum(o, c.cm, 1);
+      o += ",\"kg\":"; putNum(o, c.kg, 2);
+      o += ",\"rank\":\""; o += kRanks[static_cast<size_t>(c.rank)];
+      o += "\",\"is_record\":"; o += c.record ? "true" : "false";
+      o += ",\"at\":"; putInt(o, static_cast<long long>(c.at));
+      o += '}';
+    }
+    o += ']';
   }
 
   double time() const { return t_; }
@@ -1016,7 +1295,7 @@ class World {
 
   // Casts now, whatever this habitat is fished with. False without an angler or while a line is in the water.
   bool cast() {
-    if (!hasAngler() || rig_.active()) return false;
+    if (!hasAngler() || rig_.active() || game_.on) return false;  // the player holds the only rod
     startRig();
     return true;
   }
@@ -1110,8 +1389,9 @@ class World {
     frenzy_ = std::max(0.0, frenzy_ - kStep);
     stepPellets();
     stepGroups();
-    stepRig();
-    if (primeval() && !settling_ && (ambushTimer_ -= kStep) <= 0) ambush();
+    if (game_.on) stepGame();
+    else stepRig();
+    if (primeval() && !settling_ && (ambushTimer_ -= kStep) <= 0 && !(game_.on && rig_.active())) ambush();
     stepFish();
   }
 
@@ -1175,6 +1455,9 @@ class World {
     o += "],\"raising\":";
     putRaising(o);
     if (primeval()) { o += ",\"hunt\":"; putAmbush(o); }
+    o += ',';
+    putRecords(o);
+    if (game_.on) { o += ",\"game\":"; putGame(o); }
     o += '}';
     return o;
   }
@@ -1216,6 +1499,7 @@ class World {
     putRig(o);
     if (raising()) { o += ",\"raising\":"; putRaising(o); }
     if (primeval()) { o += ",\"hunt\":"; putAmbush(o); }
+    if (game_.on) { o += ",\"game\":"; putGame(o); }
     o += '}';
     return o;
   }
@@ -1248,6 +1532,7 @@ class World {
     groups_.clear();
     pellets_.clear();
     rig_ = Rig{};
+    if (game_.on) { game_.spooked = -1; turn(Game::St::Idle); }
     ambush_ = Ambush{};
     rigTimer_ = 1e9;
     curious_ = frenzy_ = 0;
@@ -1347,6 +1632,10 @@ class World {
         if (g.deep) s = nth == 0 ? 2 : 1;
         g.home = static_cast<int>(s);
         if (g.deep && nth > 0) g.home = -1;
+        if (const int near = lured(static_cast<int>(s), si); near != static_cast<int>(s)) {
+          s = static_cast<size_t>(near);
+          if (g.home >= 0) g.home = near;
+        }
         ++nth;
         const double cx = screenX_[s] + uni(0.25, 0.75) * kScreens[s].w;
         const auto [lo, hi] = band(cx);
@@ -1416,7 +1705,7 @@ class World {
       const auto& sp = habitat_->species[static_cast<size_t>(g.sp)];
       const double reach = sp.habit == Habit::Cruiser ? 230.0 : 190.0;
       const double dist = std::hypot(g.goal.x - g.centroid.x, g.goal.y - g.centroid.y);
-      if (g.timer <= 0 || (dist < reach && sp.habit == Habit::Cruiser && !g.resting)) pickGoal(g, sp);
+      if (g.timer <= 0 || (dist < reach && sp.habit == Habit::Cruiser && !g.resting)) { pickGoal(g, sp); if (game_.on) crowdIn(g); }
       else if (dist < reach && g.timer > 4 && sp.habit == Habit::Reef) g.timer = uni(0.8, 4);  // linger, then move on
     }
   }
@@ -1459,6 +1748,7 @@ class World {
       if (here != 2) s = uni(0, 1) < 0.62 ? 2 : s;
       else if (uni(0, 1) < 0.80) s = uni(0, 1) < 0.65 ? 1 : 0;
     }
+    s = lured(s, g.sp);
     const auto& def = kScreens[static_cast<size_t>(s)];
     const double x0 = screenX_[static_cast<size_t>(s)];
 
@@ -1489,6 +1779,7 @@ class World {
   void pickLair(Group& g, const Species& sp) {
     int s = g.home;
     if (s != 2) s = uni(0, 1) < 0.58 ? 1 : 0;
+    s = lured(s, g.sp);
     std::array<const Lair*, 8> local{};
     size_t n = 0;
     for (const auto& l : habitat_->lairs) if (l.screen == s) local[n++] = &l;
@@ -1511,6 +1802,7 @@ class World {
     const bool settled = g.home >= 0 && g.deep;  // the giant of the pool seldom leaves it
     int s = settled ? g.home : screenAt(g.centroid.x);
     if (uni(0, 1) < (settled ? 0.16 : 0.48)) s = uni(0, 1) < 0.55 ? quietScreen() : order_[static_cast<size_t>(uni(0, 2.999))];
+    s = lured(s, g.sp);
     std::array<const Lie*, 30> local{};
     size_t n = 0;
     for (const auto& l : habitat_->lies) if (l.screen == s && l.deep == g.deep) local[n++] = &l;
@@ -1527,7 +1819,7 @@ class World {
 
   // Ammonites keep to their own waters and sink or rise there.
   void pickHover(Group& g, const Species& sp) {
-    if (uni(0, 1) < 0.08) g.home = quietScreen();
+    if (uni(0, 1) < 0.08) g.home = lured(quietScreen(), g.sp);
     const auto s = static_cast<size_t>(g.home);
     g.goal.x = screenX_[s] + uni(0.14, 0.86) * kScreens[s].w;
     const auto [lo, hi] = band(g.goal.x);
@@ -1537,7 +1829,7 @@ class World {
   }
 
   void pickLedge(Group& g, const Species& sp) {
-    if (uni(0, 1) < 0.06) g.home = quietScreen();
+    if (uni(0, 1) < 0.06) g.home = lured(quietScreen(), g.sp);
     std::array<const Reef*, 9> local{};
     size_t n = 0;
     for (const auto& r : habitat_->reefs) if (r.screen == g.home) local[n++] = &r;
@@ -2087,6 +2379,389 @@ class World {
     rigTimer_ = uni(habitat_->restLo, habitat_->restHi);
   }
 
+  // --- the fishing game ------------------------------------------------------------------------
+  static constexpr double kCastTime = 0.70;   // until the lure is where the player wants it
+  static constexpr double kFlight = 0.24;     // of which it spends this long in the air
+
+  const Quarry* quarry(int sp) const {
+    const std::string_view key = habitat_->species[static_cast<size_t>(sp)].key;
+    for (const auto& q : kQuarry) if (q.habitat == habitat_->key && q.species == key) return &q;
+    return nullptr;
+  }
+  // While somebody plays, most of what can be caught keeps to the player's monitor.
+  int lured(int screen, int sp) { return game_.on && quarry(sp) && uni(0, 1) < 0.85 ? game_.screen : screen; }
+  // A phone shows the middle of a monitor only, so goals there move away from its edges.
+  void crowdIn(Group& g) const {
+    const auto s = static_cast<size_t>(game_.screen);
+    if (screenAt(g.goal.x) != game_.screen || !quarry(g.sp)) return;
+    const double mid = screenX_[s] + kScreens[s].w * 0.46;
+    g.goal.x = mid + (g.goal.x - mid) * 0.74;
+  }
+  // Calls the fish over from the other monitors.
+  void gather() {
+    for (auto& g : groups_) if (quarry(g.sp)) g.timer = 0;
+    for (auto& f : fish_)
+      if (f.away <= 0 && quarry(f.sp) && spec(f).habit != Habit::Drifter && screenAt(f.pos.x) != game_.screen) f.transit = true;
+  }
+
+  void turn(Game::St st) {
+    Game& g = game_;
+    g.st = st;
+    g.age = 0;
+    if (st != Game::St::Fighting) { g.reeling = g.running = false; g.tension = 0; }
+    if (st != Game::St::Bite) g.bite = 0;
+    if (st == Game::St::Idle || st == Game::St::Casting) {
+      g.progress = 0;
+      g.stamina = 1;
+      g.quarry = nullptr;
+      g.name = {};
+      g.cm = g.kg = 0;
+      g.rank = 0;
+      g.record = false;
+    }
+  }
+  // Takes the line out of the water, whatever hangs on it, and lets the fish be a fish again.
+  void dropLine() {
+    if (rig_.taker >= 0) {
+      Fish& f = taker();
+      f.urge = 0;
+      f.agility = 1;
+      f.speed = std::min(f.speed, f.cruise * 1.6);
+      if (game_.on) f.wary = t_ + 14;
+    }
+    if (game_.spooked >= 0) {
+      Fish& f = fish_[static_cast<size_t>(game_.spooked)];
+      f.urge = 0;
+      f.agility = 1;
+      game_.spooked = -1;
+    }
+    rig_ = Rig{};
+  }
+  void bolt() {
+    game_.spooked = rig_.taker;
+    game_.spook = 1.8;
+    if (rig_.taker < 0) return;
+    Fish& f = taker();
+    f.wary = t_ + 14;
+    groups_[static_cast<size_t>(f.group)].timer = 0;
+    rig_.taker = -1;
+  }
+
+  // The fish that will come to a lure at this point: near ones first, and rather one that likes it.
+  int gameTaker(double x, double y) {
+    int best = -1;
+    double bestScore = 1e18;
+    for (size_t i = 0; i < fish_.size(); ++i) {
+      const Fish& f = fish_[i];
+      const Quarry* q = quarry(f.sp);
+      if (!q || f.away > 0) continue;
+      const double d = std::hypot(f.pos.x - x, f.pos.y - y);
+      double score = (90 + d) / q->eager * (d < 220 ? 1.0 : uni(0.55, 1.6));
+      if (screenAt(f.pos.x) != game_.screen) score += 2500;
+      if (f.wary > t_) score += 1800;
+      if (score < bestScore) { bestScore = score; best = static_cast<int>(i); }
+    }
+    return best;
+  }
+
+  // Length, weight and rank of the fish on the hook, from the size it is drawn at.
+  void measure(const Fish& f) {
+    Game& g = game_;
+    const auto& sp = spec(f);
+    const Quarry& q = *g.quarry;
+    const double top = std::max(sp.szHi, sp.bigHi), k = clampd((f.size - sp.szLo) / (top - sp.szLo), 0, 1);
+    const double u = clampd(0.10 + 0.68 * k + 0.14 * gauss(), 0, 1);
+    g.name = sp.name;
+    g.cm = std::round(lerp(q.cmLo, q.cmHi, u) * 10) / 10;
+    g.kg = std::max(0.01, std::round(q.stout * g.cm * g.cm * g.cm / 1e5 * uni(0.93, 1.08) * 100) / 100);
+    g.rank = u < 0.28 ? 0 : u < 0.52 ? 1 : u < 0.74 ? 2 : u < 0.92 ? 3 : 4;
+    g.record = log_.beats(q.species, g.cm);
+  }
+  void land() {
+    Game& g = game_;
+    g.progress = 1;
+    g.record = log_.beats(g.quarry->species, g.cm);
+    const auto since = std::chrono::system_clock::now().time_since_epoch();
+    log_.add({g.quarry->species, g.name, g.cm, g.kg, g.rank, g.record,
+              static_cast<double>(std::chrono::duration_cast<std::chrono::seconds>(since).count())});
+    saveDue_ = true;
+    enter(Rig::St::Landed, 1e9);
+    turn(Game::St::Landed);
+    moment(Moment::Kind::Splash, rig_.x, g.sink + 10);
+    moment(Moment::Kind::Ripple, rig_.x, rig_.y);
+  }
+  void restoreRecords(const Json& r) {
+    CatchLog log;
+    // Names point into the species tables, so only animals that still exist come back.
+    const auto known = [](std::string_view key) -> std::pair<std::string_view, std::string_view> {
+      for (const auto& h : kHabitats)
+        for (const auto& sp : h.species)
+          if (key == sp.key)
+            for (const auto& q : kQuarry) if (q.species == key) return {q.species, sp.name};
+      return {};
+    };
+    const auto rank = [](std::string_view v) {
+      const auto it = std::find(kRanks.begin(), kRanks.end(), v);
+      return it == kRanks.end() ? 0 : static_cast<int>(it - kRanks.begin());
+    };
+    long long counted = 0;
+    if (const Json* all = r.get("records"); all && all->type == Json::T::Obj) {
+      for (const auto& [key, b] : all->obj) {
+        const auto [species, name] = known(key);
+        if (species.empty() || log.find(species)) continue;
+        const int count = static_cast<int>(clampd(b.number("count", 0), 0, 1e6));
+        if (count < 1) continue;
+        log.best.push_back({species, name, count, clampd(b.number("best_cm", 0), 0, 1e4), clampd(b.number("best_kg", 0), 0, 1e5), rank(b.text("best_rank"))});
+        counted += count;
+      }
+    }
+    if (const Json* list = r.get("recent_catches"); list && list->type == Json::T::Arr) {
+      for (const auto& c : list->arr) {
+        const auto [species, name] = known(c.text("species"));
+        if (species.empty() || log.recent.size() >= CatchLog::kKept) continue;
+        const Json* rec = c.get("is_record");
+        log.recent.push_back({species, name, clampd(c.number("cm", 0), 0, 1e4), clampd(c.number("kg", 0), 0, 1e5), rank(c.text("rank")),
+                              rec && rec->type == Json::T::Bool && rec->num > 0, clampd(c.number("at", 0), 0, 1e12)});
+      }
+    }
+    log.total = counted;
+    log_ = std::move(log);
+  }
+
+  void stepGame() {
+    using St = Game::St;
+    using Kind = Moment::Kind;
+    Game& g = game_;
+    Rig& r = rig_;
+    for (auto& f : fish_) if (f.away > 0 && (f.away -= kStep) <= 0) returnFromSea(f);
+    g.age += kStep;
+    r.age += kStep;
+    if (!settling_ && (g.unattended += kStep) > kUnattended) return setGame(false, g.screen, false);
+    if (g.spooked >= 0) {
+      Fish& f = fish_[static_cast<size_t>(g.spooked)];
+      g.spook -= kStep;
+      f.urge = g.spook > 0 ? lerp(f.cruise, 380, smooth(0, 1.2, g.spook)) : 0;
+      f.agility = g.spook > 0 ? 2.2 : 1;
+      if (g.spook <= 0) g.spooked = -1;
+    }
+    const auto s = static_cast<size_t>(g.screen);
+    const double x0 = screenX_[s];
+    r.phase = std::fmod(r.phase + kTau * (r.lure == Lure::Aoriika ? 2.2 : 0.9) * kStep, kTau);
+
+    switch (g.st) {
+      case St::Idle: return;
+      case St::Casting: {
+        g.sinceCast += kStep;
+        r.tension = 0.12;
+        const double hx = x0 + g.hx;
+        if (g.age < kFlight) {
+          r.x = lerp(r.tx, hx, g.age / kFlight);
+          r.y = lerp(r.ty - 10, g.sink, g.age / kFlight);
+          return;
+        }
+        if (!r.breached) {
+          r.breached = true;
+          moment(r.fly() && river() ? Kind::FlyCast : Kind::Splash, hx, g.sink + 4);
+          moment(Kind::Ripple, hx, g.hy);
+        }
+        const double p = clampd((g.age - kFlight) / (kCastTime - kFlight), 0, 1);
+        r.x = hx;
+        r.y = lerp(g.sink, g.hy, 1.0 - std::pow(1.0 - p, 1.8));
+        if (p < 1) return;
+        enter(Rig::St::Dangling, 1e9);
+        return turn(St::Waiting);
+      }
+      case St::Waiting: {
+        g.sinceCast += kStep;
+        r.tension = 0.20 + 0.06 * std::sin(r.phase);
+        // Twitches in place: it has to stay where the player put it.
+        const double tug = r.lure == Lure::Aoriika ? 1.0 : 0.6;
+        r.x += (x0 + g.hx + tug * (9 * std::sin(t_ * 1.7) + 5 * std::sin(r.phase)) - r.x) * ease(kStep, 0.15);
+        r.y += (g.hy + tug * (7 * std::sin(t_ * 1.3 + 1) + 3 * std::cos(r.phase)) - r.y) * ease(kStep, 0.15);
+        if (g.sinceCast < g.biteAt) return;
+        const Vec3 m = mouth(taker());
+        const double gap = std::hypot(r.x - m.x, r.y - m.y);
+        if (gap > 16 && (g.sinceCast < 6.0 || (gap > 120 && g.sinceCast < 12))) return;
+        r.bait = false;
+        enter(Rig::St::Strike, kBiteWindow);
+        turn(St::Bite);
+        g.bite = kBiteWindow;
+        g.splashTimer = 0.4;
+        moment(Kind::Ripple, r.x, r.y);
+        return moment(Kind::Struggle, r.x, r.y);
+      }
+      case St::Bite:
+        r.tension = 0.62 + 0.25 * std::sin(g.age * 19);  // the rod tip knocks
+        if ((g.splashTimer -= kStep) <= 0) { g.splashTimer = 0.5; moment(Kind::Ripple, r.x, r.y); }
+        if ((g.bite -= kStep) > 0) return;
+        return spit(St::Miss);
+      case St::Fighting: return strain();
+      case St::Landed:
+        r.tension = 0.7;
+        if (g.age > 30) { dropLine(); turn(St::Idle); }  // let go of even without the player's word
+        return;
+      case St::BrokeOff: {
+        r.tension = g.age < 0.10 ? 1.0 : 0.0;
+        const double up = 1.0 - std::exp(-g.age * 1.9);
+        r.y = lerp(r.sy, r.ty + 30, up);
+        r.x = lerp(r.sx, r.tx, up) + 46 * std::sin(g.age * 8.5) * std::exp(-g.age * 0.9);
+        break;
+      }
+      case St::Escaped:
+      case St::Miss: {  // the lure comes back up by itself
+        r.tension = 0.25;
+        const double up = smooth(0.1, 0.9, g.age);
+        r.y = lerp(r.sy, r.ty - 60, up);
+        r.x = lerp(r.sx, r.tx, up);
+        if (g.age > 0.95 && r.active()) rig_ = Rig{};
+        break;
+      }
+    }
+    if (g.age > 2.0) { rig_ = Rig{}; turn(St::Idle); }
+  }
+  // The fish is off, the lure is still on the line.
+  void spit(Game::St why) {
+    Rig& r = rig_;
+    bolt();
+    r.bait = true;
+    r.sx = r.x;
+    r.sy = r.y;
+    enter(Rig::St::Dangling, 1e9);
+    turn(why);
+  }
+
+  // Tension, tiredness and distance while a fish is on.
+  void strain() {
+    Game& g = game_;
+    Rig& r = rig_;
+    const double grit = g.quarry->grit, pullOfDrag = lerp(0.72, 1.35, (g.drag - 0.25) / 0.70);
+    // On a slack line it feels no pull, and so has nothing to run from.
+    if (g.slack <= 0 && (g.runTimer -= kStep) <= 0) {
+      g.running = !g.running;
+      if (g.running) g.side = uni(0, 1) < 0.75 ? -g.side : g.side;
+      g.runTimer = g.running ? uni(0.9, 1.7) * lerp(0.65, 1.25, g.stamina) * lerp(0.8, 1.2, grit)
+                             : uni(1.5, 2.8) * lerp(1.5, 1.0, g.stamina) * lerp(1.15, 0.9, grit);
+    }
+    g.stamina = std::max(0.12, g.stamina - kStep * (0.012 + (g.reeling ? 0.030 : 0) + (g.running ? 0.035 * pullOfDrag : 0)) * lerp(1.4, 0.8, grit));
+
+    if (g.reeling) {
+      const double rate = 0.118 * lerp(0.80, 1.20, (g.drag - 0.25) / 0.70) * lerp(1.0, 0.56, grit) * lerp(1.35, 1.0, g.stamina);
+      g.progress += rate * (g.running ? 0.22 : 1.0) * kStep;
+      if (g.running) g.tension += lerp(0.38, 0.72, grit) * pullOfDrag * lerp(0.75, 1.0, g.stamina) * kStep;
+      else g.tension += (clampd(0.42 + 0.20 * grit + 0.22 * (g.drag - 0.55), 0.2, 0.85) - g.tension) * ease(kStep, 0.75);
+    } else if (g.running) {
+      // The drag gives line: tighter means less line lost, but a harder pull on it.
+      g.tension += (lerp(0.26, 0.78, (g.drag - 0.25) / 0.70) * lerp(0.75, 1.1, grit) - g.tension) * ease(kStep, 0.55);
+      g.progress -= lerp(0.030, 0.075, grit) * (1.25 - g.drag) * lerp(0.4, 1.0, g.stamina) * kStep;
+    } else {
+      g.tension -= 0.34 * kStep;
+      g.progress -= 0.006 * kStep;
+    }
+    g.tension = clampd(g.tension, 0, 1);
+    g.progress = clampd(g.progress, 0.05, 1);
+    g.taut = g.tension >= 1.0 ? g.taut + kStep : 0;
+    g.slack = g.tension <= 0.04 && !g.reeling ? g.slack + kStep : 0;
+    r.tension = 0.42 + 0.58 * g.tension;
+
+    if ((g.splashTimer -= kStep) <= 0) {
+      g.splashTimer = g.running ? uni(0.45, 0.8) : uni(0.9, 1.5);
+      moment(Moment::Kind::Struggle, r.x, r.y);
+      if (r.y < g.sink + 260) moment(Moment::Kind::Ripple, r.x, r.y);
+    }
+    if (g.progress >= 1.0) return land();
+    if (g.taut > kSnapAfter) {
+      r.sx = r.x;
+      r.sy = r.y;
+      moment(Moment::Kind::Ripple, r.x, r.y);
+      moment(Moment::Kind::Struggle, r.x, r.y);
+      bolt();
+      enter(Rig::St::BrokeOff, 2.0);
+      return turn(Game::St::BrokeOff);
+    }
+    if (g.slack > kSlipAfter) spit(Game::St::Escaped);
+  }
+
+  // Moves the fish the game is about: it comes to the lure, takes it, fights and is held up to be admired.
+  void playGame(size_t i) {
+    using St = Game::St;
+    Fish& f = fish_[i];
+    const Game& g = game_;
+    const Rig& r = rig_;
+    const auto& sp = spec(f);
+    const auto s = static_cast<size_t>(g.screen);
+    const auto& def = kScreens[s];
+    const double x0 = screenX_[s], len = drawn(f), facing = std::cos(f.yaw) >= 0 ? 1 : -1;
+    const auto yawTo = [](double side) { return side >= 0 ? 0.0 : kPi; };
+    double wantYaw = yawTo(facing), rate = 3.4, wantPitch = 0, shake = 0, beat = 0, tau = 0.25;
+    Vec3 want, vel = f.vel;
+
+    if (g.st == St::Waiting) {
+      const Vec3 m = mouth(f);
+      const Vec3 to{r.x - m.x, r.y - m.y, 0};
+      const double left = g.biteAt - g.sinceCast, d = to.len();
+      if (left > 0.28) {
+        // Closes in from its own side and stops short, nose to the lure.
+        const double side = std::abs(f.pos.x - r.x) > len * 0.3 ? (f.pos.x < r.x ? 1 : -1) : facing;
+        const double hold = lerp(150, 46, smooth(2.2, 0.4, left)) + len * 0.40;
+        const Vec3 way{r.x - side * hold - f.pos.x, r.y + 8 - f.pos.y, 0};
+        const double far = way.len(), top = clampd(far / std::max(0.35, left - 0.5) * 1.5, 150, 1000);
+        want = way.unit() * std::min(top, far * 2.6);
+        wantYaw = yawTo(std::abs(way.x) > 190 ? way.x : side);
+        rate = 4.6;
+        if (std::cos(wantYaw) * facing < 0) want.x *= 0.35;  // it has to turn before it can swim the other way
+        wantPitch = clampd(std::atan2(-want.y, std::abs(want.x) + 70), -0.6, 0.6);
+      } else {
+        want = to.unit() * std::min(1150.0, 260 + d * 6.0);
+        if (std::abs(to.x) > 30) wantYaw = yawTo(to.x);
+        wantPitch = clampd(std::atan2(-to.y, std::abs(to.x) + 40), -0.8, 0.9);
+        rate = 7;
+        tau = 0.07;
+        beat = 4.2;
+      }
+    } else if (g.st == St::Bite) {
+      // Mouths the lure and tugs at it.
+      const double tug = std::sin(g.age * 9.5);
+      want = {-facing * 55 * tug, 26 + 34 * std::sin(g.age * 6.1), 0};
+      wantPitch = -0.12 + 0.12 * tug;
+      shake = 0.45;
+      beat = 2.6;
+      tau = 0.12;
+    } else if (g.st == St::Fighting) {
+      // Progress is distance: from where it took the lure up to the angler.
+      const double up = g.sink + (def.portrait ? 170 : 130) + f.size * 0.16;
+      const double deep = clampd(std::max(g.strikeY, up + 160) + 240 * (1 - g.progress), up + 60, def.portrait ? 1560 : 1330);
+      const double wide = def.w * (def.portrait ? 0.24 : 0.27) * (1.0 - 0.72 * g.progress);
+      const double middle = x0 + lerp(g.hx, def.w * 0.46, smooth(0.15, 0.8, g.progress));
+      const double lunge = g.running ? 1.0 : 0.30;
+      const Vec3 at{clampd(middle + g.side * wide * lunge, x0 + def.w * 0.17, x0 + def.w * 0.80),
+                    lerp(deep, up, smooth(0.0, 1.0, g.progress)) + (g.running ? 90 * g.stamina : 0) + 22 * std::sin(g.age * 2.3), 0};
+      const Vec3 way{at.x - f.pos.x, at.y - f.pos.y, 0};
+      const double power = g.running ? lerp(300, 470, g.quarry->grit) * lerp(0.6, 1.0, g.stamina) : g.reeling ? 210 : 120;
+      want = way.unit() * std::min(power, way.len() * 3.0);
+      const double pullX = g.running ? static_cast<double>(g.side) : r.tx - f.pos.x;  // runs away, or is led by the line
+      if (std::abs(way.x) > 60) wantYaw = yawTo(way.x);
+      else if (std::abs(pullX) > 90 || g.running) wantYaw = yawTo(pullX);
+      wantPitch = g.running ? clampd(std::atan2(-want.y, std::abs(want.x) + 80), -0.7, 0.4) : g.reeling ? 0.42 : 0.12;
+      shake = g.running ? 0.75 : 0.35 + 0.45 * std::pow(std::sin(g.age * 2.1), 2.0) * g.stamina;
+      rate = lerp(5.2, 3.2, g.quarry->grit);
+      beat = g.running ? pull().beat : lerp(1.4, 2.6, g.stamina);
+      tau = 0.14;
+    } else {
+      // Landed: turned sideways, high in the picture, gills working.
+      const Vec3 way{x0 + def.w * 0.46 - f.pos.x, def.y + def.h * (def.portrait ? 0.31 : 0.40) + 8 * std::sin(g.age * 1.6) - f.pos.y, 0};
+      want = way.unit() * std::min(260.0, way.len() * 2.0);
+      wantPitch = 0.10 + 0.05 * std::sin(g.age * 1.1);
+      shake = 0.5 * std::exp(-g.age * 1.1);
+      beat = 1.2;
+      tau = 0.30;
+    }
+    vel += (want - vel) * ease(kStep, tau);
+    vel.z = 0;
+    f.speed = clampd(vel.len(), 30, 700);
+    if (beat <= 0) beat = clampd(f.speed / (sp.stride * f.size), std::max(0.5, sp.idleBeat), 4.2);
+    propel(f, vel, wantYaw, rate, wantPitch, shake, beat);
+  }
+
   // A landed grouper's place is taken by one cruising in from the far side.
   void returnFromSea(Fish& f) {
     const bool fromLeft = rig_.tx > kWorldW / 2;
@@ -2281,15 +2956,18 @@ class World {
     if (raising()) keepFish();
     const size_t taker = rig_.active() && rig_.taker >= 0 ? static_cast<size_t>(rig_.taker) : n;
     const bool noticed = rig_.st != Rig::St::Dropping || rig_.age > (rig_.lure == Lure::DryFly ? 0.6 : 1.1);
+    const size_t played = game_.on && game_.st != Game::St::Casting ? taker : n;  // moved by the game, not by its instincts
     for (size_t i = 0; i < n; ++i) {
+      if (i == played) continue;
       if (fish_[i].away > 0 || spec(fish_[i]).habit == Habit::Leviathan || spec(fish_[i]).habit == Habit::Drifter) continue;
-      if (i == taker && noticed) { if (!rig_.hooked() && !rig_.fly()) stalk(i); }
+      if (i == taker && noticed && !game_.on) { if (!rig_.hooked() && !rig_.fly()) stalk(i); }
       else guide(i);
     }
     for (size_t i = 0; i < n; ++i) {
       if (fish_[i].away > 0) continue;
-      if (i == taker && noticed && rig_.fly() && rig_.st != Rig::St::Fighting) playFly(i);
-      else if (i == taker && rig_.hooked()) fight(i);
+      if (i == played) playGame(i);
+      else if (i == taker && noticed && !game_.on && rig_.fly() && rig_.st != Rig::St::Fighting) playFly(i);
+      else if (i == taker && rig_.hooked() && !game_.on) fight(i);
       else if (ambush_.active() && fish_[i].sp == kMosasaurus) pounce(fish_[i]);
       else if (spec(fish_[i]).habit == Habit::Leviathan) sweep(fish_[i]);
       else if (spec(fish_[i]).habit == Habit::Drifter) hover(i);
@@ -2627,7 +3305,7 @@ class World {
     if (river()) { station(f, sp, toGoal); f.ahead = toGoal.x * upstream(); }
     const double goalDist = f.goalDist = toGoal.len();
     if (f.transit) {
-      f.urge = 135;
+      f.urge = game_.on ? 330 : 135;  // the player is waiting
       if (goalDist < 420) { f.transit = false; f.urge = 0; }
     }
     // Fades out on arrival: the fish glides past instead of circling the spot.
@@ -2706,7 +3384,7 @@ class World {
       const Fish& k = fish_[static_cast<size_t>(rig_.taker)];
       // Keep clear of it and of the spot it is staring at. A rising trout frightens nobody.
       const bool trout = rig_.lure == Lure::DryFly;
-      const double fear = trout ? (rig_.on() ? 230 : 120) : sp.habit == Habit::Bottom ? 260 : rig_.fly() ? 470 : 640;
+      const double fear = game_.on ? (rig_.on() ? 260 : 120) : trout ? (rig_.on() ? 230 : 120) : sp.habit == Habit::Bottom ? 260 : rig_.fly() ? 470 : 640;
       auto shy = [&](double x, double y, double radius) {
         const double dx = f.pos.x - x, dy = f.pos.y - y;
         const double d = std::max(1.0, std::hypot(dx, dy));
@@ -2940,6 +3618,8 @@ class World {
   Vec3 frenzyAt_;
   Ambush ambush_;
   double ambushTimer_ = 1e9;  // seconds until the mosasaur's next attack
+  Game game_;
+  CatchLog log_;
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -3115,6 +3795,9 @@ class Server {
         return true;
       });
       if (fds[1].revents & POLLIN) acceptAll(now);
+#ifdef AQUARIUM_EMBEDDED
+      if (fds[1].revents & (POLLERR | POLLHUP | POLLNVAL)) break;  // iOS took the socket while the app slept: the app starts anew
+#endif
     }
     for (auto& c : conns_) ::close(c->fd);
     conns_.clear();
@@ -3266,7 +3949,7 @@ class Server {
     {
       std::lock_guard lock(hub_.mtx);
       World& w = hub_.world;
-      bool changed = false, care = false;
+      bool changed = false, care = false, played = false;
       const auto ripple = [&] {
         w.poke(px, py);
         std::string r = "{\"t\":";
@@ -3318,11 +4001,18 @@ class Server {
       } else if (act == "sound") {
         if (w.setSound(req->text("sound"))) changed = true;
         else error = "unknown sound";
+      } else if (act.starts_with("game_")) {
+        played = true;
+        error = play(w, act, *req, status);
+        if (error.empty()) {
+          publishMoments(hub_);
+          changed = act == "game_mode";
+        }
       } else if (act == "cast_fly" || act == "drop_squid") {  // two names for one rod
         if (w.cast()) publishMoments(hub_);
         else {
           status = "409 Conflict";
-          error = w.hasAngler() ? "a rig is already in the water" : "nobody fishes in this habitat";
+          error = w.gameOn() ? "a player holds the rod" : w.hasAngler() ? "a rig is already in the water" : "nobody fishes in this habitat";
         }
       } else if (act == "mosasaurus_hunt") {
         if (w.ambush()) publishMoments(hub_);
@@ -3354,12 +4044,66 @@ class Server {
         reply += '"';
         if (w.primeval()) { reply += ",\"hunt\":\""; reply += w.ambushState(); reply += '"'; }
         if (care) { reply += ",\"raising\":"; w.putRaising(reply); }
+        if (played) {
+          reply += ",\"game\":"; w.putGame(reply);
+          reply += ','; w.putRecords(reply);
+        }
         reply += '}';
       }
     }
     if (!error.empty())
       return respond(c, status, "application/json", "{\"ok\":false,\"error\":\"" + error + "\"}");
     respond(c, "200 OK", "application/json", std::move(reply));
+  }
+
+  // The actions of the fishing game. Returns what is wrong with the request, or nothing.
+  std::string play(World& w, std::string_view act, const Json& req, std::string_view& status) const {
+    const auto now = [&status](std::string_view why) {  // understood, but not possible at this moment
+      if (!why.empty()) status = "409 Conflict";
+      return std::string(why);
+    };
+    const auto flag = [&req](const char* key) -> std::optional<bool> {
+      const Json* v = req.get(key);
+      if (!v || v->type != Json::T::Bool) return std::nullopt;
+      return v->num > 0;
+    };
+    const auto numeric = [&req](const char* key, bool needed) {
+      const Json* v = req.get(key);
+      return v ? v->type == Json::T::Num && std::isfinite(v->num) : !needed;
+    };
+    if (act == "game_mode") {
+      const auto on = flag("enabled");
+      if (!on) return "enabled must be true or false";
+      int screen = 2;
+      if (req.get("screen")) {
+        const auto it = std::find_if(kScreens.begin(), kScreens.end(), [&](const ScreenDef& s) { return s.name == req.text("screen"); });
+        if (it == kScreens.end()) return "screen must be spock, scotty or picard";
+        screen = static_cast<int>(it - kScreens.begin());
+      }
+      #ifdef AQUARIUM_EMBEDDED
+      w.setGame(*on, screen, true);  // the only viewer is the player, whose screen has just changed
+#else
+      w.setGame(*on, screen, hub_.viewers.load() == 0);
+#endif
+      return "";
+    }
+    if (act == "game_cast") {
+      if (!numeric("nx", false) || !numeric("ny", false)) return "nx and ny must be numbers";
+      return now(w.gameCast(req.number("nx", 0.5), req.number("ny", 0.45)));
+    }
+    if (act == "game_hookset") return now(w.gameHookset());
+    if (act == "game_reel") {
+      const auto on = flag("reeling");
+      if (!on) return "reeling must be true or false";
+      return now(w.gameReel(*on));
+    }
+    if (act == "game_drag") {
+      if (!numeric("drag", true)) return "drag must be a number";
+      return now(w.gameDrag(req.number("drag", 0.55)));
+    }
+    if (act == "game_cancel") return now(w.gameCancel());
+    if (act == "game_records") return "";
+    return "unknown action";
   }
 
   static std::optional<Order> readOrder(const Json* v) {
@@ -3476,14 +4220,14 @@ class Server {
   std::vector<std::unique_ptr<Conn>> conns_;
 };
 
-int openListener(uint16_t port) {
+int openListener(uint16_t port, in_addr_t address = INADDR_ANY) {
   const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
   if (fd < 0) return -1;
   const int on = 1;
   ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
-  addr.sin_addr.s_addr = htonl(INADDR_ANY);
+  addr.sin_addr.s_addr = htonl(address);
   addr.sin_port = htons(port);
   if (::bind(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof addr) < 0 || ::listen(fd, 64) < 0) {
     const int saved = errno;
@@ -3496,6 +4240,7 @@ int openListener(uint16_t port) {
   return fd;
 }
 
+#ifndef AQUARIUM_EMBEDDED
 template <class T>
 T envNumber(const char* name, T fallback) {
   const char* v = std::getenv(name);
@@ -3508,9 +4253,88 @@ T envNumber(const char* name, T fallback) {
   }
   return out;
 }
+#else
+// Everything one run of the embedded engine owns; destroyed only after both threads have ended.
+struct Embedded {
+  Hub hub;
+  StateFile file;
+  fs::path root;
+  int listener = -1;
+  std::array<int, 2> pipe{-1, -1};
+  std::thread sim, net;
+
+  Embedded(uint32_t seed, const char* state) : hub(seed), file(state) {}
+  Embedded(const Embedded&) = delete;
+  Embedded& operator=(const Embedded&) = delete;
+  ~Embedded() {
+    for (int fd : {listener, pipe[0], pipe[1]}) if (fd >= 0) ::close(fd);
+  }
+  void stop() {
+    gStop.store(true);
+    hub.wake();
+    if (net.joinable()) net.join();
+    if (sim.joinable()) sim.join();
+    if (const auto save = hub.world.takeSave(true)) file.save(*save);
+  }
+};
+std::mutex gEmbeddedMtx;
+std::unique_ptr<Embedded> gEmbedded;
+int gEmbeddedPort = 0;
+#endif
 
 }  // namespace
 
+#ifdef AQUARIUM_EMBEDDED
+// Serves web_dir and the simulation on 127.0.0.1. Returns the port, or -1. While it already runs, returns its port.
+extern "C" int aquarium_start_embedded(int preferred_port, const char* web_dir, const char* state_path) {
+  const std::lock_guard lock(gEmbeddedMtx);
+  if (gEmbedded) return gEmbeddedPort;
+  if (!web_dir || !*web_dir || !state_path || !*state_path || preferred_port < 0 || preferred_port > 65535) return -1;
+  try {
+    std::signal(SIGPIPE, SIG_IGN);
+    std::error_code ec;
+    const fs::path root = fs::canonical(web_dir, ec);
+    if (ec || !fs::is_directory(root, ec)) return -1;
+
+    auto run = std::make_unique<Embedded>(std::random_device{}(), state_path);
+    run->root = root;
+    run->listener = openListener(static_cast<uint16_t>(preferred_port), INADDR_LOOPBACK);
+    if (run->listener < 0 && preferred_port != 0) run->listener = openListener(0, INADDR_LOOPBACK);
+    if (run->listener < 0) return -1;
+    sockaddr_in bound{};
+    socklen_t size = sizeof bound;
+    if (::getsockname(run->listener, reinterpret_cast<sockaddr*>(&bound), &size) != 0) return -1;
+    if (::pipe(run->pipe.data()) != 0) return -1;
+    for (int fd : run->pipe) { ::fcntl(fd, F_SETFL, O_NONBLOCK); ::fcntl(fd, F_SETFD, FD_CLOEXEC); }
+    run->hub.wakeFd = run->pipe[1];
+    run->file.load(run->hub.world);
+
+    gStop.store(false);
+    Embedded& r = *run;
+    try {
+      r.sim = std::thread(simulate, std::ref(r.hub), std::ref(r.file));
+      r.net = std::thread([&r] { Server(r.hub, r.root, r.listener, r.pipe[0]).run(); });
+    } catch (...) {
+      r.stop();
+      return -1;
+    }
+    gEmbeddedPort = ntohs(bound.sin_port);
+    gEmbedded = std::move(run);
+    return gEmbeddedPort;
+  } catch (...) {
+    return -1;
+  }
+}
+
+// Ends both threads, saves the state and frees everything. Harmless when nothing runs.
+extern "C" void aquarium_stop_embedded(void) {
+  const std::lock_guard lock(gEmbeddedMtx);
+  if (!gEmbedded) return;
+  gEmbedded->stop();
+  gEmbedded.reset();
+  gEmbeddedPort = 0;
+}
+#else
 int main(int, char** argv) {
   std::signal(SIGPIPE, SIG_IGN);
   std::signal(SIGINT, [](int) { gStop.store(true); });
@@ -3557,3 +4381,4 @@ int main(int, char** argv) {
   ::close(wake[1]);
   return 0;
 }
+#endif

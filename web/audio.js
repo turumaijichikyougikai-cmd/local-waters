@@ -921,6 +921,78 @@ class AquariumAudioEngine {
     }
   }
 
+  // --- The player's rod (iPhone app) ---
+  _ready() {
+    this.init();
+    return !!this.ctx && this.enabled && this.ctx.state === "running";
+  }
+  // One pawl click of the drag; the closer the line is to breaking, the higher and harder it rings.
+  playDragClick(tension = 0.5) {
+    if (!this._ready()) return;
+    const k = Math.max(0, Math.min(1, Number(tension) || 0)), now = this.ctx.currentTime;
+    const osc = ctx_osc(this.ctx, "triangle"), top = 1500 + 2700 * k * k + Math.random() * 90;
+    osc.frequency.setValueAtTime(top, now);
+    osc.frequency.exponentialRampToValueAtTime(top * 0.55, now + 0.014);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.07 + 0.11 * k, now + 0.0015);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.020);
+    osc.connect(g); g.connect(this.dryBus);
+    osc.start(now); osc.stop(now + 0.026);
+    if (k < 0.8) return;                       // near the limit the line itself begins to sing
+    const line = ctx_osc(this.ctx, "sine"), lg = this.ctx.createGain();
+    line.frequency.setValueAtTime(620 + 900 * (k - 0.8), now);
+    lg.gain.setValueAtTime(0.0001, now);
+    lg.gain.linearRampToValueAtTime(0.05 * (k - 0.8) * 5, now + 0.02);
+    lg.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+    line.connect(lg); lg.connect(this.wetBus);
+    line.start(now); line.stop(now + 0.14);
+  }
+  // The take: a gulp of water, then three quick bells from the rod tip.
+  playBiteAlert() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource(), bp = this.ctx.createBiquadFilter(), sg = this.ctx.createGain();
+    src.buffer = this._pinkBuf;
+    bp.type = "bandpass";
+    bp.Q.value = 1.1;
+    bp.frequency.setValueAtTime(1250, now);
+    bp.frequency.exponentialRampToValueAtTime(300, now + 0.26);
+    sg.gain.setValueAtTime(0.0001, now);
+    sg.gain.linearRampToValueAtTime(0.34, now + 0.012);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.30);
+    src.connect(bp); bp.connect(sg); sg.connect(this.dryBus); sg.connect(this.wetBus);
+    src.start(now, Math.random() * 2, 0.32);
+    for (let i = 0; i < 3; i++) for (const [ratio, level] of [[1, 0.13], [2.76, 0.045]]) {
+      const t0 = now + 0.05 + i * 0.105;
+      const osc = ctx_osc(this.ctx, "sine"), g = this.ctx.createGain();
+      osc.frequency.value = 1568 * ratio;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(level, t0 + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.26);
+      osc.connect(g); g.connect(this.dryBus); g.connect(this.wetBus);
+      osc.start(t0); osc.stop(t0 + 0.28);
+    }
+  }
+  // Landed: a soft pentatonic shimmer that rises out of the water and hangs in the reverb.
+  playCatchFanfare() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568].forEach((hz, i) => {
+      const t0 = now + 0.04 + i * 0.095, last = i === 5;
+      for (const [ratio, level] of [[1, 0.115], [2, 0.035], [3.01, 0.012]]) {
+        const osc = ctx_osc(this.ctx, "sine"), g = this.ctx.createGain(), pan = this._pan((i - 2.5) * 0.18);
+        osc.frequency.value = hz * ratio;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(level, t0 + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + (last ? 1.9 : 0.95));
+        osc.connect(g); g.connect(pan); pan.connect(this.dryBus); pan.connect(this.wetBus);
+        osc.start(t0); osc.stop(t0 + (last ? 2.0 : 1.0));
+      }
+    });
+    for (let i = 0; i < 5; i++) setTimeout(() => this._playBubble(1.1 + i * 0.12, 0.8), 90 + i * 85);
+  }
+
   _startSchedulers() {
     // 1) Bubbles & Coral reef crackle scheduler
     const tickBubble = () => {

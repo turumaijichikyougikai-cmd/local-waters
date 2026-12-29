@@ -1739,6 +1739,8 @@
       this.air = { on: true, since: -Infinity, level: 1 };
       this.frame = 0;
       this.attitude = new Map();     // id -> the pitch last drawn
+      this.window = null;      // the part of the monitor that is shown, in world units; null = all of it
+      this.gyro = { x: 0, y: 0, toX: 0, toY: 0 };     // tilt of a hand-held screen, radians
 
       const opts = { alpha: false, antialias: true, depth: true, stencil: false, powerPreference: "high-performance" };
       this.gl = canvas.getContext("webgl2", opts);
@@ -2070,12 +2072,40 @@
 
     // ---------------------------------------------------------------- scene state
     setView(view, screens, flow = 0) {
-      this.view = view;
+      this.view = this.monitor = view;
+      this.window = null;
       this.flow = flow;
       this.layout = screens || {};
       this.screens = Object.values(this.layout);
       this.plume.length = 0;
       this._place();
+    }
+    // Shows only a part of the monitor given to setView. Called every frame by the iPhone app.
+    setWindow(part) { this.window = part; }
+    // Tilting the phone lets the viewer look past near fish at what is behind them; at most 0.12 rad.
+    setGyroTilt(gx, gy) {
+      const limit = v => Math.max(-0.12, Math.min(0.12, Number.isFinite(v) ? v : 0));
+      this.gyro.toX = limit(gx);
+      this.gyro.toY = limit(gy);
+    }
+    // Moves the window with the tilt, so the scene swings about the depth at which the line hangs.
+    _look(dt) {
+      const g = this.gyro, k = 1 - Math.exp(-dt / 0.14);
+      g.x += (g.toX - g.x) * k;
+      g.y += (g.toY - g.y) * k;
+      if (this.window) this.view = this.window;
+    }
+    // How far something at depth z appears to shift when the screen is tilted, in world units.
+    _parallax(z) {
+      const reach = (0.88 - z) * 300;
+      return [this.gyro.x * reach, this.gyro.y * reach];
+    }
+    // Which part of the photo belongs to the view: scale and offset of its texture coordinates.
+    _cover(sx, sy) {
+      const m = this.monitor, v = this.view;
+      if (!this.window) return [sx, sy, (1 - sx) / 2, (1 - sy) / 2];
+      const [px, py] = this._parallax(0.40);         // the back wall is the farthest thing there is
+      return [sx * v.w / m.w, sy * v.h / m.h, (1 - sx) / 2 + sx * (v.x - m.x - px) / m.w, (1 - sy) / 2 + sy * (v.y - m.y - py) / m.h];
     }
     // Puts everything that belongs to the backdrop photo into world coordinates.
     _place() {
@@ -2146,8 +2176,9 @@
       this.slab = 0;
 
       const t = this.time = scene.time;
-      const v = this.view;
-      const imgAspect = this.tankImage.width / this.tankImage.height, viewAspect = v.w / v.h;
+      this._look(scene.dt);
+      const v = this.view, m = this.monitor || v;
+      const imgAspect = this.tankImage.width / this.tankImage.height, viewAspect = m.w / m.h;
       const sx = Math.min(1, viewAspect / imgAspect), sy = Math.min(1, imgAspect / viewAspect);
       const ripples = new Float32Array(16);
       scene.ripples.slice(-4).forEach((r, i) => {
@@ -2158,7 +2189,7 @@
       const L = this.look;
       this.shared = {
         uView: [v.x, v.y, v.w, v.h],
-        uCover: [sx, sy, (1 - sx) / 2, (1 - sy) / 2],
+        uCover: this._cover(sx, sy),
         uGrade: L.grade, uScatter: L.scatter, uSun: L.sun, uAmbient: L.ambient,
         uSat: L.sat, uCaustic: L.caustic, uBio: L.bio, uRay: L.ray, uMurk: L.murk,
         uCausticPhase: [phase(t, -0.92), phase(t, -0.34), phase(t, 0.21), phase(t, 0.29)],
@@ -2167,7 +2198,7 @@
         uRayPhase: [phase(t, 0.071), phase(t, 0.113), phase(t, 0.167), phase(t, 0.231)],
         uRipple: ripples,
         uDither: this.frame % 61,
-        uHorizon: HABITATS[this.habitat].horizon[v.h > v.w ? "portrait" : "landscape"],
+        uHorizon: this._horizon(HABITATS[this.habitat].horizon[m.h > m.w ? "portrait" : "landscape"]),
         uCave: this.cave, uVeil: this.veil,
         ...this._water(t),
         uTurbid: [...TURBID, this.haze],
@@ -2202,6 +2233,12 @@
       this._particles(this._stir(t, rig, scene.bursts || []));
       this._particles(this._surge(t, scene.tank));
       this._screenPass(this.programs.air);
+    }
+
+    // Given as a share of the monitor's height, wanted as a share of the view's.
+    _horizon(share) {
+      const m = this.monitor, v = this.view;
+      return this.window ? (share * m.h - (v.y - m.y)) / v.h : share;
     }
 
     // Follows the water quality of the raised tank; everywhere else the water is what it always was.
@@ -2363,17 +2400,19 @@
     _pose(u, f, spec) {
       const gl = this.gl;
       const bank = spec.mode === MODE.RAJIFORM ? 0.42 : spec.mode === MODE.CHELONIAN ? 0.30 : spec.mode === MODE.CETACEAN ? 0.34 : spec.bank || 0.10;
-      gl.uniform3f(u.uPos, f.x, f.y, ReefRenderer.drawnLength(f));
+      const g = this.gyro, free = f.held || f.id < 0 ? 0 : 1;      // whatever is tied to the line stays with it
+      const [px, py] = free ? this._parallax(f.z) : [0, 0];
+      gl.uniform3f(u.uPos, f.x + px, f.y + py, ReefRenderer.drawnLength(f));
       gl.uniform1f(u.uPhase, f.phase);
       gl.uniform1f(u.uBend, f.bend * (spec.mode === MODE.RAJIFORM ? 0.25 : spec.mode === MODE.CHELONIAN ? 0.12 : spec.flex ?? 1));
       gl.uniform1f(u.uSpeedNorm, f.effort);
       gl.uniform1f(u.uFrenzy, f.frenzy || 0);
       gl.uniform1f(u.uLift, spec.lift || 0);
-      gl.uniform1f(u.uYaw, f.yaw);
+      gl.uniform1f(u.uYaw, f.yaw + g.x * free);
       gl.uniform1f(u.uPitch, f.pitch);
       gl.uniform1f(u.uRoll, f.bend * bank);
       const eye = Math.max(-0.16, Math.min(0.16, (f.y - 1000) / 4200));
-      gl.uniform1f(u.uTilt, spec.mode === MODE.RAJIFORM ? 0.40 : 0.10 + eye);
+      gl.uniform1f(u.uTilt, (spec.mode === MODE.RAJIFORM ? 0.40 : 0.10 + eye) + g.y * free);
       gl.uniform1f(u.uDepth, f.z);
       const gap = this._sandY(f.x, f.z) - f.y;
       gl.uniform1f(u.uGround, HABITATS[this.habitat].abyss ? 0 : Math.exp(-Math.max(0, gap) / 230));
@@ -2683,7 +2722,7 @@
       const fly = rig.lure === "dry_fly" || rig.lure === "streamer_fly", dry = rig.lure === "dry_fly";
       const broke = rig.st === "BROKE_OFF" && !fly;      // a fly line comes back whole
       // On the water a dry line drops from the rod and then lies along the film, all the way to the fly.
-      const lie = dry && rig.bait && rig.st !== "BROKE_OFF" && rig.st !== "LANDED" ? 1 : 0;
+      const lie = dry && rig.bait && !rig.played && rig.st !== "BROKE_OFF" && rig.st !== "LANDED" ? 1 : 0;
       const free = broke ? Math.min(1, rig.age * 5) : 0;
       const bow = slack * Math.min(90, len * 0.085) * (0.75 + 0.35 * Math.sin(t * 0.63)) * (1 - free);
       const sing = (1 - slack) * 1.7;
@@ -2755,6 +2794,7 @@
     // Small rings run out from a floating fly; they travel with the water, and so with the fly.
     _rings(rig, t) {
       const out = [];
+      if (rig.played && Math.abs(rig.y - this.surfaceAt(rig.x)) > 60) return out;      // sent below the film
       if (!rig.bait || (rig.st !== "DROPPING" && rig.st !== "DANGLING" && rig.st !== "STRIKE")) return out;
       const landed = t - rig.age + 0.3 - (rig.st === "DROPPING" ? 0 : 10);
       const every = 0.85, life = 2.3;

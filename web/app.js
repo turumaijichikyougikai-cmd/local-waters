@@ -6,9 +6,19 @@
   const DELAY = 0.10;        // seconds behind the server; every Mac shows the same past instant
   const params = new URLSearchParams(location.search);
   const requested = params.get("screen");
-  const SCREEN = ["spock", "scotty", "picard"].includes(requested) ? requested : "scotty";
+  let SCREEN = ["spock", "scotty", "picard"].includes(requested) ? requested : "scotty";      // only the iPhone app ever changes it
   const HOLD_DOCK = params.get("dock") === "1";
   const HOLD_DRAWER = params.get("drawer") === "1";
+  // Inside the iPhone app (?ios=1) the controls are native: this page is the picture, the sound and the messenger.
+  // ?server= then names the aquarium to show, while the page itself always comes from the phone.
+  const IOS = params.get("ios") === "1";
+  const SERVER = IOS && /^https?:\/\/[^/]+/.test(params.get("server") || "") ? params.get("server").replace(/\/+$/, "") : "";
+  const bridge = IOS ? window.webkit?.messageHandlers?.iosBridge : null;
+  const tell = message => { bridge?.postMessage(message); };
+  if (IOS) {
+    document.documentElement.classList.add("ios");
+    document.querySelector("meta[name=viewport]").content = "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover";
+  }
 
   const $ = id => document.getElementById(id);
   const canvas = $("reef"), dock = $("dock"), syncDot = $("sync-dot");
@@ -97,6 +107,11 @@
     for (const c of meta.creatures_meta) info.set(c.id, c);
     showCare(meta.raising);
     renderer?.setView(meta.screens[SCREEN], meta.screens, meta.flow);
+    if (IOS) tell({
+      type: "meta", habitat: meta.habitat, lighting: meta.lighting, screen: SCREEN,
+      view: meta.screens[SCREEN],
+      total: meta.total_catches ?? -1,         // -1: a server that does not know the game yet
+    });
     renderer?.setLighting(meta.lighting, first);
     renderer?.setTank(SCREEN, meta.habitat).catch(err => console.error(err));   // applyMeta runs again on reconnect
     showStill(meta.habitat);
@@ -154,10 +169,23 @@
       rig: frame.rig || null,
       tank: frame.raising?.tank || null,
       hunt: frame.hunt || null,
+      game: frame.game || null,
     });
     if (snapshots.length > 45) snapshots.shift();
     if (frame.raising) showCare(frame.raising);
     showCast();
+    if (IOS) report(frame.game || null);
+  }
+
+  // The gauges of the app need about 20 updates a second; a bite, a run or a snapped line is told at once.
+  const told = { key: null, next: 0 };
+  function report(game) {
+    const now = performance.now(), key = game ? `${game.st}|${game.running}|${game.reeling}|${game.catches}` : "off";
+    const still = !game || game.st === "IDLE";
+    if (key === told.key && (still || now < told.next)) return;
+    told.key = key;
+    told.next = Math.max(told.next + 50, now + 16);
+    tell({ type: "game", game });
   }
 
   let lastMessage = 0;
@@ -165,12 +193,13 @@
     if (syncDot.classList.contains("online") === on) return;
     syncDot.classList.toggle("online", on);
     syncDot.setAttribute("aria-label", on ? "同期中" : "再接続中");
+    if (IOS) tell({ type: "online", on });
   }
 
   let source = null;
   function connect() {
     source?.close();
-    source = new EventSource("/events");
+    source = new EventSource(`${SERVER}/events`);
     const on = (name, fn) => source.addEventListener(name, e => {
       lastMessage = performance.now();
       setOnline(true);
@@ -195,7 +224,7 @@
 
   async function send(payload) {
     try {
-      await fetch("/api/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      await fetch(`${SERVER}/api/action`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     } catch (err) {
       console.warn("action not delivered", err);
     }
@@ -227,6 +256,7 @@
       sound(e);
       if (e.kind === "mosasaurus_strike") announce("モササウルス急襲！", e.wx);
       else if (e.kind === "mosasaurus_prey" && e.big) announce("水面に獲物の気配…", e.wx);
+      if (IOS && inView(e.wx)) tell({ type: "fishing", kind: e.kind, big: !!e.big });
       due.push({ kind: e.kind, big: !!e.big, x: e.wx, y: e.wy, t: e.t });
     }
     return due;
@@ -272,6 +302,7 @@
     const rig = {
       st: a.st, lure: a.lure, age: a.age + Math.max(0, t - A.t), bait: !!a.bait, ten: mix(a.ten, b.ten, k),
       tx: mix(a.tx, b.tx, k), ty: a.ty, x: mix(a.x, b.x, k), y: mix(a.y, b.y, k), z: a.z, body: null,
+      played: !!A.game,       // a player may send the fly anywhere in the water, not only onto the film
     };
     const taker = scene.fish.find(f => f.id === a.kid);
     if (rig.bait) {
@@ -283,6 +314,7 @@
     } else if (taker && a.on) {
       [rig.x, rig.y] = window.ReefRenderer.mouth(taker);
       rig.z = taker.z;
+      taker.held = true;
       rig.body = { x: taker.x, y: taker.y, len: window.ReefRenderer.drawnLength(taker), yaw: taker.yaw };
     }
     rig.near = taker ? Math.hypot(taker.x - rig.x, taker.y - rig.y) : Infinity;
@@ -316,8 +348,24 @@
       LANDED: () => "ランディング・リリース",
     },
   };
-  function narrate(rig) {
+  // The same rod in the hands of a player.
+  const PLAYED = {
+    CASTING: () => "キャスト！",
+    BITE: () => "アタリ！",
+    FIGHTING: g => `ヒット！ ${g.name}`,
+    LANDED: g => `${g.name} ${g.cm.toFixed(1)}cm${g.record ? " 新記録！" : ""}`,
+    BROKE_OFF: () => "ラインブレイク",
+    ESCAPED: () => "バレた…",
+    MISS: () => "アワセ遅れ…",
+  };
+  function narrate(rig, game) {
     let key = "";
+    if (game) {
+      key = PLAYED[game.st]?.(game) ?? (game.st === "IDLE" ? "" : captionFor);
+      if (key !== captionFor && key) announce(key, rig?.tx ?? meta.screens[SCREEN].x);
+      captionFor = key;
+      return;
+    }
     if (rig) {
       const stage = rig.st === "STRIKE" && !rig.bait ? "TAKEN" : rig.st;
       key = STORY[rig.lure]?.[stage]?.(rig) ?? captionFor;
@@ -327,10 +375,13 @@
     if (!key) return;
     announce(key, rig.tx);
   }
+  function inView(wx) {
+    const v = meta.screens[SCREEN];
+    return wx >= v.x && wx < v.x + v.w;
+  }
   // Only the monitor where it happens tells the story; the neighbours stay calm.
   function announce(text, wx) {
-    const v = meta.screens[SCREEN];
-    if (wx < v.x || wx >= v.x + v.w) return;
+    if (IOS || !inView(wx)) return;
     caption.textContent = text;
     caption.classList.add("on");
     clearTimeout(captionTimer);
@@ -352,7 +403,7 @@
   };
 
   function sceneAt(t, dt) {
-    const scene = { time: t, dt, fish: [], foods: [], ripples: [], bursts: [], rig: null, tank: null };
+    const scene = { time: t, dt, fish: [], foods: [], ripples: [], bursts: [], rig: null, tank: null, game: null };
     if (!meta || !snapshots.length) return scene;
     let i = snapshots.length - 1;
     while (i > 0 && snapshots[i].t > t) i--;
@@ -397,7 +448,8 @@
         const own = vx - meta.flow * 0.8;        // through the water, not over the ground
         const climb = Math.atan2(-vy, Math.max(meta.flow ? 40 : 24, Math.abs(own) / facing));
         // A hooked fish is stood on its tail by the line; a mosasaur surges up steeply; an ammonite hangs level.
-        const limit = (id === kid && frenzy) || c.sp === "mosasaurus" ? 1.25 : c.sp === "ammonite" ? 0.10 : 0.75;
+        const limit = id === kid && A.game?.st === "LANDED" ? 0.16      // held up level, to be looked at
+          : (id === kid && frenzy) || c.sp === "mosasaurus" ? 1.25 : c.sp === "ammonite" ? 0.10 : 0.75;
         m.pitch += (Math.max(-limit, Math.min(limit, climb)) * 0.9 - m.pitch) * (1 - Math.exp(-dt / 0.14));
       }
       m.frenzy += ((id === kid ? frenzy : c.sp === "piranha" ? wild : c.sp === "mosasaurus" ? RAGE[A.hunt?.st] || 0 : 0) - m.frenzy) * (1 - Math.exp(-dt / 0.18));
@@ -413,6 +465,7 @@
     }
     scene.tank = tankAt(A, B, k, t);
     scene.rig = rigAt(scene, A, B, k, t);
+    scene.game = A.game;
     for (let j = ripples.length - 1; j >= 0; j--) {
       const age = t + DELAY - ripples[j].t;   // the splash answers the click immediately
       if (age > 1.8 || age < -2) ripples.splice(j, 1);
@@ -451,12 +504,48 @@
     lastTs = now;
     for (const key in meta?.species_names) renderer.ensureSprite(key);
     if (meta?.lure) renderer.ensureSprite(meta.lure);
+    if (snapshots[snapshots.length - 1]?.game) for (const key of ["aoriika", "streamer_fly"]) renderer.ensureSprite(key);   // the player's tackle where nobody else fishes
     renderer.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2));
     const scene = sceneAt(clock.time(dt), dt);
+    if (IOS && meta) aimCamera(scene, dt);
     scene.bursts = dueMoments(scene.time);
     renderer.draw(scene);
-    if (meta) narrate(scene.rig);
-    if (meta && renderer.tankTexture) document.body.classList.add("ready");
+    if (meta) narrate(scene.rig, scene.game);
+    if (meta && renderer.tankTexture) {
+      if (IOS && !document.body.classList.contains("ready")) tell({ type: "ready" });
+      document.body.classList.add("ready");
+    }
+  }
+
+  // ------------------------------------------------------------------ the phone's window
+  // A phone has other proportions than the monitors. It shows an undistorted part of one of them, a little
+  // smaller than would fit, so the picture has room to shift when the phone is tilted, and follows the lure.
+  const camera = { x: null, y: null, zoom: 1, screen: "", view: null };
+  const CLOSE_UP = { BITE: 0.86, FIGHTING: 0.78, LANDED: 0.48 };      // the camera moves in on the fish
+  function aimCamera(scene, dt) {
+    const s = meta.screens[SCREEN], aspect = innerWidth / Math.max(1, innerHeight), full = s.w / s.h;
+    const r = scene.rig, tracked = r && scene.game && r.x >= s.x && r.x < s.x + s.w;
+    const all = (aspect < full ? s.h : s.w / aspect) * 0.95, body = tracked && r.body;
+    // Never so close that a big one does not fit.
+    const close = tracked ? Math.min(1, Math.max(CLOSE_UP[scene.game.st] || 1, body ? body.len * 1.5 / (all * aspect) : 0)) : 1;
+    camera.zoom += (close - camera.zoom) * (1 - Math.exp(-dt / 0.7));
+    const h = all * camera.zoom, w = h * aspect;
+    // Portrait: the open water left of the rock face. Landscape: from just above the surface downward.
+    let x = s.x + s.w * (s.orient === "portrait" ? 0.43 : 0.5), y = s.y + s.h * 0.5;
+    if (body && scene.game.st === "LANDED") {      // beside the card with its measurements
+      x = body.x + (aspect < 1 ? 0 : 0.14 * w);
+      y = body.y + (aspect < 1 ? 0.17 * h : 0);
+    } else if (tracked) { x = mix(x, r.x, 0.8); y = mix(y, r.y, 0.8); }
+    const within = (v, lo, span, all) => Math.min(lo + all - span / 2 - all * 0.018, Math.max(lo + span / 2 + all * 0.018, v));
+    x = within(x, s.x, w, s.w);
+    y = within(y, s.y, h, s.h);
+    const id = `${SCREEN}@${s.x}`;
+    if (camera.screen !== id) { camera.screen = id; camera.x = x; camera.y = y; }
+    const k = 1 - Math.exp(-dt / 0.9);
+    camera.x = within(camera.x + (x - camera.x) * k, s.x, w, s.w);
+    camera.y = within(camera.y + (y - camera.y) * k, s.y, h, s.h);
+    camera.view = { x: camera.x - w / 2, y: camera.y - h / 2, w, h };
+    renderer.setWindow(camera.view);
   }
   function tick(now) {
     render(now);
@@ -590,7 +679,7 @@
     }, 3800);
   }
   const toWorld = (sx, sy) => {
-    const v = meta.screens[SCREEN];
+    const v = (IOS && camera.view) || meta.screens[SCREEN];
     return { wx: v.x + (sx / innerWidth) * v.w, wy: v.y + (sy / innerHeight) * v.h };
   };
   function feed(sx, sy, food) {
@@ -615,7 +704,14 @@
   drawer.addEventListener("mouseleave", reveal);
   dock.addEventListener("focusin", reveal);
 
-  $("stage").addEventListener("pointerdown", e => touch(e.clientX, e.clientY));
+  // The app decides what a tap means: a cast, the hookset, food or a fright for the pufferfish.
+  function forwardTap(e) {
+    if (!meta || !e.isPrimary) return;
+    const { wx, wy } = toWorld(e.clientX, e.clientY), v = meta.screens[SCREEN];
+    const puffer = meta.habitat === "amazon" && !!snapshots.length && sceneAt(clock.time(0), 0.001).fish.find(f => f.sp === "puffer" && Math.hypot(f.x - wx, (f.y - wy) * 1.4) < Math.max(70, f.size * 0.75));
+    tell({ type: "canvas_tap", nx: (wx - v.x) / v.w, ny: (wy - v.y) / v.h, wx: puffer ? puffer.x : wx, wy: puffer ? puffer.y : wy, puffer: !!puffer });
+  }
+  $("stage").addEventListener("pointerdown", e => { if (IOS) forwardTap(e); else touch(e.clientX, e.clientY); });
   document.querySelectorAll("[data-light]").forEach(btn => {
     btn.addEventListener("click", () => send({ action: "lighting", lighting: btn.dataset.light }));
   });
@@ -678,6 +774,25 @@
   if (audio.enabled) audio.init();
   connect();
   if (renderer) requestAnimationFrame(tick);
+
+  // What the iPhone app may ask of this page.
+  if (IOS) window.LocalWatersIOS = {
+    setGyroTilt(gx, gy) { renderer?.setGyroTilt(gx, gy); },
+    setAudioEnabled(on) { audio.setEnabled(!!on); showAudio(); },
+    setVolume(v) { if (Number.isFinite(v)) audio.setVolume(v); },
+    playDragClick(tension) { audio.playDragClick(tension); },
+    playBiteAlert() { audio.playBiteAlert(); },
+    playCatchFanfare() { audio.playCatchFanfare(); },
+    // Turning the phone changes the monitor it looks at.
+    setScreen(name) {
+      if (!["spock", "scotty", "picard"].includes(name) || name === SCREEN) return;
+      SCREEN = name;
+      if (meta) applyMeta(meta);
+      else showStill(HOME);
+    },
+    // Back from the background: do not wait for the watchdog.
+    resume() { connect(); if (audio.enabled) audio.init(); },
+  };
 
   // Lets automated checks render a frame without a visible window.
   window.__aquarium = { renderer, render, sceneAt, now: () => clock.time(0), state: () => ({ meta, snapshots: snapshots.length, info }) };

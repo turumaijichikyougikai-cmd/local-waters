@@ -1,6 +1,8 @@
-# Local Waters v2.0 — みんなで地元の水中世界を作ろう
+# Local Waters v2.1 — みんなで地元の水中世界を作ろう（macOS 3画面連結 + iPhone 3D釣りゲーム）
 
-**あなたの Mac（1台でも、複数台の横長・縦長モニター連結でも）を、全35種フル360° 3Dモデルのリアルタイム水中世界に変えるオープンソース・プロジェクト。**
+**あなたの Mac（1台〜3台連結）や iPhone を、全35種フル360° 3Dモデルのリアルタイム水中世界＆本格釣りゲームに変えるオープンソース・プロジェクト。**
+
+![iPhone 3D Fishing Game — Cast, Bite, Tension Fight, Trophy Catch & Catch Encyclopedia](docs/images/v21_iphone_fishing.jpg)
 
 依存ライブラリ一切なしの **C++20 サーバー（60Hz 物理・群泳・水質・釣り）** と **ネイティブ WebGL2 3D GLB レンダラー（GPU 脊椎・翼・4ヒレ変形＋水中光学＋透過ヒレシェーダー）**、さらに **3台物理サラウンド音響** と **上部 macOS Liquid Glass コントローラー** を搭載。
 
@@ -82,6 +84,16 @@ cd local-waters
    ./start.sh --master 192.168.x.x --screen left
    ```
 画面上部の Liquid Glass バー **`並順`** ボタンから、机上のモニター配置（6通り）を全機一斉に切り替えられます。
+
+### iPhone ネイティブアプリ（スタンドアロン 3D 釣りゲーム & Mac 同期）
+C++20 エンジン＋全35種 3D モデルを iPhone アプリに内蔵し、圏外でも 60fps で全5水辺の本格釣りゲーム（水面タップキャスト → アワセ → ドラグ＆長押しリールファイト → 釣果図鑑）を遊べます。自宅ではワンタップで Mac 3台と LAN 同期可能。
+
+```bash
+cd ios/LocalWaters
+xcodegen generate
+open LocalWaters.xcodeproj
+```
+- **Xcode 不要で iPhone から UI を微調整（Codex Cloud 対応）**: `ios/CodexPreview/LocalWatersPreviewApp.swift` に C++ 依存なしの Pure SwiftUI 釣り HUD プレビューを同梱。ChatGPT iOS アプリ（Codex → Cloud）からライブプレビューを触りながらボタン配置やゲージデザインを直接改良できます。
 
 ---
 

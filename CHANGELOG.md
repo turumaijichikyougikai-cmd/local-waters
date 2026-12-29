@@ -2,7 +2,20 @@
 
 All notable changes to **Local Waters** are documented here.
 
-## [v2.0.0] — Full 3D Local Waters Engine (2026-12-29)
+## [v2.1.0] — Native iPhone 3D Fishing Game & Codex Cloud UI Preview (2026-12-29)
+
+### Major Upgrades
+- **Standalone Native iOS App (`ios/LocalWaters/`)**:
+  - Embeds the zero-dependency C++20 engine (`AQUARIUM_EMBEDDED`) + native WebGL2 renderer + all 35 full-360° 3D `.glb` models inside a ~51 MB offline-capable SwiftUI iOS app (`xcodegen` project, iOS 17.0+).
+  - **1-Tap Mode Switch**: Switch seamlessly between **Standalone (Offline Fishing)** and **Mac 3-Screen LAN Sync** (`spock` / `scotty` / `picard`).
+- **Interactive 3D Fishing Game Mechanics (`src/aquarium_server.cpp` + `web/`)**:
+  - Playable across 5 3D habitats: `iso` (live Aoriika squid vs Kue/Ishidai/Hiramasa/Gure/Kasago), `genryu` (Dry Fly vs Iwana/Yamame/Rainbow Trout), `kushiro` (Streamer vs Itou/Amemasu), `reef` (Lure vs Silver Jack/Tropical Reef fish), and `cretaceous` (Ancient Lure vs Xiphactinus/Ichthyosaurus/Ammonite).
+  - Tap-to-cast water targeting, golden countdown **Hookset (`アワセ！`)** window, live tension & progress meters, 3-step drag (`弱/中/強`), press-and-hold **Reel (`長押しで巻く`)**, line-break / slack-escape physics, and persistent **Catch Encyclopedia (`釣果図鑑`)** with `cm` / `kg` / `C–SSS` ranks.
+  - CoreMotion gyroscope 3D camera parallax + CoreHaptics/UIImpactFeedbackGenerator bite & drag feedback + procedural Web Audio reel drag clicks.
+- **Codex Cloud iOS Live Preview Support (`ios/CodexPreview/`)**:
+  - Self-contained Pure SwiftUI HUD playground (`LocalWatersPreviewApp.swift`) so contributors can live-preview and iterate on the Liquid Glass fishing HUD directly from ChatGPT iOS -> Codex Cloud without Xcode.
+
+## [v2.0.0] — Full 35-Species 3D Local Waters Engine (2026-12-29)
 
 ### Major Upgrades
 - **Full-360° Native WebGL2 3D GLB Renderer (Zero Dependencies)**:

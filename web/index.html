@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>艦隊大水槽</title>
   <link rel="stylesheet" href="style.css" />
+  <style>
+    /* The iPhone app (?ios=1) brings its own controls. */
+    html.ios #dock, html.ios #drawer, html.ios #caption { display: none !important; }
+    html.ios, html.ios body { touch-action: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+  </style>
 </head>
 <body>
   <main id="stage" aria-label="3台連結・艦隊大水槽">
