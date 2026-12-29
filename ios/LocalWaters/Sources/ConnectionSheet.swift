@@ -38,7 +38,7 @@ struct ConnectionSheet: View {
                         }
                         .disabled(isTesting || !isValid)
                     } header: { Text("Mac のサーバー") } footer: {
-                        Text(verdict ?? "釣果は Mac 側に記録されます。アプリを閉じると、竿は Mac の釣り人に戻ります。")
+                        Text(verdict ?? "外出先からは Tailscale Serve の HTTPS URL（例: https://your-mac.ts.net:50443/aquarium）、自宅 Wi-Fi では LAN IP（例: http://192.168.x.x:18880）を指定してください。")
                     }
                 }
 

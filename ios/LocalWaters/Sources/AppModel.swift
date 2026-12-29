@@ -66,6 +66,7 @@ final class AppModel {
     @ObservationIgnored private var tail: Task<Void, Never>?
     @ObservationIgnored private var dragTicks: Task<Void, Never>?
     @ObservationIgnored private var toastTimer: Task<Void, Never>?
+    @ObservationIgnored private var loadWatchdog: Task<Void, Never>?
     @ObservationIgnored private var hasStarted = false
     @ObservationIgnored private var isAway = false
     @ObservationIgnored private let haptics = Haptics()
@@ -100,13 +101,29 @@ final class AppModel {
 
     /// Starts the engine, puts the player in it and only then loads the page, so nobody sees the fish being placed.
     private func openAquarium() async {
+        failure = nil
         guard await startEngine() else {
             failure = "水槽エンジンを起動できませんでした。"
             return
         }
+        if linkMode == .macSync {
+            // Pre-flight check so an unreachable Mac server fails cleanly in <=4s instead of hanging forever.
+            guard await fetch(serverAddress + "/api/meta") != nil else {
+                isReady = false
+                isOnline = false
+                failure = "Mac サーバー（\(serverAddress)）に接続できませんでした。\n外出先からは Tailscale をオンにしてください。"
+                return
+            }
+        }
         await joinGame(settingHabitat: linkMode == .standalone)
         loadPage()
         await refreshRecords()
+    }
+
+    func switchToStandalone() {
+        loadWatchdog?.cancel()
+        failure = nil
+        connect(.standalone, address: serverAddress, role: role)
     }
 
     private func startEngine() async -> Bool {
@@ -137,6 +154,7 @@ final class AppModel {
 
     private func loadPage() {
         isReady = false
+        failure = nil
         game = GameState()
         var parts = URLComponents(string: localBase + "/")
         parts?.queryItems = [
@@ -146,6 +164,20 @@ final class AppModel {
         ]
         if linkMode == .macSync { parts?.queryItems?.append(.init(name: "server", value: serverAddress)) }
         page = parts?.url
+        startLoadWatchdog()
+    }
+
+    private func startLoadWatchdog() {
+        loadWatchdog?.cancel()
+        let mode = linkMode
+        let target = serverAddress
+        loadWatchdog = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(mode == .macSync ? 6 : 12))
+            guard !Task.isCancelled, let self, !self.isReady else { return }
+            self.failure = mode == .macSync
+                ? "Mac サーバー（\(target)）からの応答がタイムアウトしました。\n外出先からは Tailscale をオンにしてください。"
+                : "水槽の読み込みに時間がかかっています。もう一度お試しください。"
+        }
     }
 
     func reloadPage() { loadPage() }
@@ -202,7 +234,15 @@ final class AppModel {
             guard moved else { return followScreen() }
             isOnline = false
             isGameAvailable = true
+            failure = nil
             records = CatchRecords()
+            if mode == .macSync {
+                isReady = false
+                guard await fetch(address + "/api/meta") != nil else {
+                    failure = "Mac サーバー（\(address)）に接続できませんでした。\n外出先からは Tailscale をオンにしてください。"
+                    return
+                }
+            }
             await joinGame(settingHabitat: mode == .standalone)
             loadPage()
             await refreshRecords()
@@ -331,6 +371,8 @@ final class AppModel {
     func receive(_ message: [String: Any]) {
         switch message["type"] as? String {
         case "ready":
+            loadWatchdog?.cancel()
+            failure = nil
             isReady = true
             callPage("setVolume(\(volume))")
             callPage("setAudioEnabled(\(isAudioOn))")

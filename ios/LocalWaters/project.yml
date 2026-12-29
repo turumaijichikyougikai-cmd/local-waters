@@ -19,6 +19,7 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+      - path: Assets.xcassets
       # The same engine the Macs run. Optimised in Debug too: it simulates 60 steps a second.
       - path: ../../src/aquarium_server.cpp
         group: Engine
@@ -34,6 +35,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_OBJC_BRIDGING_HEADER: Sources/AquariumBridge.h
         CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: Info.plist
       properties:

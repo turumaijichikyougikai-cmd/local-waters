@@ -13,7 +13,7 @@ struct ContentView: View {
                 AquariumWebView(model: model, page: model.page)
                     .ignoresSafeArea()
                     .accessibilityAction { model.game.phase == .bite ? model.setHook() : model.cast() }
-                if !model.isReady { LoadingView() }
+                if !model.isReady { LoadingView(sheet: $sheet) }
                 if model.isReady {
                     VStack(spacing: 0) {
                         TopBar(isLandscape: isLandscape, sheet: $sheet)
@@ -43,14 +43,45 @@ struct ContentView: View {
 
 private struct LoadingView: View {
     @Environment(AppModel.self) private var model
+    @Binding var sheet: ContentView.Sheet?
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 16) {
             if let failure = model.failure {
-                Text(failure).multilineTextAlignment(.center)
-                Button("もう一度試す") { model.retry() }.buttonStyle(GlassButtonStyle())
+                Image(systemName: "wifi.exclamationmark")
+                    .font(.system(size: 38, weight: .semibold))
+                    .foregroundStyle(Color.gold)
+                Text(failure)
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.92))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 8)
+                VStack(spacing: 10) {
+                    if model.linkMode == .macSync {
+                        Button("この iPhone 単体で遊ぶ") { model.switchToStandalone() }
+                            .font(.headline)
+                            .foregroundStyle(.black.opacity(0.88))
+                            .frame(maxWidth: 260)
+                            .padding(.vertical, 13)
+                            .background(Color.aqua, in: .capsule)
+                            .buttonStyle(.plain)
+                    }
+                    HStack(spacing: 10) {
+                        Button("もう一度試す") { model.retry() }.buttonStyle(GlassButtonStyle())
+                        Button("接続先を変更") { sheet = .connection }.buttonStyle(GlassButtonStyle())
+                    }
+                }
+                .padding(.top, 6)
             } else {
                 ProgressView().controlSize(.large).tint(.aqua)
-                Text("水槽に水を張っています…").foregroundStyle(.white.opacity(0.8))
+                Text(model.linkMode == .macSync ? "自宅 Mac に接続しています…" : "水槽に水を張っています…")
+                    .foregroundStyle(.white.opacity(0.85))
+                if model.linkMode == .macSync {
+                    HStack(spacing: 10) {
+                        Button("この iPhone に戻す") { model.switchToStandalone() }.buttonStyle(GlassButtonStyle())
+                        Button("接続設定") { sheet = .connection }.buttonStyle(GlassButtonStyle())
+                    }
+                    .padding(.top, 8)
+                }
             }
         }
         .padding(32)
