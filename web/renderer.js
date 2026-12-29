@@ -79,22 +79,52 @@
   // add a line here.
   // fore / hind: the pair of flippers whose outermost point lies between x0 and x1; reach is the distance
   // over the skin from there to the shoulder.  amp, lift, gloss, vivid (colour strength): override SPECIES.  bump: relief strength.
+  // glow: how much light passes through thin fins and edges (1 = fish).  bank: roll into a turn, which makes scales flash.
   const MODELS_3D = {
     // Pelagic ocean (all 3 cetaceans in full 3D)
-    blue_whale:   { fore: [0.04, 0.24, 0.16], bump: 0.40, gloss: 0.32 },
-    orca:         { fore: [0.15, 0.32, 0.13], bump: 0.35 },
-    dolphin:      { fore: [0.10, 0.28, 0.12], bump: 0.35, gloss: 0.58 },
-    // Cretaceous sea (all 4 giant marine reptiles in full 3D)
-    mosasaurus:   { fore: [0.08, 0.26, 0.17], hind: [-0.20, -0.09, 0.13], vivid: 0.60, gloss: 0.50 },
-    archelon:     { fore: [0.03, 0.30, 0.38], hind: [-0.48, -0.33, 0.20], vivid: 0.82, gloss: 0.32 },
-    elasmosaurus: { fore: [-0.08, 0.08, 0.17], hind: [-0.34, -0.18, 0.15], vivid: 0.82, gloss: 0.42, bump: 0.55 },
-    kronosaurus:  { fore: [0.04, 0.20, 0.21], hind: [-0.32, -0.16, 0.19], vivid: 0.80, gloss: 0.42, bump: 0.60 },
-    // Planted tropical tank (3 hero species in full 3D)
-    puffer:       { fore: [0.08, 0.26, 0.11], bump: 0.45, gloss: 0.45 },
-    arowana:      { fore: [0.10, 0.28, 0.09], bump: 0.45, gloss: 0.90, vivid: 1.15 },
-    pirarucu:     { fore: [0.10, 0.28, 0.08], bump: 0.50, gloss: 0.60, vivid: 1.08 },
+    blue_whale:    { fore: [0.04, 0.24, 0.16], bump: 0.40, gloss: 0.32, glow: 0.12 },
+    orca:          { fore: [0.15, 0.32, 0.13], bump: 0.35, glow: 0.12 },
+    dolphin:       { fore: [0.10, 0.28, 0.12], bump: 0.35, gloss: 0.58, glow: 0.15 },
+    // Cretaceous sea (all 7 species in full 3D)
+    mosasaurus:    { fore: [0.08, 0.26, 0.17], hind: [-0.20, -0.09, 0.13], vivid: 0.60, gloss: 0.50, glow: 0.25 },
+    archelon:      { fore: [0.03, 0.30, 0.38], hind: [-0.48, -0.33, 0.20], vivid: 0.82, gloss: 0.32, glow: 0.20 },
+    elasmosaurus:  { fore: [-0.08, 0.08, 0.17], hind: [-0.34, -0.18, 0.15], vivid: 0.82, gloss: 0.42, bump: 0.55, glow: 0.25 },
+    kronosaurus:   { fore: [0.04, 0.20, 0.21], hind: [-0.32, -0.16, 0.19], vivid: 0.80, gloss: 0.42, bump: 0.60, glow: 0.25 },
+    ichthyosaurus: { fore: [0.06, 0.24, 0.14], bump: 0.45, gloss: 0.62, vivid: 0.86, glow: 0.25 },
+    ammonite:      { bump: 0.65, gloss: 0.38, vivid: 0.92, glow: 0.45 },
+    xiphactinus:   { bump: 0.45, gloss: 0.85, vivid: 0.90, bank: 0.22 },
+    // Planted tropical tank (all 5 species in full 3D)
+    puffer:        { fore: [0.08, 0.26, 0.11], bump: 0.45, gloss: 0.45 },
+    arowana:       { fore: [0.10, 0.28, 0.09], bump: 0.45, gloss: 0.90, vivid: 1.15 },
+    pirarucu:      { fore: [0.10, 0.28, 0.08], bump: 0.50, gloss: 0.60, vivid: 1.08 },
+    barramundi:    { bump: 0.45, gloss: 0.78, vivid: 0.96 },
+    piranha:       { bump: 0.45, gloss: 0.88, vivid: 1.12, bank: 0.22 },
+    // Japanese rocky shore / Iso (all 7 species in full 3D)
+    kue:           { bump: 0.55, gloss: 0.26, vivid: 0.92, glow: 0.90 },
+    ishidai:       { bump: 0.45, gloss: 0.46, vivid: 0.96 },
+    ishigakidai:   { bump: 0.45, gloss: 0.42, vivid: 0.94 },
+    gure:          { bump: 0.42, gloss: 0.32, vivid: 0.94 },
+    hiramasa:      { bump: 0.38, gloss: 0.88, vivid: 0.98, bank: 0.24 },
+    kasago:        { fore: [-0.02, 0.16, 0.13], bump: 0.65, gloss: 0.22, vivid: 0.96 },
+    aoriika:       { bump: 0.32, gloss: 0.62, vivid: 0.96, glow: 1.25 },
+    // Mountain headwaters & Kushiro marshland (all 6 species in full 3D)
+    itou:          { bump: 0.45, gloss: 0.46, vivid: 0.96 },
+    iwana:         { bump: 0.42, gloss: 0.44, vivid: 0.98, bank: 0.18 },
+    yamame:        { bump: 0.40, gloss: 0.74, vivid: 1.00, bank: 0.24 },
+    rainbow_trout: { bump: 0.42, gloss: 0.64, vivid: 0.98, bank: 0.20 },
+    amemasu:       { bump: 0.42, gloss: 0.48, vivid: 0.98, bank: 0.18 },
+    kajika:        { fore: [-0.02, 0.16, 0.13], bump: 0.60, gloss: 0.20, vivid: 0.94 },
+    // Coral reef (all 7 species in full 3D)
+    manta:         { bump: 0.38, gloss: 0.36, vivid: 0.92, glow: 0.35 },
+    sea_turtle:    { fore: [0.02, 0.28, 0.34], hind: [-0.48, -0.30, 0.18], bump: 0.55, gloss: 0.30, vivid: 0.92, glow: 0.35 },
+    blue_tang:     { bump: 0.36, gloss: 0.44, vivid: 1.06 },
+    clownfish:     { bump: 0.38, gloss: 0.40, vivid: 1.08 },
+    moorish_idol:  { bump: 0.36, gloss: 0.38, vivid: 1.02 },
+    emperor_angel: { bump: 0.40, gloss: 0.40, vivid: 1.04 },
+    silver_jack:   { bump: 0.35, gloss: 0.92, vivid: 0.96, bank: 0.26 },
   };
-  const DEPTH_SLABS = 64;    // each 3D body gets its own slice of the depth buffer, nearer ones in front
+  const BODY_FLOATS = 11;    // per vertex of a 3D body: position, normal, uv, two flippers, thinness
+  const DEPTH_SLABS = 128;   // each 3D body gets its own slice of the depth buffer, nearer ones in front
 
   const LIGHTING = {
     day: {
@@ -873,9 +903,11 @@
     attribute vec3 aNormal;
     attribute vec2 aUv;
     attribute vec2 aLimb;      // fore and hind flipper: 0 body .. 1 tip
+    attribute float aThin;     // 0 solid flesh .. 1 a membrane that lets light through
     uniform vec4 uView;
     uniform vec3 uPos;         // world x, y, drawn body length
     uniform vec3 uRoot[2];     // right shoulder and right hip; the left ones are mirrored
+    uniform vec4 uPec;         // species-specific fin / cephalopod parameters
     uniform vec2 uPuff;        // 3D pufferfish inflation: 0 slim .. 1 ball; target radius
     uniform float uSpeedNorm, uFrenzy, uSwimMode, uYaw, uPitch, uRoll, uTilt;
     varying vec2 vTex;
@@ -883,6 +915,7 @@
     varying vec3 vNormal;
     varying vec3 vBody;        // turned body in body lengths: x right, y up, z toward the viewer
     varying vec2 vPlace;       // 0 snout .. 1 tail, 0 back .. 1 belly
+    varying float vThin;
 
     // A flipper hinged at its root, in the space of the right side. up lifts the tip, back sweeps it
     // tailward, nose raises the leading edge.
@@ -900,8 +933,58 @@
       float gain = mix(0.30, 1.0, clamp(uSpeedNorm, 0.0, 1.0)) + 0.30 * max(0.0, uSpeedNorm - 1.0);
       gain *= 1.0 + 0.55 * uFrenzy;
       float g = mix(0.45, 1.0, clamp(uSpeedNorm, 0.0, 1.2));
-      bool cetacean = uSwimMode > 4.5 && uSwimMode < 5.5, chelonian = uSwimMode > 1.5 && uSwimMode < 2.5, plesiosaur = uSwimMode > 5.5;
+      bool rajiform = uSwimMode > 0.5 && uSwimMode < 1.5;
+      bool chelonian = uSwimMode > 1.5 && uSwimMode < 2.5;
+      bool glider = uSwimMode > 2.5 && uSwimMode < 3.5;
+      bool cephalopod = uSwimMode > 3.5 && uSwimMode < 4.5;
+      bool cetacean = uSwimMode > 4.5 && uSwimMode < 5.5;
+      bool plesiosaur = uSwimMode > 5.5;
       float fore = aLimb.x, hind = aLimb.y;
+
+      // Rajiform (Manta ray): wide horizontal wings roll outward from midline and backward along the chord.
+      if (rajiform) {
+        float s = 0.5 - p.x;
+        float q = clamp(abs(p.z) / 0.54, 0.0, 1.0);
+        float w = pow(q, 1.55);
+        float ph = uPhase - 1.15 * q - 0.9 * s;
+        float flap = sin(ph) + 0.16 * sin(2.0 * ph + 0.6);
+        p.y += flap * w * 0.145 * gain - 0.012 * sin(uPhase - 0.4) * gain;
+        p.x -= w * 0.028 * cos(ph) * gain;
+        // Whip tail gently trails the glide and turn.
+        float tail = smoothstep(-0.16, -0.48, p.x);
+        p.z += tail * (0.036 * sin(4.5 * s - uPhase) - uBend * 0.35);
+        p.y += tail * 0.016 * cos(3.5 * s - uPhase);
+        return p - vec3(0.5 - PIVOT, 0.0, 0.0);
+      }
+
+      // Cephalopods: Ammonite (rigid coiled shell + streaming front arms) or Squid (mantle jet + trailing arms).
+      if (cephalopod) {
+        if (uPec.w > 0.5) {
+          float arms = smoothstep(0.06, 0.46, p.x);
+          float head = smoothstep(-0.02, 0.18, p.x);
+          float jet = sin(uPhase), own = p.y * 18.0 + p.z * 21.0;
+          p.yz *= mix(1.0, 1.03 - 0.15 * jet, arms);
+          p.y += arms * uPec.y * (0.75 * sin(5.5 * (p.x + 0.5) - uPhase) + 0.42 * sin(9.0 * (p.x + 0.5) - 2.0 * uPhase + own));
+          p.z += arms * uPec.y * 1.15 * sin(7.0 * (p.x + 0.5) - 2.0 * uPhase + own + 1.1);
+          p.x += head * 0.008 * jet + arms * 0.022 * jet;
+          return p - vec3(0.5 - PIVOT, 0.0, 0.0);
+        } else {
+          float s = 0.5 - p.x;
+          float arms = smoothstep(uPec.x, 1.0, s);
+          float mantle = smoothstep(uPec.x + 0.04, uPec.x - 0.10, s);
+          float jet = sin(uPhase), wild = 1.0 + 0.8 * uFrenzy;
+          p.yz *= 1.0 + 0.08 * jet * mantle * sin(3.14159 * clamp(s / max(uPec.x, 0.1), 0.0, 1.0));
+          p.yz *= mix(1.0, 1.04 - 0.24 * jet + 0.22 * uFrenzy, arms);
+          float own = p.y * 5.0 + p.z * 6.0;     // low, or an arm shears into a blade
+          float sway = sin(6.0 * s - uPhase) + 0.34 * uFrenzy * sin(11.0 * s - 3.0 * uPhase + own) + 0.28 * sin(8.0 * s - 2.0 * uPhase + own);
+          p.y += arms * arms * uPec.y * wild * sway;
+          p.z += arms * arms * uPec.y * 1.25 * wild * sin(7.0 * s - 2.0 * uPhase + own + 1.1) - uBend * arms * 0.28;
+          p.x -= arms * 0.026 * jet;
+          float fin = smoothstep(0.05, 0.16, abs(p.z)) * mantle;
+          p.y += fin * uPec.z * 1.1 * sin(15.0 * s - 3.0 * uPhase);
+          return p - vec3(0.5 - PIVOT, 0.0, 0.0);
+        }
+      }
 
       // 3D radial inflation for a startled pufferfish: swells trunk into a sphere while snout, tail & fins ride outside.
       if (uPuff.x > 0.0) {
@@ -911,6 +994,14 @@
         float r = length(d) + 1e-4;
         float target = max(r, uPuff.y * (0.88 + 0.14 * (1.0 - abs(d.x) / max(uPuff.y, 0.1))));
         p = mix(p, c + d * (target / r), uPuff.x * trunk * 0.92);
+      }
+
+      // Trailing dorsal banner for Moorish idol.
+      if (glider) {
+        float banner = smoothstep(0.08, 0.42, p.y) * smoothstep(0.12, -0.50, p.x);
+        float s = 0.5 - p.x;
+        p.z += banner * 0.075 * sin(6.0 * s - uPhase - 1.3);
+        p.y += banner * 0.022 * sin(5.2 * s - uPhase - 0.5);
       }
 
       p.z *= mirror;
@@ -986,6 +1077,7 @@
       vNormal = normalize(n);
       vBody = p;
       vTex = aUv;
+      vThin = aThin;
       vPlace = vec2(0.5 - aPoint.x, 0.5 - 0.5 * aNormal.y);
 
       // The same mild perspective and eye-level tilt as the photographs.
@@ -1002,9 +1094,10 @@
     varying vec2 vWorld;
     varying vec3 vNormal, vBody;
     varying vec2 vPlace;
+    varying float vThin;
     uniform sampler2D uSkin, uOrm, uBump;
     uniform vec3 uPos, uSun, uAmbient;
-    uniform float uCaustic, uBio, uGloss, uGround, uSat, uTilt, uBumpiness;
+    uniform float uCaustic, uBio, uGloss, uGround, uSat, uTilt, uBumpiness, uGlow;
     uniform vec4 uSway, uWebShift;
 
     // Tangent-space relief without stored tangents: the frame comes from screen derivatives.
@@ -1043,7 +1136,18 @@
       vec3 light = ambient * mix(0.40, 0.78, sky) * ao + sun * wrap * 0.80 * mix(0.6, 1.0, ao);
       light += ambient * vec3(0.95, 1.0, 0.92) * uGround * (1.0 - sky) * 0.45 * ao;
       light *= mix(0.66, 1.0, smoothstep(-0.75, 0.25, G.y));    // ventral shade
-      vec3 c = mix(vec3(dot(albedo, vec3(0.3, 0.55, 0.15))), albedo, uSat) * light;
+      light += (ambient * 0.09 + water * 0.55) * (1.0 - 0.5 * sky) * uGlow;      // water glows from every side: no belly goes black
+      vec3 skin = mix(vec3(dot(albedo, vec3(0.3, 0.55, 0.15))), albedo, uSat);
+      vec3 c = skin * light;
+
+      // Fin membranes and thin edges are lit from behind as well: sun through the web, water light all round.
+      float edgeOn = 1.0 - smoothstep(0.02, 0.40, body);
+      float thin = clamp(vThin + 0.35 * edgeOn, 0.0, 1.0) * uGlow;
+      float behind = clamp(0.55 - 0.60 * dot(N, L), 0.0, 1.0);
+      float clear = 1.0 - smoothstep(0.03, 0.26, max(skin.r, max(skin.g, skin.b)));          // pigment hides the water, a dark membrane does not
+      c = mix(c, water * 1.10, 0.20 * clear * thin * (1.0 - 0.6 * edgeOn));
+      vec3 stained = max(mix(vec3(dot(skin, vec3(0.3, 0.55, 0.15))), skin, 1.25), 0.0);      // light gains colour on its way through
+      c += (stained * 0.95 + 0.022) * (sun * (0.10 + 0.60 * behind) + water * 1.4 + ambient * 0.10) * thin * 0.55 * mix(0.6, 1.0, ao);
 
       // The caustic web falls from above and drapes over the back, in world space so it continues across monitors.
       vec2 fall = vec2(vWorld.x * 1.15, vWorld.y * 0.60 + vBody.z * uPos.z * 1.15) + N.xy * 16.0;
@@ -1056,6 +1160,10 @@
       float nh = max(dot(N, normalize(L + V)), 0.0), smooth_ = 1.0 - rough;
       float sheen = pow(nh, mix(6.0, 16.0, smooth_)) * 0.24 + pow(nh, mix(22.0, 90.0, smooth_)) * mix(0.18, 0.60, smooth_) * (0.6 + web);
       c += sun * vec3(0.86, 0.97, 1.0) * sheen * uGloss * ao;
+      // Silver scales are small mirrors: a flank that banks toward the light throws the bright surface back.
+      float mirror = max(dot(reflect(-V, N), L), 0.0);
+      float silver = smoothstep(0.35, 0.90, uGloss) * smoothstep(0.02, 0.30, dot(albedo, vec3(0.33)));
+      c += sun * mix(vec3(0.90, 0.98, 1.0), skin * 2.0, 0.35) * (pow(mirror, 12.0) * 0.20 + pow(mirror, 48.0) * 0.34 * (0.5 + web)) * silver * ao;
       float graze = pow(1.0 - clamp(max(dot(N, V), body), 0.0, 1.0), 5.0);
       c += (water * 1.3 + ambient * 0.06 * sky) * graze * mix(0.10, 0.45, smooth_) * ao;
 
@@ -1072,6 +1180,10 @@
         float line = edge * (0.10 + 0.55 * skinLight) * (0.45 + 0.55 * sky) + 0.10 * skinLight;
         vec3 glow = mix(vec3(0.02, 0.46, 0.56), vec3(0.62, 0.30, 0.05), smoothstep(0.62, 0.95, sin((1.0 - vPlace.x) * 9.0 - uSway.w) * 0.5 + 0.5));
         c += glow * line * (0.25 + 0.75 * run * run) * uBio * mix(0.62, 0.35, far);
+        // A thin film of light on the outline and in the fins; its colour drifts with the angle, as on a comb jelly.
+        float film = edgeOn * edgeOn * (0.35 + 0.65 * sky) + 0.20 * vThin * uGlow;
+        vec3 hue = 0.5 + 0.5 * cos(5.0 * body + 2.4 * N.y + 7.0 * vPlace.x - uSway.w + vec3(2.6, 0.6, 5.9));
+        c += hue * vec3(0.11, 0.50, 0.70) * film * uBio * mix(0.30, 0.14, far);
       }
       OUT = vec4(disp(c), 1.0);
     }
@@ -1532,13 +1644,13 @@
   // Finds the flippers of a body and interleaves position, normal, uv and how far out on either pair a vertex
   // lies. Distance is measured over the skin, so a flipper never drags along the flank or shell it passes.
   function rigBody({ position: P, normal: N, uv: T, indices }, make) {
-    const count = P.length / 3, vertices = new Float32Array(count * 10), roots = new Float32Array(6);
+    const count = P.length / 3, vertices = new Float32Array(count * BODY_FLOATS), thin = membranes(P, N), roots = new Float32Array(6);
     const weld = new Int32Array(count), first = new Map();      // vertices split by uv seams count as one
     for (let i = 0; i < count; i++) {
       const key = `${P[i * 3]},${P[i * 3 + 1]},${P[i * 3 + 2]}`;
       if (!first.has(key)) first.set(key, i);
       weld[i] = first.get(key);
-      vertices.set([P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2], T[i * 2], T[i * 2 + 1]], i * 10);
+      vertices.set([P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2], T[i * 2], T[i * 2 + 1], 0, 0, thin[i]], i * BODY_FLOATS);
     }
     [make.fore, make.hind].forEach((limb, pair) => {
       if (!limb) return;
@@ -1567,7 +1679,7 @@
       const root = [0, 0, 0];
       for (let i = 0; i < count; i++) {
         const w = Math.max(0, 1 - far[weld[i]] / reach);
-        vertices[i * 10 + 8 + pair] = w;
+        vertices[i * BODY_FLOATS + 8 + pair] = w;
         if (w > 0 && w < 0.15 && P[i * 3 + 2] > 0) {
           for (let c = 0; c < 3; c++) root[c] += P[i * 3 + c];
           ring++;
@@ -1576,6 +1688,31 @@
       if (ring) roots.set(root.map(v => v / ring), pair * 3);
     });
     return { vertices, roots };
+  }
+
+  // How far through the body it is from each vertex to the skin on the other side, as 0 solid .. 1 membrane.
+  function membranes(P, N) {
+    const count = P.length / 3, thin = new Float32Array(count), REACH = 0.045, SIDE = 0.022, grid = new Map();
+    const cell = (x, y, z) => (Math.floor(x / REACH) + 64) * 16384 + (Math.floor(y / REACH) + 64) * 128 + Math.floor(z / REACH) + 64;
+    for (let i = 0; i < count; i++) {
+      const key = cell(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]), list = grid.get(key);
+      if (list) list.push(i); else grid.set(key, [i]);
+    }
+    for (let i = 0; i < count; i++) {
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
+      let depth = REACH;
+      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) {
+        for (const j of grid.get(cell(x + a * REACH, y + b * REACH, z + c * REACH)) || []) {
+          if (nx * N[j * 3] + ny * N[j * 3 + 1] + nz * N[j * 3 + 2] > -0.35) continue;      // not the opposite side
+          const dx = x - P[j * 3], dy = y - P[j * 3 + 1], dz = z - P[j * 3 + 2], through = dx * nx + dy * ny + dz * nz;
+          if (through < 0 || through > depth || dx * dx + dy * dy + dz * dz - through * through > SIDE * SIDE) continue;
+          depth = through;
+        }
+      }
+      const k = Math.min(1, Math.max(0, (0.034 - depth) / 0.024));
+      thin[i] = k * k * (3 - 2 * k);
+    }
+    return thin;
   }
 
   // ------------------------------------------------------------------ renderer
@@ -1601,6 +1738,7 @@
       this.haze = 0;           // drawn turbidity, 0 .. 1
       this.air = { on: true, since: -Infinity, level: 1 };
       this.frame = 0;
+      this.attitude = new Map();     // id -> the pitch last drawn
 
       const opts = { alpha: false, antialias: true, depth: true, stencil: false, powerPreference: "high-performance" };
       this.gl = canvas.getContext("webgl2", opts);
@@ -1811,8 +1949,17 @@
           return b;
         };
         const texture = (image, blank) => image ? this._texture(image, false) : this._dataTexture(new Uint8Array(blank), 1, 1, gl.CLAMP_TO_EDGE);
+        const vao = gl.createVertexArray(), a = this.programs.body.a;
+        gl.bindVertexArray(vao);
+        const vbo = buffer(gl.ARRAY_BUFFER, vertices), ebo = buffer(gl.ELEMENT_ARRAY_BUFFER, glb.indices), stride = BODY_FLOATS * 4;
+        this._attribute(a.aPoint, 3, stride, 0);
+        this._attribute(a.aNormal, 3, stride, 12);
+        this._attribute(a.aUv, 2, stride, 24);
+        this._attribute(a.aLimb, 2, stride, 32);
+        this._attribute(a.aThin, 1, stride, 40);
+        gl.bindVertexArray(null);
         Object.assign(model, {
-          roots, vbo: buffer(gl.ARRAY_BUFFER, vertices), ebo: buffer(gl.ELEMENT_ARRAY_BUFFER, glb.indices),
+          roots, vao, vbo, ebo, spec: { ...SPECIES[key], ...make },
           count: glb.indices.length, indexType: glb.indices.BYTES_PER_ELEMENT === 4 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
           skin: texture(glb.images.base, [150, 150, 150, 255]), orm: texture(glb.images.orm, [255, 140, 0, 255]),
           bump: texture(glb.images.normal, [128, 128, 255, 255]), ready: true,
@@ -1990,6 +2137,7 @@
       if (this.lost || !this.tankTexture) return;
       this.frame++;
       this._blendLook(scene.dt);
+      this._steady(scene.fish, scene.dt);
       this._keepTank(scene);
       this.veil += ((this.pendingTank ? 1 : 0) - this.veil) * (1 - Math.exp(-scene.dt / (this.pendingTank ? 0.10 : 0.55)));
       if (this.veil < 0.004) this.veil = 0;
@@ -2152,11 +2300,14 @@
         bound = null;
       };
       gl.enable(gl.CULL_FACE);
-      for (const f of list) {
-        const model = this.models.get(f.sp);
-        if (model?.ready) {
+      for (let i = 0; i < list.length; i++) {
+        const f = list[i];
+        if (this.models.get(f.sp)?.ready) {
           close();
-          this._body(f, model);
+          let end = i + 1;
+          while (end < list.length && end - i < DEPTH_SLABS && this.models.get(list[end].sp)?.ready) end++;
+          this._bodies(list.slice(i, end));
+          i = end - 1;
           continue;
         }
         if (!bound) this._use(prog);
@@ -2228,42 +2379,73 @@
       gl.uniform1f(u.uGround, HABITATS[this.habitat].abyss ? 0 : Math.exp(-Math.max(0, gap) / 230));
     }
 
-    // One 3D body. The depth buffer sorts its own parts; its slice of the depth range lies in front of every
-    // body drawn before it, so between animals the painter's order of the sprites still decides.
-    _body(f, model) {
-      const gl = this.gl, prog = this.programs.body, u = prog.u, spec = { ...SPECIES[f.sp], ...model.make };
-      if (this.slab === DEPTH_SLABS) {
+    // A run of 3D bodies, far to near. Each gets its own slice of the depth range, in front of every body behind it,
+    // so between animals the painter's order of the sprites still decides, whatever order they are drawn in.
+    // That leaves the order free to go species by species: program, mesh, skin and build are set once for each.
+    _bodies(run) {
+      const gl = this.gl, prog = this.programs.body, u = prog.u;
+      if (this.slab + run.length > DEPTH_SLABS) {
         gl.clear(gl.DEPTH_BUFFER_BIT);
         this.slab = 0;
       }
-      this._use(prog);
-      this._pose(u, f, spec);
-      gl.uniform4fv(u.uAmp, spec.amp);
-      gl.uniform1f(u.uSwimMode, spec.mode);
-      gl.uniform1f(u.uGloss, spec.gloss);
-      gl.uniform1f(u.uBumpiness, spec.bump ?? 0.85);
-      gl.uniform1f(u.uSat, this.look.sat * (spec.vivid || 1));
-      gl.uniform2f(u.uPuff, spec.ball ? f.puff || 0 : 0, spec.ball || 0.3);
-      gl.uniform3fv(u.uRoot, model.roots);
-      [[gl.TEXTURE1, model.skin], [gl.TEXTURE2, model.orm], [gl.TEXTURE5, model.bump]].forEach(([unit, texture]) => {
-        gl.activeTexture(unit);
-        gl.bindTexture(gl.TEXTURE_2D, texture);
-      });
-      gl.bindBuffer(gl.ARRAY_BUFFER, model.vbo);
-      this._attribute(prog.a.aPoint, 3, 40, 0);
-      this._attribute(prog.a.aNormal, 3, 40, 12);
-      this._attribute(prog.a.aUv, 2, 40, 24);
-      this._attribute(prog.a.aLimb, 2, 40, 32);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, model.ebo);
+      const shoals = new Map();
+      for (let i = run.length - 1; i >= 0; i--) {      // nearest first: what it hides is never shaded
+        const f = run[i];
+        if (!shoals.has(f.sp)) shoals.set(f.sp, []);
+        shoals.get(f.sp).push([f, this.slab + i]);
+      }
+      this.slab += run.length;
 
+      this._use(prog);
       gl.enable(gl.DEPTH_TEST);
       gl.frontFace(gl.CCW);
-      gl.depthRange(1 - (this.slab + 1) / DEPTH_SLABS, 1 - this.slab / DEPTH_SLABS);
-      this.slab++;
-      gl.drawElements(gl.TRIANGLES, model.count, model.indexType, 0);
+      for (const [key, shoal] of shoals) {
+        const model = this.models.get(key), spec = model.spec;
+        gl.bindVertexArray(model.vao);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, model.skin);
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, model.orm);
+        gl.activeTexture(gl.TEXTURE5);
+        gl.bindTexture(gl.TEXTURE_2D, model.bump);
+        gl.uniform4fv(u.uAmp, spec.amp);
+        gl.uniform4fv(u.uPec, spec.pec);
+        gl.uniform1f(u.uSwimMode, spec.mode);
+        gl.uniform1f(u.uGloss, spec.gloss);
+        gl.uniform1f(u.uBumpiness, spec.bump ?? 0.85);
+        gl.uniform1f(u.uGlow, spec.glow ?? 1);
+        gl.uniform1f(u.uSat, this.look.sat * (spec.vivid || 1));
+        gl.uniform2f(u.uPuff, 0, spec.ball || 0.3);
+        gl.uniform3fv(u.uRoot, model.roots);
+        for (const [f, slab] of shoal) {
+          this._pose(u, f, spec);
+          if (spec.ball) gl.uniform2f(u.uPuff, f.puff || 0, spec.ball);
+          if (spec.glint) gl.uniform1f(u.uGloss, spec.gloss * (1 + spec.glint * (f.frenzy || 0) * (0.5 + 0.5 * Math.sin(this.time * 9 + f.id * 2.4))));
+          gl.depthRange(1 - (slab + 1) / DEPTH_SLABS, 1 - slab / DEPTH_SLABS);
+          gl.drawElements(gl.TRIANGLES, model.count, model.indexType, 0);
+        }
+      }
+      gl.bindVertexArray(null);
       gl.depthRange(0, 1);
       gl.disable(gl.DEPTH_TEST);
-      this._release(prog);
+    }
+
+    // A body has mass: its nose rises and dips no faster than its length allows. The slope of a path is unknown
+    // while a fish faces the viewer, so without this it would snap to its new pitch as it comes out of the turn.
+    // A fish on the hook or in a charge is thrown about as hard as it likes.
+    _steady(fish, dt) {
+      const seen = this.attitude, now = this.frame;
+      for (const f of fish) {
+        if (f.id < 0) continue;                 // bait hangs on the line
+        const last = seen.get(f.id);
+        if (last && last.sp === f.sp && now - last.frame < 30) {
+          const len = Math.min(400, f.size), free = Math.min(1, (f.frenzy || 0) * 5);
+          const top = lerp(1.5, 0.6, len / 400) * dt, step = (f.pitch - last.pitch) * (1 - Math.exp(-dt / (0.06 + len / 1100)));
+          f.pitch = lerp(last.pitch + Math.max(-top, Math.min(top, step)), f.pitch, free);
+        }
+        seen.set(f.id, { sp: f.sp, pitch: f.pitch, frame: now });
+      }
+      if (now % 600 === 0) for (const [id, a] of seen) if (now - a.frame > 60) seen.delete(id);
     }
 
     // ---------------------------------------------------------------- particles
@@ -2548,17 +2730,24 @@
       this._attribute(prog.a.aPoint, 4, 0, 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, (N + 1) * 2);
       this._release(prog);
-      const e = N - 2;                       // the sinker rides on the line just above the hook
-      const ex = px[N] - px[e], ey = py[N] - py[e], el = Math.hypot(ex, ey) || 1;
-      this.lineEnd = [ex / el, ey / el];
+      // The sinker rides on the line 27 units above the hook, also where the line is slack and curls.
+      let e = N, left = 27;
+      while (e > 1) {
+        const piece = Math.hypot(px[e] - px[e - 1], py[e] - py[e - 1]);
+        if (piece >= left) break;
+        left -= piece;
+        e--;
+      }
+      const share = left / (Math.hypot(px[e] - px[e - 1], py[e] - py[e - 1]) || 1);
+      this.sinker = [lerp(px[e], px[e - 1], share), lerp(py[e], py[e - 1], share)];
     }
 
     _tackle(rig, t) {
       if (rig.lure === "dry_fly") return this._rings(rig, t);
       if (rig.st === "BROKE_OFF" || rig.lure === "streamer_fly") return [];
-      const [ux, uy] = this.lineEnd || [0, 1];
+      const [sx, sy] = this.sinker || [rig.x, rig.y - 27];
       const glint = 0.45 + 0.55 * Math.max(0, Math.sin(t * 5.3)) ** 3;
-      const out = [rig.x - ux * 27, rig.y - uy * 27, 4.6, 6.4, 4, 1, 0, rig.z];
+      const out = [sx, sy, 4.6, 6.4, 4, 1, 0, rig.z];
       out.push(rig.x, rig.y - 1, 11, 11, 5, glint * (rig.bait ? 0.95 : 0.55), 0, rig.z);
       return out;
     }
