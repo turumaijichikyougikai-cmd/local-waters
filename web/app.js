@@ -12,8 +12,6 @@
   // Inside the iPhone app (?ios=1) the controls are native: this page is the picture, the sound and the messenger.
   // ?server= then names the aquarium to show, while the page itself always comes from the phone.
   const IOS = params.get("ios") === "1";
-  const LOWMEM = params.get("lowmem") === "1";
-  const MAX_DPR = LOWMEM ? 1.25 : 2;
   const SERVER = IOS && /^https?:\/\/[^/]+/.test(params.get("server") || "") ? params.get("server").replace(/\/+$/, "") : "";
   const bridge = IOS ? window.webkit?.messageHandlers?.iosBridge : null;
   const tell = message => { bridge?.postMessage(message); };
@@ -521,7 +519,7 @@
     if (++slow.n < 120) return;
     const mean = slow.sum / slow.n;
     slow.sum = slow.n = 0;
-    if (mean > 1 / 42 && renderer.quality > (LOWMEM ? 0.50 : 0.55)) renderer.quality = Math.max(LOWMEM ? 0.50 : 0.55, renderer.quality * 0.85);
+    if (mean > 1 / 42 && renderer.quality > 0.55) renderer.quality = Math.max(0.55, renderer.quality * 0.85);
   }
 
   let lastTs = performance.now();
@@ -532,7 +530,7 @@
     for (const key in meta?.species_names) renderer.ensureSprite(key);
     if (meta?.lure) renderer.ensureSprite(meta.lure);
     if (snapshots[snapshots.length - 1]?.game) for (const key of ["aoriika", "streamer_fly"]) renderer.ensureSprite(key);   // the player's tackle where nobody else fishes
-    renderer.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, MAX_DPR));
+    renderer.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2));
     const scene = sceneAt(clock.time(dt), dt);
     if (meta) audio.updateScene(scene, meta);
     if (IOS && meta) aimCamera(scene, dt);

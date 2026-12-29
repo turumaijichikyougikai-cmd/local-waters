@@ -12,8 +12,7 @@
   const Y_SURF = -240.0;
   const NEAR3D = 600.0;
   const FAR3D = 9500.0;
-  const LOWMEM = /(?:[?&])lowmem=1(?:&|$)/.test(location.search);
-  const SHADOW_SIZE = LOWMEM ? 1024 : 2048;
+  const SHADOW_SIZE = 2048;
   const MAX_SWIMMERS = 24;
 
   const Z_A = (FAR3D + NEAR3D) / (FAR3D - NEAR3D);
@@ -71,8 +70,8 @@
   // Builds column-major orthographic matrix mapping P -> clip xyz in [-1, 1], with -1 nearest sun.
   function makeLightVP(center, halfX, halfY, halfZ) {
     const fwd = [-SUN_DIR[0], -SUN_DIR[1], -SUN_DIR[2]]; // along sun rays (increasing = deeper in shadow)
-    const right = norm3(cross3([0, 0, 1], fwd));
-    const up = cross3(fwd, right);
+    const right = norm3(cross3(fwd, [0, 0, 1]));
+    const up = cross3(right, fwd);
     const tx = -dot3(right, center) / halfX;
     const ty = -dot3(up, center) / halfY;
     const tz = -dot3(fwd, center) / halfZ;
@@ -84,8 +83,8 @@
     ]);
   }
 
-  // Shared GLSL snippet exported so BODY_VS / BODY_FS / PARTICLE_* share the exact same projection & optics.
-  const SHARED_GLSL = `
+  // Split vertex-safe projection (PROJECT_GLSL) from fragment optics calling lin() (WATER_OPTICS_GLSL).
+  const PROJECT_GLSL = `
     const float FOCAL3D = ${FOCAL.toFixed(1)};
     const float X0_3D = ${X0.toFixed(1)};
     const float Y0_3D = ${Y0.toFixed(1)};
@@ -95,18 +94,26 @@
     const float Z_A = ((FAR3D + NEAR3D) / (FAR3D - NEAR3D));
     const float Z_B = ((-2.0 * FAR3D * NEAR3D) / (FAR3D - NEAR3D));
     uniform vec3 uCam3D;
-    vec4 project3D(vec3 P, out vec2 wScreen, out float dZ) {
+    vec4 project3D(vec3 P, vec4 view, out vec2 wScreen, out float dZ) {
       vec3 eye = vec3(X0_3D + uCam3D.x, Y0_3D + uCam3D.y, uCam3D.z);
       vec3 rel = P - eye;
       dZ = max(NEAR3D + 20.0, rel.z);
       wScreen = vec2(eye.x, eye.y) + rel.xy * (FOCAL3D / dZ);
-      vec2 c = (wScreen - uView.xy) / uView.zw;
+      vec2 c = (wScreen - view.xy) / view.zw;
       return vec4((c.x * 2.0 - 1.0) * dZ, (1.0 - c.y * 2.0) * dZ, Z_A * dZ + Z_B, dZ);
     }
+  `;
+
+  const WATER_OPTICS_GLSL = `
+    const float FOCAL3D = ${FOCAL.toFixed(1)};
+    const float X0_3D = ${X0.toFixed(1)};
+    const float Y0_3D = ${Y0.toFixed(1)};
+    const float Y_SURF_3D = ${Y_SURF.toFixed(1)};
+    uniform vec3 uCam3D;
     vec3 water3D(vec3 P, vec3 scatter, vec3 sun, vec3 ambient) {
       float depthBelow = clamp((P.y - Y_SURF_3D) / 2100.0, 0.0, 1.0);
-      vec3 deep = (scatter * scatter) * vec3(0.42, 0.62, 0.68);
-      vec3 shallow = (scatter * scatter) * 1.65 + (sun * sun) * 0.08 + (ambient * ambient) * 0.09;
+      vec3 deep = lin(scatter) * vec3(0.42, 0.62, 0.68);
+      vec3 shallow = lin(scatter) * 1.65 + lin(sun) * 0.08 + lin(ambient) * 0.09;
       return mix(shallow, deep, pow(depthBelow, 0.72));
     }
     vec3 submerge3D(vec3 c, vec3 P, vec3 scatter, vec3 sun, vec3 ambient, float murk) {
@@ -127,7 +134,7 @@
     float sampleShadow3D(vec4 sc) {
       vec3 p = sc.xyz * 0.5 + 0.5;
       if (p.x < 0.01 || p.x > 0.99 || p.y < 0.01 || p.y > 0.99 || p.z < 0.0 || p.z > 1.0) return 1.0;
-      float bias = 0.0026;
+      float bias = 0.0032;
       float texel = 1.0 / ${SHADOW_SIZE}.0;
       float s = 0.0;
       s += step(p.z - bias, texture2D(uShadowMap, p.xy + vec2(-1.4, -1.4) * texel).r);
@@ -217,14 +224,14 @@
     varying float vRock;
     varying vec4 vShadow;
     varying vec2 vWorld;
-    ${SHARED_GLSL}
+    ${PROJECT_GLSL}
     void main() {
       vPos3D = aPos;
       vNormal = normalize(aNormal);
       vRock = aRock;
       vShadow = uLightVP * vec4(aPos, 1.0);
       float dZ;
-      gl_Position = project3D(aPos, vWorld, dZ);
+      gl_Position = project3D(aPos, uView, vWorld, dZ);
     }
   `;
 
@@ -238,7 +245,7 @@
     uniform vec3 uScatter, uSun, uAmbient, uGrade;
     uniform float uCaustic, uMurk, uBio, uSat, uTime3D;
     uniform sampler2D uRockAlb, uRockNR, uSandAlb, uSandNR;
-    ${SHARED_GLSL}
+    ${WATER_OPTICS_GLSL}
     vec4 triTex(sampler2D tex, vec3 P, vec3 w, float scale) {
       vec4 cx = texture2D(tex, P.yz * scale);
       vec4 cy = texture2D(tex, P.xz * scale);
@@ -284,13 +291,17 @@
       // Living projected caustics on rock/sand, crisply extinguished inside 3D kelp/fish shadows!
       float cNet = caustics(vPos3D.xz * vec2(0.85, 0.72) + N.xz * 24.0, uWebShift);
       float lit = smoothstep(0.10, 0.78, -N.y) * sh;
-      col += (albedo * 1.15 + 0.025) * sun * cNet * lit * uCaustic * 4.4;
+      vec3 baseAlb = mix(sCol * vec3(0.46, 0.50, 0.44), rCol * vec3(0.68, 0.70, 0.68), rockMix) * borderAO;
+      baseAlb = mix(vec3(dot(baseAlb, vec3(0.30, 0.55, 0.15))), baseAlb, uSat * 0.90);
+      col = baseAlb * (amb * mix(0.26, 0.68, sky) * borderAO + sun * wrap * 0.72 * mix(0.20, 1.0, sh));
+      col += (baseAlb * 1.15 + 0.012) * sun * cNet * lit * uCaustic * 0.88;
       col *= 1.0 - 0.14 * lit * uCaustic;
 
       // Subtle wet sheen on shallow ridges
       vec3 H = normalize(L + V);
       float nh = max(0.0, dot(N, H));
-      col += sun * pow(nh, mix(10.0, 48.0, 1.0 - rough)) * mix(0.05, 0.24, 1.0 - rough) * sh;
+      col += sun * pow(nh, mix(10.0, 48.0, 1.0 - rough)) * mix(0.03, 0.14, 1.0 - rough) * sh;
+      col = col / (1.0 + col * 0.30);
 
       // Distant subtle bioluminescent benthic microbes in night/biolum mode
       if (uBio > 0.0) {
@@ -319,7 +330,7 @@
     varying vec2 vUv;
     varying vec4 vShadow;
     varying vec2 vWorld;
-    ${SHARED_GLSL}
+    ${PROJECT_GLSL}
     void main() {
       // glTF Y-up (+X right, +Y up, +Z toward viewer) -> metric (X right, Y down, D away)
       vec3 local = vec3(aPos.x * uPropScale.x, aPos.y * uPropScale.y, aPos.z * uPropScale.z);
@@ -337,7 +348,7 @@
         return;
       }
       float dZ;
-      gl_Position = project3D(P, vWorld, dZ);
+      gl_Position = project3D(P, uView, vWorld, dZ);
     }
   `;
 
@@ -351,7 +362,7 @@
     uniform vec3 uScatter, uSun, uAmbient, uGrade;
     uniform float uCaustic, uMurk, uBio, uSat, uPropBaseY;
     uniform sampler2D uSkin, uOrm, uBump, uRockAlb;
-    ${SHARED_GLSL}
+    ${WATER_OPTICS_GLSL}
     void main() {
       vec3 N0 = normalize(vNormal);
       vec3 baked = lin(texture2D(uSkin, vUv).rgb);
@@ -365,10 +376,14 @@
                  + lin(texture2D(uRockAlb, vPos3D.xz * 0.0032).rgb) * triW.y
                  + lin(texture2D(uRockAlb, vPos3D.xy * 0.0032).rgb) * triW.z;
       vec3 albedo = baked * mix(vec3(1.0), micro * 2.1, 0.28);
+      // Convert bright green studio moss to deep wet cold-Pacific olive-brown-slate rock biofilm
+      float moss = smoothstep(0.008, 0.055, albedo.g - max(albedo.r, albedo.b) * 0.88);
+      float mLum = dot(albedo, vec3(0.30, 0.55, 0.15));
+      albedo = mix(albedo, vec3(mLum) * vec3(0.50, 0.48, 0.34), moss * 0.94);
       // Grounding contact AO right where prop meets seabed!
-      float hAbove = clamp((uPropBaseY - vPos3D.y) / 140.0, 0.0, 1.0);
-      ao *= mix(0.45, 1.0, smoothstep(0.0, 1.0, hAbove));
-      albedo = mix(vec3(dot(albedo, vec3(0.30, 0.55, 0.15))), albedo, uSat * 0.96);
+      float hAbove = clamp((uPropBaseY - vPos3D.y) / 170.0, 0.0, 1.0);
+      ao *= mix(0.36, 1.0, smoothstep(0.0, 1.0, hAbove));
+      albedo = mix(vec3(dot(albedo, vec3(0.30, 0.55, 0.15))), albedo, uSat * 0.88);
 
       vec3 b = texture2D(uBump, vUv).xyz * 2.0 - 1.0;
       vec3 px = dFdx(vPos3D), py = dFdy(vPos3D);
@@ -387,18 +402,19 @@
       vec3 wCol = water3D(vPos3D, uScatter, uSun, uAmbient);
       vec3 tint = mix(vec3(1.0), wCol / max(max(wCol.r, wCol.g), max(wCol.b, 0.002)), 0.22) * 1.08;
       vec3 sun = lin(uSun) * tint, amb = lin(uAmbient) * tint;
-      vec3 light = amb * mix(0.28, 0.74, sky) * ao + sun * wrap * 0.86 * mix(0.24, 1.0, sh) * mix(0.6, 1.0, ao);
+      vec3 light = amb * mix(0.24, 0.66, sky) * ao + sun * wrap * 0.72 * mix(0.20, 1.0, sh) * mix(0.55, 1.0, ao);
       vec3 col = albedo * light;
 
       float cNet = caustics(vPos3D.xz * vec2(0.95, 0.80) + N.xz * 20.0, uWebShift);
       float lit = smoothstep(0.05, 0.72, -N.y) * sh * ao;
-      col += (albedo * 1.2 + 0.025) * sun * cNet * lit * uCaustic * 4.5;
+      col += (albedo * 1.15 + 0.012) * sun * cNet * lit * uCaustic * 0.85;
 
       vec3 H = normalize(L + V);
       float nh = max(0.0, dot(N, H));
-      col += sun * pow(nh, mix(10.0, 52.0, 1.0 - rough)) * mix(0.05, 0.26, 1.0 - rough) * sh * ao;
+      col += sun * pow(nh, mix(10.0, 52.0, 1.0 - rough)) * mix(0.04, 0.18, 1.0 - rough) * sh * ao;
       float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.6) * smoothstep(0.0, 0.7, -N.y);
-      col += (wCol * 1.2 + amb * 0.14) * rim * 0.45 * ao;
+      col += (wCol * 1.1 + amb * 0.12) * rim * 0.36 * ao;
+      col = col / (1.0 + col * 0.28);
 
       if (uBio > 0.0) {
         // Subtle pink/cyan fluorescence on coralline algae patches under biolum night lighting!
@@ -417,15 +433,18 @@
     uniform vec4 uSwimPos[${MAX_SWIMMERS}]; // xyz metric + influence radius
     uniform vec4 uSwimVel[${MAX_SWIMMERS}]; // vx, vy, vz metric + active weight
     vec3 kelpSway(vec3 root, float h, float phase) {
-      float flex = pow(clamp(h, 0.0, 1.0), 1.45);
+      float flex = pow(clamp(h, 0.0, 1.0), 1.35);
+      // Natural organic helical vine curve so stipes never look like rigid vertical poles!
+      float vineX = sin(h * 3.8 + phase) * 68.0 * sin(h * 2.4 + 0.3) + sin(h * 1.7 + phase * 1.3) * 44.0 * flex;
+      float vineZ = cos(h * 3.3 + phase * 0.8) * 52.0 * flex;
       // Pacific groundswell arching steadily + lazy orbital surge.
-      float surgeX = sin(uTime3D * 0.62 + root.x * 0.0014 + root.z * 0.0011 + phase) * 105.0
-                   + sin(uTime3D * 1.28 + h * 3.1 + phase * 1.7) * 28.0;
-      float surgeZ = cos(uTime3D * 0.48 + root.z * 0.0013 - root.x * 0.0009 + phase) * 58.0;
-      // Floating surface canopy bend near top 25%
-      float canopy = smoothstep(0.72, 1.0, h);
-      float driftX = canopy * (185.0 + 70.0 * sin(uTime3D * 0.35 + phase));
-      vec3 off = vec3((surgeX + driftX) * flex, canopy * 42.0, surgeZ * flex);
+      float surgeX = sin(uTime3D * 0.62 + root.x * 0.0014 + root.z * 0.0011 + phase) * 115.0
+                   + sin(uTime3D * 1.28 + h * 3.4 + phase * 1.7) * 32.0;
+      float surgeZ = cos(uTime3D * 0.48 + root.z * 0.0013 - root.x * 0.0009 + phase) * 64.0;
+      // Floating surface canopy bend near top 28%
+      float canopy = smoothstep(0.68, 1.0, h);
+      float driftX = canopy * (230.0 + 85.0 * sin(uTime3D * 0.35 + phase));
+      vec3 off = vec3(vineX + (surgeX + driftX) * flex, canopy * 52.0, vineZ + surgeZ * flex);
       // Real-time 3D wake parting around passing mermaid, seals, salmon, and sardine bait balls!
       vec3 cur = vec3(root.x + off.x, root.y - h * (root.y - Y_SURF_3D), root.z + off.z);
       for (int i = 0; i < ${MAX_SWIMMERS}; i++) {
@@ -446,7 +465,7 @@
   `;
 
   // Instanced 3D Kelp Stipes (smooth 6-sided tapered tubes anchored on rock ridges)
-  const STIPE_VS = `
+  const STIPE_VS = PROJECT_GLSL + KELP_SWAY_GLSL + `
     attribute vec3 aTube;      // x: cos(theta), y: sin(theta), z: height fraction h (0..1)
     attribute vec4 aInst;      // root X, root Y, root D, radius base
     attribute vec4 aMeta;      // topHeight, phase, bendScale, seed
@@ -458,8 +477,6 @@
     varying vec4 vShadow;
     varying vec2 vWorld;
     varying float vH;
-    ${SHARED_GLSL}
-    ${KELP_SWAY_GLSL}
     void main() {
       float h = aTube.z;
       vH = h;
@@ -479,7 +496,7 @@
       vShadow = uLightVP * vec4(P, 1.0);
       if (uShadowPass > 0.5) { gl_Position = vShadow; return; }
       float dZ;
-      gl_Position = project3D(P, vWorld, dZ);
+      gl_Position = project3D(P, uView, vWorld, dZ);
     }
   `;
 
@@ -492,17 +509,17 @@
     uniform vec4 uView;
     uniform vec3 uScatter, uSun, uAmbient, uGrade;
     uniform float uMurk, uBio;
-    ${SHARED_GLSL}
+    ${WATER_OPTICS_GLSL}
     void main() {
       vec3 N = normalize(vNormal);
       vec3 L = normalize(vec3(${SUN_DIR[0].toFixed(4)}, ${SUN_DIR[1].toFixed(4)}, ${SUN_DIR[2].toFixed(4)}));
       float sh = sampleShadow3D(vShadow);
-      vec3 baseCol = mix(vec3(0.045, 0.036, 0.008), vec3(0.145, 0.095, 0.018), vH);
+      vec3 baseCol = mix(vec3(0.068, 0.056, 0.012), vec3(0.185, 0.128, 0.022), vH);
       vec3 wCol = water3D(vPos3D, uScatter, uSun, uAmbient);
-      vec3 light = lin(uAmbient) * mix(0.28, 0.72, clamp(-N.y * 0.5 + 0.5, 0.0, 1.0))
-                 + lin(uSun) * clamp(dot(N, L) * 0.6 + 0.4, 0.0, 1.0) * 0.78 * mix(0.32, 1.0, sh);
+      vec3 light = lin(uAmbient) * mix(0.32, 0.78, clamp(-N.y * 0.5 + 0.5, 0.0, 1.0))
+                 + lin(uSun) * clamp(dot(N, L) * 0.6 + 0.4, 0.0, 1.0) * 0.85 * mix(0.38, 1.0, sh);
       vec3 col = baseCol * light;
-      col += baseCol * lin(uSun) * 0.35 * pow(max(0.0, -dot(N, L)), 1.6) * vH;
+      col += baseCol * lin(uSun) * 0.55 * pow(max(0.0, -dot(N, L)), 1.4) * (0.4 + 0.6 * vH);
       if (uBio > 0.0) col += vec3(0.04, 0.24, 0.22) * uBio * 0.22;
       col = submerge3D(col * lin(uGrade), vPos3D, uScatter, uSun, uAmbient, uMurk);
       OUT = vec4(disp(col), 1.0);
@@ -510,7 +527,7 @@
   `;
 
   // Instanced 3D Corrugated Kelp Blades + Pneumatocyst Gas Bladders (textured with kelp_frond_atlas.png)
-  const BLADE_VS = `
+  const BLADE_VS = PROJECT_GLSL + KELP_SWAY_GLSL + `
     attribute vec3 aBlade;     // x: across (-0.5..0.5), y: along (0..1), z: arch curl
     attribute vec4 aBInst;     // root X, root Y, root D, blade length
     attribute vec4 aBMeta;     // h along stipe, stipeHeight, stipePhase, bladeAzimuth
@@ -524,8 +541,6 @@
     varying vec4 vShadow;
     varying vec2 vWorld;
     varying float vAlong;
-    ${SHARED_GLSL}
-    ${KELP_SWAY_GLSL}
     void main() {
       vec3 root = aBInst.xyz;
       float len = aBInst.w;
@@ -538,14 +553,15 @@
       float w = len * aBShape.x;
       float swell = sin(uTime3D * 1.45 + stipePh * 2.1 + v * 4.4 + aBShape.y);
       float ripple = sin(uTime3D * 2.35 + v * 7.8 + u * 3.0 + aBShape.y * 1.7);
-      // Outward float direction gently biases with Pacific surge (+X canopy lean)
-      vec3 outDir = normalize(vec3(cos(az) + 0.45 + 0.25 * smoothstep(0.68, 1.0, h), 0.16 * (1.0 - h) - 0.12 * h, sin(az)));
+      // Outward float direction sweeps upward and gracefully downstream with the current (not flat umbrellas!)
+      float canopyH = smoothstep(0.62, 1.0, h);
+      vec3 outDir = normalize(vec3(cos(az) * 0.68 + 0.65 + 0.55 * canopyH, -0.58 + 0.52 * canopyH + 0.22 * sin(aBShape.y), sin(az) * 0.68));
       vec3 up = vec3(0.0, -1.0, 0.0);
-      vec3 side = normalize(cross(outDir, up));
+      vec3 side = normalize(cross(outDir, abs(outDir.y) > 0.92 ? vec3(0.0, 0.0, 1.0) : up));
       vec3 perp = normalize(cross(side, outDir));
 
-      float arch = len * (0.14 * sin(v * 3.14159) + 0.09 * v * v * swell + 0.03 * v * ripple);
-      float twist = (v * 0.58 * sin(aBShape.y) + 0.22 * swell * v);
+      float arch = len * (0.20 * sin(v * 3.14159) + 0.14 * v * v * swell + 0.045 * v * ripple);
+      float twist = (v * 0.95 * sin(aBShape.y) + 0.30 * swell * v);
       vec3 sRot = side * cos(twist) + perp * sin(twist);
       vec3 pRot = perp * cos(twist) - side * sin(twist);
 
@@ -560,7 +576,7 @@
       vShadow = uLightVP * vec4(P, 1.0);
       if (uShadowPass > 0.5) { gl_Position = vShadow; return; }
       float dZ;
-      gl_Position = project3D(P, vWorld, dZ);
+      gl_Position = project3D(P, uView, vWorld, dZ);
     }
   `;
 
@@ -575,7 +591,7 @@
     uniform vec3 uScatter, uSun, uAmbient, uGrade;
     uniform float uCaustic, uMurk, uBio, uSat, uTime3D, uShadowPass;
     uniform sampler2D uFrond;
-    ${SHARED_GLSL}
+    ${WATER_OPTICS_GLSL}
     void main() {
       vec4 tex = texture2D(uFrond, vUv);
       if (tex.a < 0.34) discard;
@@ -585,23 +601,24 @@
       vec3 L = normalize(vec3(${SUN_DIR[0].toFixed(4)}, ${SUN_DIR[1].toFixed(4)}, ${SUN_DIR[2].toFixed(4)}));
       vec3 eye = vec3(X0_3D + uCam3D.x, Y0_3D + uCam3D.y, uCam3D.z);
       vec3 V = normalize(eye - vPos3D);
-      vec3 albedo = lin(tex.rgb) * vec3(1.06, 0.96, 0.72);
-      albedo = mix(vec3(dot(albedo, vec3(0.30, 0.55, 0.15))), albedo, uSat * 1.06);
+      vec3 albedo = lin(tex.rgb) * vec3(1.18, 0.92, 0.38);
+      albedo = mix(vec3(dot(albedo, vec3(0.30, 0.55, 0.15))), albedo, uSat * 1.24);
 
       float sh = sampleShadow3D(vShadow);
       vec3 wCol = water3D(vPos3D, uScatter, uSun, uAmbient);
       vec3 sun = lin(uSun), amb = lin(uAmbient);
       float nl = clamp(dot(N, L), 0.0, 1.0);
-      vec3 front = albedo * (amb * 0.42 + sun * (0.28 + 0.72 * nl) * mix(0.36, 1.0, sh));
+      vec3 front = albedo * (amb * 0.36 + sun * (0.24 + 0.76 * nl) * mix(0.30, 1.0, sh));
 
       // Subsurface golden-amber backlight: sun shining *through* translucent kelp lamina!
-      float back = pow(clamp(dot(-V, L), 0.0, 1.0), 1.8) * 0.85 + clamp(-dot(N, L), 0.0, 1.0) * 0.55;
-      vec3 trans = albedo * vec3(1.55, 1.15, 0.40) * (sun * back * 1.25 * mix(0.42, 1.0, sh) + wCol * 0.95);
+      float back = pow(clamp(dot(-V, L), 0.0, 1.0), 1.8) * 0.95 + clamp(-dot(N, L), 0.0, 1.0) * 0.65;
+      vec3 trans = albedo * vec3(1.85, 1.18, 0.22) * (sun * back * 1.45 * mix(0.38, 1.0, sh) + wCol * 0.52);
       // Wet cuticle caustics & specular sheen
       float cNet = caustics(vPos3D.xz * 0.9 + vPos3D.y * 0.25, uWebShift);
       vec3 H = normalize(L + V);
-      float spec = pow(max(0.0, dot(N, H)), 24.0) * 0.28 * sh;
-      vec3 col = front + trans * (0.48 + 0.52 * vAlong) + sun * (cNet * 0.22 * sh + spec);
+      float spec = pow(max(0.0, dot(N, H)), 24.0) * 0.24 * sh;
+      vec3 col = front + trans * (0.45 + 0.55 * vAlong) + sun * (cNet * 0.16 * sh + spec);
+      col = col / (1.0 + col * 0.26);
 
       if (uBio > 0.0) {
         float rim = pow(1.0 - abs(dot(N, V)), 2.5);
@@ -614,7 +631,7 @@
   `;
 
   // Overhead 3D Gerstner Ocean Surface Mesh with true Snell's Window & Total Internal Reflection!
-  const SURF_VS = `
+  const SURF_VS = PROJECT_GLSL + `
     attribute vec2 aGrid;      // 0..1 across X and D
     uniform vec4 uView;
     uniform float uTime3D;
@@ -622,7 +639,6 @@
     varying vec3 vPos3D;
     varying vec3 vNormal;
     varying vec2 vWorld;
-    ${SHARED_GLSL}
     float waveH(vec2 p) {
       float t = uTime3D;
       float h = sin(p.x * 0.0028 + p.y * 0.0014 - t * 1.35) * 44.0
@@ -649,7 +665,7 @@
       vNormal = normalize(vec3(-(hx - h0) / 42.0, 1.0, -(hz - h0) / 42.0));
       vPos3D = P;
       float dZ;
-      gl_Position = project3D(P, vWorld, dZ);
+      gl_Position = project3D(P, uView, vWorld, dZ);
     }
   `;
 
@@ -660,7 +676,7 @@
     uniform vec4 uView, uWebShift;
     uniform vec3 uScatter, uSun, uAmbient, uGrade;
     uniform float uMurk, uBio, uTime3D;
-    ${SHARED_GLSL}
+    ${WATER_OPTICS_GLSL}
     void main() {
       vec3 N = normalize(vNormal);
       vec3 eye = vec3(X0_3D + uCam3D.x, Y0_3D + uCam3D.y, uCam3D.z);
@@ -686,14 +702,15 @@
   `;
 
   // 3D Volumetric Cathedral God-Ray Shafts aligned directly to SUN_DIR and drifting across the 3D kelp canopy!
-  const SHAFT_VS = `
+  const SHAFT_VS = PROJECT_GLSL + `
     attribute vec2 aQuad;      // x: across (-0.5..0.5), y: 0 top surface .. 1 bottom
     attribute vec4 aShaft;     // top X, top D, width, tiltPhase
     uniform vec4 uView;
+    uniform mat4 uLightVP;
     varying vec2 vUv;
     varying vec3 vPos3D;
     varying vec2 vWorld;
-    ${SHARED_GLSL}
+    varying vec4 vShadow;
     void main() {
       float w = aShaft.z;
       vec3 top = vec3(aShaft.x, Y_SURF_3D, aShaft.y);
@@ -703,15 +720,17 @@
       vec3 P = top + rayDir * (aQuad.y * len) + vec3(aQuad.x * w * (1.0 + aQuad.y * 0.65), 0.0, 0.0);
       vPos3D = P;
       vUv = vec2(aQuad.x + 0.5, aQuad.y);
+      vShadow = uLightVP * vec4(P, 1.0);
       float dZ;
-      gl_Position = project3D(P, vWorld, dZ);
+      gl_Position = project3D(P, uView, vWorld, dZ);
     }
   `;
 
-  const SHAFT_FS = COMMON + `
+  const SHAFT_FS = COMMON + SHADOW_SAMPLE_GLSL + `
     varying vec2 vUv;
     varying vec3 vPos3D;
     varying vec2 vWorld;
+    varying vec4 vShadow;
     uniform vec3 uCam3D, uRay;
     uniform float uTime3D;
     void main() {
@@ -719,7 +738,8 @@
       float ribbon = 0.55 + 0.45 * sin(vUv.x * 16.0 + uTime3D * 0.45 + vPos3D.z * 0.004);
       float fall = smoothstep(0.0, 0.08, vUv.y) * exp(-vUv.y * 2.15) * smoothstep(1.0, 0.65, vUv.y);
       float flicker = 0.72 + 0.28 * sin(uTime3D * 0.8 + vPos3D.x * 0.003);
-      float a = edgeX * edgeX * ribbon * fall * flicker * 0.82;
+      float sh = sampleShadow3D(vShadow);
+      float a = edgeX * edgeX * ribbon * fall * flicker * 0.82 * mix(0.22, 1.0, sh);
       vec3 c = uRay * vec3(1.15, 1.25, 0.95) * a * 1.45;
       OUT = vec4(max(c, 0.0), 0.0); // additive blending for luminous volumetric light shafts
     }
@@ -729,21 +749,21 @@
   // Coordinates are in metric space (X right, Y seated flush on terrainMetricY, D away).
   // Kept coherent with C++ kKelpRocks so crawlers/flatfish rest on real 3D rock shelves!
   const PROP_SPECS = [
-    // Foreground reef rock shelves (z ≈ 0.86..0.94 -> D ≈ 1540..1690)
-    { asset: "kelp_boulder_b", wx: 680,  z: 0.90, sx: 460, sy: 250, sz: 380, yaw: 0.18, sink: 48 },   // spock shelf 1
-    { asset: "kelp_boulder_a", wx: 1200, z: 0.88, sx: 360, sy: 330, sz: 340, yaw: 1.42, sink: 58 },   // spock cluster
-    { asset: "kelp_boulder_b", wx: 2050, z: 0.91, sx: 440, sy: 240, sz: 370, yaw: -0.22, sink: 46 },  // scotty left shelf
-    { asset: "kelp_boulder_b", wx: 2740, z: 0.89, sx: 460, sy: 260, sz: 390, yaw: 0.35, sink: 52 },   // scotty right shelf
-    { asset: "kelp_boulder_b", wx: 3560, z: 0.90, sx: 470, sy: 290, sz: 410, yaw: -0.15, sink: 56 },  // picard canyon ledge
-    { asset: "kelp_boulder_a", wx: 4110, z: 0.86, sx: 410, sy: 390, sz: 370, yaw: 2.15, sink: 68 },   // picard right boulder
+    // Foreground reef rock shelves (z ≈ 0.86..0.94 -> D ≈ 1540..1690) — seated deeply into seabed sand!
+    { asset: "kelp_boulder_a", wx: 680,  z: 0.90, sx: 480, sy: 290, sz: 440, yaw: 0.18, sink: 86 },   // spock shelf 1
+    { asset: "kelp_boulder_a", wx: 1200, z: 0.88, sx: 390, sy: 350, sz: 360, yaw: 1.82, sink: 92 },   // spock cluster
+    { asset: "kelp_boulder_a", wx: 2050, z: 0.91, sx: 460, sy: 270, sz: 420, yaw: -0.62, sink: 82 },  // scotty left shelf
+    { asset: "kelp_boulder_a", wx: 2740, z: 0.89, sx: 480, sy: 285, sz: 430, yaw: 2.35, sink: 88 },   // scotty right shelf
+    { asset: "kelp_boulder_a", wx: 3560, z: 0.90, sx: 510, sy: 320, sz: 460, yaw: -0.15, sink: 112 }, // picard canyon ledge
+    { asset: "kelp_boulder_a", wx: 4110, z: 0.86, sx: 440, sy: 410, sz: 400, yaw: 2.15, sink: 118 },  // picard right boulder
 
     // Hero 3D natural rock arches (fish & mermaid genuinely swim BEHIND & UNDER them in hardware Z!)
-    { asset: "kelp_arch",      wx: 2390, z: 0.65, sx: 1120, sy: 760, sz: 620, yaw: 0.08, sink: 70 },  // scotty centerpiece arch
-    { asset: "kelp_arch",      wx: 3880, z: 0.60, sx: 980,  sy: 720, sz: 580, yaw: -0.16, sink: 82 }, // picard canyon arch
+    { asset: "kelp_arch",      wx: 2390, z: 0.65, sx: 1120, sy: 760, sz: 620, yaw: 0.08, sink: 95 },  // scotty centerpiece arch
+    { asset: "kelp_arch",      wx: 3880, z: 0.60, sx: 980,  sy: 720, sz: 580, yaw: -0.16, sink: 110 }, // picard canyon arch
 
     // Mid-ground boulders & kelp holdfast ridges (z ≈ 0.50..0.76 -> D ≈ 1860..2650)
     { asset: "kelp_boulder_a", wx: 240,  z: 0.72, sx: 540, sy: 440, sz: 480, yaw: 0.75, sink: 80 },
-    { asset: "kelp_boulder_b", wx: 1020, z: 0.64, sx: 620, sy: 340, sz: 500, yaw: 2.55, sink: 70 },
+    { asset: "kelp_boulder_a", wx: 1020, z: 0.64, sx: 620, sy: 350, sz: 540, yaw: 2.55, sink: 70 },
     { asset: "kelp_spire",     wx: 1460, z: 0.56, sx: 560, sy: 1020, sz: 480, yaw: 0.52, sink: 110 },
     { asset: "kelp_boulder_a", wx: 1840, z: 0.62, sx: 520, sy: 410, sz: 460, yaw: 1.92, sink: 78 },
     { asset: "kelp_boulder_a", wx: 3040, z: 0.66, sx: 560, sy: 430, sz: 490, yaw: -0.95, sink: 80 },
@@ -754,7 +774,7 @@
     { asset: "kelp_spire",     wx: 180,  z: 0.36, sx: 1150, sy: 1950, sz: 900, yaw: 0.90, sink: 190 },
     { asset: "kelp_boulder_a", wx: 820,  z: 0.32, sx: 1100, sy: 760,  sz: 920, yaw: 2.10, sink: 150 },
     { asset: "kelp_spire",     wx: 1580, z: 0.28, sx: 1080, sy: 1750, sz: 880, yaw: -0.60, sink: 180 },
-    { asset: "kelp_boulder_b", wx: 2220, z: 0.30, sx: 1380, sy: 620,  sz: 960, yaw: 0.14, sink: 120 },
+    { asset: "kelp_boulder_a", wx: 2220, z: 0.30, sx: 1380, sy: 680,  sz: 1020, yaw: 0.94, sink: 130 },
     { asset: "kelp_spire",     wx: 2880, z: 0.26, sx: 1260, sy: 2100, sz: 980, yaw: 1.75, sink: 200 },
     { asset: "kelp_boulder_a", wx: 3650, z: 0.34, sx: 1020, sy: 820,  sz: 890, yaw: -1.35, sink: 160 },
     { asset: "kelp_spire",     wx: 4320, z: 0.29, sx: 1340, sy: 2250, sz: 1020, yaw: 0.30, sink: 210 },
@@ -835,6 +855,7 @@
         shaft: this._prog(SHAFT_VS, SHAFT_FS),
       };
       this._buildShadowFBO();
+      this.dummyShadowTex = this._blankTex([255, 255, 255, 255]);
       this._buildSurfaceMesh();
       this._buildShaftMesh();
       this._buildStipeGeometry();
@@ -874,8 +895,8 @@
       const verts = new Float32Array((NX + 1) * (NZ + 1) * 7);
       const posAt = (ix, iz) => {
         const u = ix / NX, v = iz / NZ;
-        const D = lerp(1360.0, 8400.0, v * v);
-        const halfSpan = 2850.0 + D * 0.68;
+        const D = lerp(1080.0, 8400.0, v * v);
+        const halfSpan = 3400.0 + D * 0.72;
         const X = X0 + (u - 0.5) * 2.0 * halfSpan;
         return [X, terrainMetricY(X, D, canyonX0, canyonX1), D];
       };
@@ -1054,14 +1075,14 @@
           const maxH = Y - Y_SURF;
           const h = maxH * lerp(0.86, 1.02, hash(seed * 4.3));
           const ph = hash(seed * 5.7) * TAU;
-          const rad = lerp(11.5, 20.5, hash(seed * 7.1)) * clamp(D / 2200, 0.78, 1.35);
+          const rad = lerp(4.8, 9.2, hash(seed * 7.1)) * clamp(D / 2200, 0.78, 1.32);
           stInst.push(X, Y, D, rad);
           stMeta.push(h, ph, lerp(0.85, 1.18, hash(seed * 9.3)), seed);
 
-          const blades = 16 + Math.floor(hash(seed * 11.7) * 6);
+          const blades = 20 + Math.floor(hash(seed * 11.7) * 8);
           for (let b = 0; b < blades; b++) {
-            const frac = lerp(0.11, 0.99, b / (blades - 1));
-            const bLen = lerp(195, 345, Math.sin(frac * Math.PI * 0.85) * 0.75 + 0.25 * hash(seed * 13.1 + b)) * clamp(D / 2400, 0.85, 1.25);
+            const frac = lerp(0.10, 0.99, Math.pow(b / (blades - 1), 0.85)); // denser near sunlit canopy!
+            const bLen = lerp(175, 385, Math.sin(frac * Math.PI * 0.82) * 0.70 + 0.30 * hash(seed * 13.1 + b)) * clamp(D / 2350, 0.82, 1.25);
             const az = b * 2.39996 + ph; // golden-angle phyllotaxis!
             const wRatio = lerp(0.24, 0.36, hash(seed * 19.3 + b));
             const tiltPh = hash(seed * 23.7 + b) * TAU;
@@ -1123,7 +1144,7 @@
           sandNR: this._texFromImg(sandNR, true),
           frond: this._texFromImg(frond, false),
         };
-        const names = ["kelp_arch", "kelp_boulder_a", "kelp_boulder_b", "kelp_spire"];
+        const names = ["kelp_arch", "kelp_boulder_a", "kelp_spire"];
         await Promise.all(names.map(async name => {
           const res = await fetch(`assets/env/${name}.glb`);
           if (!res.ok) throw new Error(`missing ${name}.glb (${res.status})`);
@@ -1226,7 +1247,7 @@
       if (u.uCaustic) gl.uniform1f(u.uCaustic, sh.uCaustic);
       if (u.uMurk) gl.uniform1f(u.uMurk, sh.uMurk);
       if (u.uBio) gl.uniform1f(u.uBio, sh.uBio);
-      if (u.uRay) gl.uniform3fv(u.uRay, sh.uRay);
+      if (u.uRay) gl.uniform3fv(u.uRay, this.renderer.look.ray);
       if (u.uVeil) gl.uniform1f(u.uVeil, sh.uVeil);
       if (u.uCausticPhase) gl.uniform4fv(u.uCausticPhase, sh.uCausticPhase);
       if (u.uCausticPhaseB) gl.uniform4fv(u.uCausticPhaseB, sh.uCausticPhaseB);
@@ -1236,7 +1257,8 @@
       if (u.uSwimVel) gl.uniform4fv(u.uSwimVel, this.swimmerVel);
       if (u.uShadowMap) {
         gl.activeTexture(gl.TEXTURE7);
-        gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
+        // Never bind shadowTex while it is attached to shadowFBO (WebGL2 feedback loop = GL_INVALID_OPERATION 1282)!
+        gl.bindTexture(gl.TEXTURE_2D, shadowPass ? this.dummyShadowTex : this.shadowTex);
         gl.uniform1i(u.uShadowMap, 7);
       }
     }
@@ -1250,7 +1272,8 @@
         gl.uniform1i(u.uRockAlb, 3);
       }
       gl.frontFace(gl.CCW);
-      gl.enable(gl.CULL_FACE);
+      if (!shadowPass) gl.enable(gl.CULL_FACE);
+      else gl.disable(gl.CULL_FACE);
       for (const name of Object.keys(this.props)) {
         const asset = this.props[name];
         const items = this.propInstances.filter(p => p.asset === name);
@@ -1308,6 +1331,9 @@
       this.lightVP = lightVP;
 
       // Pass 1: 2048x2048 real 3D shadow map (rocks + kelp canopy + swimming fish/seal/mermaid!)
+      // Unbind shadowTex from texture unit 7 first so zero feedback-loop GL error occurs.
+      gl.activeTexture(gl.TEXTURE7);
+      gl.bindTexture(gl.TEXTURE_2D, this.dummyShadowTex);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFBO);
       gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
       gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -1394,7 +1420,8 @@
     }
   }
 
-  KelpWorld3D.SHARED_GLSL = SHARED_GLSL;
+  KelpWorld3D.PROJECT_GLSL = PROJECT_GLSL;
+  KelpWorld3D.WATER_OPTICS_GLSL = WATER_OPTICS_GLSL;
   KelpWorld3D.SHADOW_SAMPLE_GLSL = SHADOW_SAMPLE_GLSL;
   KelpWorld3D.simToMetric = simToMetric;
   KelpWorld3D.terrainMetricY = terrainMetricY;

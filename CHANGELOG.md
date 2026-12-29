@@ -2,6 +2,27 @@
 
 All notable changes to **Local Waters** are documented here.
 
+## [v4.1.0] — Pure Full-3D Polygon World Pilot (`kelp` / 昆布森) (2026-12-30)
+
+### Major Architecture Upgrade
+- **100% Pure Full-3D Polygon Underwater World (`web/world3d.js`, `kelp` habitat)**:
+  - Eliminated the 2D backdrop photograph and 2D depth cutout in `kelp` (`昆布森`), unifying seabed terrain, TRELLIS 2 rock/arch props, interactive giant kelp forest, overhead water surface, volumetric light shafts, and all 3D creatures inside **one shared Euclidean 3D frustum and hardware Z-buffer (`gl.DEPTH_TEST`)** with off-axis multi-monitor continuity across 3 Macs.
+  - Added subtle shared-clock diving parallax plus desktop pointer and mobile gyroscope 3D parallax (`cv-review compare` `68.03%` multi-depth parallax shift across frozen time).
+- **TRELLIS 2 Full-360° PBR Environment Assets (`web/assets/env/`, 8.6 MB total)**:
+  - `kelp_arch.glb` (9,497 tris), `kelp_boulder_a.glb` (7,500 tris), `kelp_spire.glb` (7,496 tris) canonicalized intact in Blender 5.2.1 (`kept=1/1`, zero pinholes).
+  - Seamless two-octave triplanar coastal granite & rippled ocean sand PBR textures (`kelp_rock_albedo.webp`, `kelp_rock_nr.png`, `kelp_sand_albedo.webp`, `kelp_sand_nr.png`) with dynamic `picard` portrait canyon drop tracking `cycle_order`.
+  - Botanical translucent golden-amber `Macrocystis pyrifera` frond RGBA atlas (`kelp_frond_atlas.png`) with corrugated bullations, serrated margins, and pear-shaped basal pneumatocyst gas bladder.
+- **Interactive 3D Giant Kelp Forest, Real 3D Shadows & Snell's Window**:
+  - 84 organic helical 3D stipes + 1,967 instanced corrugated backlit kelp blades swaying in Pacific groundswell and **physically parting in real 3D** around swimming creatures (`uSwimPos` / `uSwimVel[24]` for mermaid, seals, salmon, suzuki, sharks, and sardine bait balls).
+  - `2048×2048` `DEPTH_COMPONENT24` directional 3D shadow map with PCF soft shadows cast by rocks, kelp canopy, and swimming creatures onto the seabed, rock arches, and fish (zero feedback-loop errors via dedicated dummy shadow binding during shadow passes).
+  - Displaced overhead 3D Gerstner ocean wave ceiling with Snell's window & total internal reflection, plus 3D shadow-modulated volumetric god-ray curtains.
+- **Bug Fix**: Fixed `uRipple` (`vec4[4]`, length 16) inadvertently triggering `gl.uniformMatrix4fv` in `renderer.js::_use()`. Restored crisp interactive ripples across all 12 habitats with `gl.getError() === 0`.
+- **Synced C++20 Grounding**: Updated `kKelpGround`, `kKelpRocks`, and `kelp` upper swim bound (`{585, 585, 225}`) in `src/aquarium_server.cpp` to match `world3d.js`'s exact analytical heightfield and 3D boulder ledges.
+- **Verification**:
+  - Standalone & `AQUARIUM_EMBEDDED` C++20 builds: 0 warnings.
+  - Ego Lite WebGL2 QA: `gl.getError() === 0` across all 3 screens × 4 lightings + photo-habitat regressions (`reef`, `arctic`, `trench`); Retina DPR 2 (`2400×1552`) median `0.3ms`.
+  - OpenCV `cv-review`: `highlight_clip_pct: 0.0%`, `crushed_black_pct: 0.0%`, `grid_artifact_score: 5.69–6.13` (down from `20.00` on 2D photos), 3D parallax diff `68.03%`.
+
 ## [v4.0.0] — 12 3D Worlds, 69 Full-3D Species & 12 Scene-Reactive Hydrophone Soundscapes (2026-12-30)
 
 ### Major Additions

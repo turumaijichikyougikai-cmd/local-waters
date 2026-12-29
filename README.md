@@ -1,12 +1,31 @@
-# Local Waters v4.0 — みんなで地元の水中世界を作ろう（12の世界 × 全69種フル3D × 生シーン連動ハイドロフォン音響）
+# Local Waters v4.1 — みんなで地元の水中世界を作ろう（フル3Dポリゴン空間パイロット「昆布森」× 12の世界 × 全69種フル3D）
 
 **あなたの Mac（1台〜3台連結）や iPhone を、全69種フル360° PBR 3Dモデルと12の水中環境・12モードのハイドロフォン級・生シーン連動サラウンド音響が織りなす水中リアルワールドに変えるオープンソース・プロジェクト。**
 
-![Local Waters v4.0 — Giant Kelp Forest with 3D Mermaid, Salmon & 12-World Liquid Glass Controller](docs/images/v40_dock_12.jpg)
+![Local Waters v4.1 — 100% Pure Full-3D Polygon Giant Kelp Forest across 3 Synchronized Macs](docs/images/v41_kelp3d_wall.jpg)
 
-依存ライブラリ一切なしの **C++20 サーバー（60Hz 物理・イワシ玉渦・水質・釣り）** と **ネイティブ WebGL2 3D GLB レンダラー（全69種 GPU 骨格変形＋36背景 AI 地形深度マップ遮蔽＋透過ヒレ・発光シェーダー）**、さらに **12モード生シーン連動ハイドロフォン音響** と **上部 macOS Liquid Glass コントローラー** を搭載。
+依存ライブラリ一切なしの **C++20 サーバー（60Hz 物理・イワシ玉渦・水質・釣り）** と **ネイティブ WebGL2 3D ワールド＆GLB レンダラー（統一3D視錐台＋実影マップ＋全69種 GPU 骨格変形）**、さらに **12モード生シーン連動ハイドロフォン音響** と **上部 macOS Liquid Glass コントローラー** を搭載。
 
 > **Open-source community project (MIT):** Build and share full-3D underwater worlds from your own local rivers, mangrove estuaries, rocky shores, kelp forests, coral reefs, nocturnal seas, hydrothermal vents, polar ice leads, and prehistoric oceans — running on a single Mac or synchronized seamlessly across multiple Macs over LAN at up to 120fps.
+
+## v4.1.0 の突破 — 100% フル3Dポリゴン世界パイロット（`kelp` / 昆布森）
+
+「2D背景写真の上を3Dの魚が走る（絵の中にポリゴン）」違和感を根絶するため、フラグシップの **`昆布森 (kelp)`** で 2D 背景写真・2D 深度マスクを完全廃止し、**100% フル3Dポリゴン空間（ポリゴンの中にポリゴン）** を新規実装しました（`web/world3d.js`）。他11水辺はそのまま残っており、上部バー1クリックで即座に比較できます。
+
+- **統一3D視錐台・共有ハードウェア Z バッファ（3台オフアクシス同期）**: 3D海底・岩・アーチ・巨大昆布・水面・全3D生物を単一の 3D 空間と `gl.DEPTH_TEST` に統合。共有クロックによる緩やかな潜水視差＋マウス/ジャイロ視差で、手前の岩と奥の海食塔が本物の 3D 視差でズレます。
+- **TRELLIS 2 フル360° PBR 3D 環境プロップ（`web/assets/env/*.glb`）**: 天然石アーチ（`kelp_arch.glb`・9,497 tris）、玄武岩ボルダー（`kelp_boulder_a.glb`・7,500 tris）、柱状海食塔（`kelp_spire.glb`・7,496 tris）を配置。魚や人魚姫が本物の 3D 岩アーチの後ろ・下をくぐり、イセエビやヒトデが岩棚の上に接地します。
+- **シームレス トライプラナー PBR 海底＆動的キャニオン**: 2オクターブのトライプラナー岩・波紋砂テクスチャ＋法線・粗さマップ。`picard` 縦画面の位置に動的に追従する海底キャニオンドロップ（`並順` 切替対応）。
+- **泳ぎに反応して物理的にかき分けられる 3D ジャイアントケルプ森**: 84本の柔軟な 3D 茎＋1,967枚の波打つ `Macrocystis` 立体葉（気胞付き・黄金アンバーの透過逆光シェーディング）。うねりで揺れるだけでなく、人魚姫・アザラシ・サケ・イワシ玉が通過するとリアルタイムで 3D に分かれます。
+- **2048×2048 実 3D シャドウマップ＆スネルの窓 3D 水面＋体積ゴッドレイ**: 岩・昆布・魚すべてが 3D 影を落とし、波紋砂と岩肌に柔らかい PCF 影とコースティクスを投影。頭上には 3D ゲルストナー波面（スネルの窓）と 3D 太陽光シャフトが揺れます。
+- **検証結果**: 全3画面×4照明＋回帰3水辺（`reef`/`arctic`/`trench`）で WebGL2 `gl.getError() === 0`、Retina DPR 2（`2400×1552`）中央値 `0.3ms`、`cv-review` 白飛び `0.0%`・黒潰れ `0.0%`・格子ノイズ `5.69`（2D背景 `20.00` から大幅低減）・視差比較 `68.03%` 変化。
+
+![Kelp 3D Arch, Shadows & Mermaid](docs/images/v41_kelp3d_scotty.jpg)
+![Kelp 3D Sunset Volumetric Rays](docs/images/v41_kelp3d_sunset.jpg)
+![Kelp 3D Vertical Portrait Cathedral & Snell's Window](docs/images/v41_kelp3d_picard.jpg)
+
+---
+
+![Local Waters v4.0 — Giant Kelp Forest with 3D Mermaid, Salmon & 12-World Liquid Glass Controller](docs/images/v40_dock_12.jpg)
 
 ![Iriomote Mangrove Estuary — 3D Barramundi, Chinu, Bora, Puffer & Mangrove Crabs](docs/images/v40_mangrove_roots.jpg)
 ![Giant Kelp Forest Cathedral — 3D Mermaid Princess, Salmon, Seals & Sardines](docs/images/v40_kelp_forest.jpg)
