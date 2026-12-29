@@ -13,7 +13,7 @@
   const GRID_U = 32;
   const GRID_V = 12;
   const TAU = Math.PI * 2;
-  const MODE = { CARANGIFORM: 0, RAJIFORM: 1, CHELONIAN: 2, GLIDER: 3, CEPHALOPOD: 4, CETACEAN: 5, PLESIOSAUR: 6 };
+  const MODE = { CARANGIFORM: 0, RAJIFORM: 1, CHELONIAN: 2, GLIDER: 3, CEPHALOPOD: 4, CETACEAN: 5, PLESIOSAUR: 6, MERMAID: 7 };
 
   // thick: half body width / length.  amp: head and tail sweep, waves along the body, envelope power.
   // pec: pectoral fin root u, v, radius, flutter.  gloss: wet-scale highlight.  beat: cruising tail-beat Hz.
@@ -69,6 +69,9 @@
     // coil: the squid's rig turned round. The shell behind u = pec.x is rigid, the arms ahead of it stream out.
     ammonite:      { mode: 4, thick: 0.150, amp: [0.000, 0.00, 1.0, 1.0], pec: [0.60, 0.050, 0, 1],       gloss: 0.42, beat: 0.40, lap: 0.20, flex: 0 },
     xiphactinus:   { mode: 0, thick: 0.090, amp: [0.008, 0.125, 5.4, 2.40], pec: [0.70, 0.78, 0.09, 0.018], gloss: 0.92, beat: 1.45, lap: 0.20 },
+    // The mermaid kicks like a freediver with a monofin: slow, from the ribs down. amp: unused, sweep of the flukes,
+    // wave number, envelope power, all measured from the ribs instead of the snout.
+    mermaid:       { mode: 7, thick: 0.070, amp: [0.000, 0.096, 4.7, 1.55], pec: [0, 0, 0.1, 0],          gloss: 0.50, beat: 0.48, lap: 0.20, bank: 0.42 },
   };
 
   // Colours are display-space; the shaders square them into approximate linear light.
@@ -80,7 +83,10 @@
   // fore / hind: the pair of flippers whose outermost point lies between x0 and x1; reach is the distance
   // over the skin from there to the shoulder.  amp, lift, gloss, vivid (colour strength): override SPECIES.  bump: relief strength.
   // glow: how much light passes through thin fins and edges (1 = fish).  bank: roll into a turn, which makes scales flash.
+  // hair: where trailing hair lies: x of its loose ends and of the hairline, lowest y, distance over the skin from the scalp to a loose lock.
   const MODELS_3D = {
+    // The princess, at home in every habitat. fore: her arms, from the hands to the shoulders.
+    mermaid:       { fore: [0.04, 0.20, 0.29], hair: [0.20, 0.42, 0.030, 0.17], bump: 0.50, gloss: 0.50, vivid: 1.02, glow: 0.55 },
     // Pelagic ocean (all 3 cetaceans in full 3D)
     blue_whale:    { fore: [0.04, 0.24, 0.16], bump: 0.40, gloss: 0.32, glow: 0.12 },
     orca:          { fore: [0.15, 0.32, 0.13], bump: 0.35, glow: 0.12 },
@@ -655,7 +661,7 @@
         p.y += neck * 0.010 * sin(uPhase + 0.8);
         along = p.x - aMesh.x;
         up = p.y - 0.010 * sin(uPhase - 0.5) * g;
-      } else if (uSwimMode > 5.5) {
+      } else if (uSwimMode > 5.5 && uSwimMode < 6.5) {
         // Plesiosaur: four wings fly it through the water, the hind pair half a beat behind; the neck snakes ahead.
         vec2 p = vec2(aMesh.x, up);
         float g = mix(0.50, 1.0, clamp(uSpeedNorm, 0.0, 1.2));
@@ -696,7 +702,7 @@
         float edge = smoothstep(0.45, 1.0, abs(v - 0.5) * 2.0);
         lat += edge * mantle * uPec.z * sin(15.0 * s - 3.0 * uPhase);
         up += edge * mantle * uPec.z * 0.30 * sin(15.0 * s - 3.0 * uPhase + 1.2);
-      } else if (uSwimMode > 4.5 && uSwimMode < 5.5) {
+      } else if ((uSwimMode > 4.5 && uSwimMode < 5.5) || uSwimMode > 6.5) {
         // Flippers steer: they sweep slowly at the shoulder, half a beat behind the tail.
         vec2 d = vec2(aMesh.x - uPec.x, (v - uPec.y) * aspect);
         float blade = smoothstep(0.55, 0.95, v) * smoothstep(uPec.z, 0.0, abs(d.x)) * uPec.w;
@@ -743,7 +749,7 @@
 
       vec3 p, f, u, o;
       float ds = (s - PIVOT) / 12.0;
-      if (uSwimMode > 4.5 && uSwimMode < 5.5) {
+      if ((uSwimMode > 4.5 && uSwimMode < 5.5) || uSwimMode > 6.5) {
         // Vertical stroke plus a sideways lean into the turn, walked along the spine in three dimensions.
         vec3 joint = vec3(0.0);
         for (int i = 0; i < 12; i++) {
@@ -910,6 +916,8 @@
     uniform vec4 uPec;         // species-specific fin / cephalopod parameters
     uniform vec2 uPuff;        // 3D pufferfish inflation: 0 slim .. 1 ball; target radius
     uniform float uSpeedNorm, uFrenzy, uSwimMode, uYaw, uPitch, uRoll, uTilt;
+    uniform vec4 uSway;        // slow phases of the shared clock
+    varying vec2 vLimb;        // aLimb, for the skin
     varying vec2 vTex;
     varying vec2 vWorld;
     varying vec3 vNormal;
@@ -928,7 +936,73 @@
       return root + d;
     }
 
+    // The mermaid. Everything ahead of the ribs is the still point her eyes need; the kick begins below them and
+    // grows as it runs down the spine into the flukes.
+    const float RIBS = 0.24;
+    float kick(float s, float gain) {
+      float d = max(s - RIBS, 1e-4), e = pow(d / (1.0 - RIBS), uAmp.w);
+      float w = uAmp.z * s - uPhase;
+      float slope = uAmp.y * gain * e * (uAmp.w / d * sin(w) + uAmp.z * cos(w));
+      // The flukes are a hydrofoil on a soft hinge: they feather a quarter beat behind the stroke.
+      return -atan(slope) + smoothstep(0.79, 0.96, s) * 0.36 * gain * sin(uAmp.z - uPhase - 1.45);
+    }
+    float lean(float s) { return -uBend * 1.25 * max(0.0, s - RIBS); }
+
+    vec3 mermaid(vec3 p) {
+      float arm = aLimb.x, hair = aLimb.y, side = p.z < 0.0 ? -1.0 : 1.0;
+      float effort = clamp(uSpeedNorm, 0.0, 1.4), gain = mix(0.34, 1.0, smoothstep(0.1, 1.0, effort)) + 0.25 * max(0.0, effort - 1.0);
+      float calm = 1.0 - smoothstep(0.35, 1.05, effort);
+
+      // Arms: at rest they drift open and scull, never quite in step; under way they are drawn in along the body.
+      if (arm > 0.0) {
+        float slow = side > 0.0 ? uSway.z : uSway.z + 1.9, drift = side > 0.0 ? uSway.y : uSway.y + 0.8;
+        float lag = 0.75 * arm;                                      // the hand follows the shoulder
+        vec3 root = uRoot[0], d = vec3(p.x, p.y, p.z * side) - root;
+        float shoulder = smoothstep(0.0, 0.34, arm), elbow = smoothstep(0.42, 0.72, arm);
+        float open = calm * (0.24 + 0.20 * sin(slow - lag)) + 0.05 * sin(uPhase - 1.2 - lag);
+        float raise = calm * (0.16 + 0.22 * sin(drift - lag)) - (1.0 - calm) * 0.02 + 0.04 * sin(uPhase - 2.0 - lag);
+        float reach = calm * (0.10 + 0.16 * sin(slow + 1.3 - lag)) - (1.0 - calm) * 0.26 + 0.05 * sin(uPhase - 0.6 - lag);
+        d.xy = turn(d.xy, reach * shoulder + (0.10 + 0.12 * sin(drift + 0.9)) * calm * elbow);
+        d.zy = turn(d.zy, raise * shoulder);
+        d.xz = turn(d.xz, (0.10 - open - side * uBend * 0.18) * shoulder + (0.10 + 0.10 * sin(slow - 0.9)) * calm * elbow);
+        p = root + d;
+        p.z *= side;
+      }
+
+      // Hair: weightless, so it lifts, opens into a halo when she slows, and lets slow waves run out to its ends.
+      if (hair > 0.0) {
+        float w = hair * hair, l = 0.43 - p.x, own = p.z * 17.0 + p.y * 9.0;
+        p.y += hair * (0.012 + 0.020 * calm) + w * (0.016 * sin(15.0 * l - uPhase) + 0.012 * sin(19.0 * l - 2.0 * uSway.x + own * 0.6) + 0.004 * sin(31.0 * l - 3.0 * uSway.y - own));
+        p.z += w * (0.015 * sin(13.0 * l - uPhase + 1.4) + 0.013 * sin(18.0 * l - 2.0 * uSway.w + own * 0.7)) + p.z * w * (0.10 + 0.30 * calm);
+        p.x -= w * 0.012 * (1.0 + sin(uPhase - 0.8));
+      }
+
+      // The head looks where she is going and takes the scalp along; loose hair is left behind in the turn.
+      float head = smoothstep(0.330, 0.425, p.x + 0.35 * max(0.0, p.y - 0.06)) * (1.0 - arm);
+      head = mix(head, 1.0 - 0.75 * hair, smoothstep(0.0, 0.25, hair));
+      p.xz = vec2(0.345, 0.0) + turn(p.xz - vec2(0.345, 0.0), uBend * 0.42 * head);
+      p.xy = vec2(0.345, 0.045) + turn(p.xy - vec2(0.345, 0.045), head * (0.035 * sin(uPhase - 1.0) * gain - 0.55 * uPitch));   // she keeps her eyes on the horizon
+      p.z += uBend * 0.075 * hair * hair;
+
+      // Hang the rest on the spine. An arm belongs to the shoulder it grows from, loose hair to the head.
+      float s = mix(0.5 - p.x, RIBS - 0.02, max(smoothstep(0.0, 0.05, arm), smoothstep(0.0, 0.30, hair)));
+      if (s <= RIBS) return p - vec3(0.5 - PIVOT, 0.0, 0.0);
+      float along = p.x - (0.5 - s), ds = (s - RIBS) / 12.0;
+      vec3 joint = vec3(PIVOT - RIBS, 0.0, 0.0);
+      for (int i = 0; i < 12; i++) {
+        float q = RIBS + (float(i) + 0.5) * ds, a = kick(q, gain), b = lean(q);
+        joint -= vec3(cos(a) * cos(b), sin(a), cos(a) * sin(b)) * ds;
+      }
+      // The thin outer blades give way to the water, each by as much as it is far from the keel.
+      p.y += smoothstep(0.82, 0.93, s) * p.z * p.z * 3.4 * gain * cos(uAmp.z - uPhase - 0.35);
+      float a = kick(s, gain), b = lean(s);
+      return joint + vec3(cos(a) * cos(b), sin(a), cos(a) * sin(b)) * along
+                   + vec3(-sin(a) * cos(b), cos(a), -sin(a) * sin(b)) * p.y
+                   + vec3(-sin(b), 0.0, cos(b)) * p.z;
+    }
+
     vec3 swim(vec3 p) {
+      if (uSwimMode > 6.5) return mermaid(p);
       float left = p.z < 0.0 ? 1.0 : 0.0, mirror = 1.0 - 2.0 * left;
       float gain = mix(0.30, 1.0, clamp(uSpeedNorm, 0.0, 1.0)) + 0.30 * max(0.0, uSpeedNorm - 1.0);
       gain *= 1.0 + 0.55 * uFrenzy;
@@ -938,7 +1012,7 @@
       bool glider = uSwimMode > 2.5 && uSwimMode < 3.5;
       bool cephalopod = uSwimMode > 3.5 && uSwimMode < 4.5;
       bool cetacean = uSwimMode > 4.5 && uSwimMode < 5.5;
-      bool plesiosaur = uSwimMode > 5.5;
+      bool plesiosaur = uSwimMode > 5.5 && uSwimMode < 6.5;
       float fore = aLimb.x, hind = aLimb.y;
 
       // Rajiform (Manta ray): wide horizontal wings roll outward from midline and backward along the chord.
@@ -1078,6 +1152,7 @@
       vBody = p;
       vTex = aUv;
       vThin = aThin;
+      vLimb = aLimb;
       vPlace = vec2(0.5 - aPoint.x, 0.5 - 0.5 * aNormal.y);
 
       // The same mild perspective and eye-level tilt as the photographs.
@@ -1095,13 +1170,15 @@
     varying vec3 vNormal, vBody;
     varying vec2 vPlace;
     varying float vThin;
+    varying vec2 vLimb;
     uniform sampler2D uSkin, uOrm, uBump;
+    uniform float uMermaid, uFade;      // 1 for the mermaid; how much of her is here
     uniform vec3 uPos, uSun, uAmbient;
     uniform float uCaustic, uBio, uGloss, uGround, uSat, uTilt, uBumpiness, uGlow;
     uniform vec4 uSway, uWebShift;
 
     // Tangent-space relief without stored tangents: the frame comes from screen derivatives.
-    vec3 bumped(vec3 N) {
+    vec3 bumped(vec3 N, float strength) {
       vec3 b = texture2D(uBump, vTex, 0.9).xyz * 2.0 - 1.0;
       vec3 px = dFdx(vBody), py = dFdy(vBody);
       vec2 tx = dFdx(vTex), ty = dFdy(vTex);
@@ -1110,18 +1187,115 @@
       float size = max(dot(T, T), dot(B, B));
       if (size <= 0.0) return N;
       // Slivers in the atlas hold extreme slopes that only suit the original surface; let them fade out.
-      b.xy *= uBumpiness * smoothstep(0.30, 0.80, b.z);
+      b.xy *= strength * smoothstep(0.30, 0.80, b.z);
       return normalize((T * b.x - B * b.y) * inversesqrt(size) + N * max(b.z, 0.3));
+    }
+
+    // Two creatures in one: a woman's skin and hair, and below the waist the tail of something that has always lived here.
+    void princess(float far) {
+      vec3 photo = lin(texture2D(uSkin, vTex, far * 0.8 - 0.45).rgb), orm = texture2D(uOrm, vTex).rgb;
+      float s = vPlace.x, lum = dot(photo, vec3(0.30, 0.55, 0.15));
+      float arm = smoothstep(0.0, 0.05, vLimb.x);
+      float tail = smoothstep(0.335, 0.385, s) * (1.0 - arm);
+      float scales = max(tail, smoothstep(0.25, 0.70, orm.b) * (1.0 - arm));         // the bodice too
+      float hair = (1.0 - scales) * (1.0 - smoothstep(0.022, 0.060, lum)) * step(s, 0.36);
+      float flesh = (1.0 - scales) * (1.0 - hair);
+      float veil = smoothstep(0.80, 0.93, s) * tail;
+      float ao = mix(mix(0.62, 1.0, orm.r), mix(0.45, 1.0, orm.r), scales);
+
+      vec3 G = normalize(vNormal), N = bumped(G, uBumpiness * mix(1.0, 0.25, flesh));
+      vec3 V = normalize(vec3(0.0, uTilt, 1.0)), L = normalize(vec3(-0.22, 0.90, 0.38));
+      float facing = clamp(dot(G, V), 0.0, 1.0), nl = dot(N, L), sky = N.y * 0.5 + 0.5;
+      float nv = clamp(dot(N, V), 0.0, 1.0), rimward = 1.0 - max(nv, facing);
+      vec3 water = surroundings(vWorld);
+      vec3 tint = mix(vec3(1.0), water / max(max(water.r, water.g), max(water.b, 0.001)), 0.16) * 1.10;
+      vec3 sun = lin(uSun) * tint, ambient = lin(uAmbient) * tint;
+      vec2 fall = vec2(vWorld.x * 1.15, vWorld.y * 0.60 + vBody.z * uPos.z * 1.15) + N.xy * 16.0;
+      float net = caustics(fall, uWebShift);
+      float day = clamp(dot(sun, vec3(0.33)) * 1.15, 0.0, 1.0);
+
+      // --- tail: mother-of-pearl over sea green ---
+      // The photo only gives the scales, measured against their own surroundings; the hue runs from a dark back to a pale belly.
+      float near_ = dot(lin(texture2D(uSkin, vTex, 3.6).rgb), vec3(0.30, 0.55, 0.15));
+      float hip = scales * smoothstep(0.285, 0.325, s);
+      float grain = mix(0.55, clamp(0.5 + 1.05 * (lum - near_) / (near_ + 0.06), 0.0, 1.0), hip), belly = smoothstep(0.42, -0.62, G.y);
+      vec3 deep = vec3(0.004, 0.070, 0.078), mid = vec3(0.022, 0.270, 0.225), pearl = vec3(0.60, 0.66, 0.54);
+      vec3 green = mix(mix(deep, mid, 0.30 + 0.70 * grain), mix(mid, pearl, 0.35 + 0.65 * grain), 0.04 + 0.62 * belly + 0.26 * smoothstep(0.55, 0.95, grain));
+      vec3 nacre = 0.5 + 0.5 * cos(6.2832 * (vec3(0.02, 0.36, 0.52) + 0.95 * rimward + 0.42 * N.y + 0.9 * s) + 2.2 * (grain - 0.5));
+      nacre = mix(vec3(0.18, 0.78, 0.62), mix(vec3(0.26, 0.74, 0.88), vec3(1.20, 0.62, 0.50), nacre.r), nacre.g);   // emerald, aquamarine, rose gold
+      vec3 fin = mix(photo * vec3(1.06, 0.98, 1.00), mix(mid * 1.4, vec3(0.66, 0.46, 0.44), smoothstep(0.84, 0.98, s)), 0.42);
+      vec3 bodice = mix(photo, mix(pearl, mid * 1.6, 0.35) * lum * 1.35, 0.62);
+      vec3 shell = mix(bodice, mix(mix(photo * 0.7, green, 0.90), fin, veil), hip);
+
+      vec3 albedo = mix(photo, shell, scales);
+      albedo = mix(vec3(dot(albedo, vec3(0.30, 0.55, 0.15))), albedo, uSat);
+
+      // --- light ---
+      float wrap = clamp(nl * 0.60 + 0.40, 0.0, 1.0);
+      vec3 light = ambient * mix(0.42, 0.78, sky) * ao + sun * wrap * 0.80 * mix(0.6, 1.0, ao);
+      light += ambient * vec3(0.95, 1.0, 0.92) * uGround * (1.0 - sky) * 0.45 * ao;
+      light += (ambient * 0.09 + water * 0.55) * (1.0 - 0.5 * sky) * uGlow * mix(1.0, 0.6, scales);
+      vec3 c = albedo * light;
+
+      // Blood under the skin: light that enters it comes out warmer and farther round, also on the shaded side.
+      vec3 round_ = clamp((vec3(nl) + vec3(0.62, 0.36, 0.26)) / vec3(1.62, 1.36, 1.26), 0.0, 1.0);
+      vec3 under = sun * round_ * 0.86 + ambient * (0.34 + 0.30 * sky) * vec3(1.16, 0.96, 0.90) + sun * vec3(0.30, 0.135, 0.085) * (1.0 - round_.g) * 0.55;
+      under += (ambient * 0.20 + sun * 0.16) * vec3(1.10, 0.95, 0.86) * facing;                     // what the bright water before her sends back
+      vec3 rosy = albedo * vec3(1.20, 1.02, 0.95);
+      c = mix(c, rosy * under * mix(0.80, 1.0, ao), flesh);
+      c += flesh * albedo * vec3(0.95, 0.42, 0.28) * sun * pow(rimward, 2.5) * (0.12 + 0.30 * smoothstep(-0.2, 0.6, nl));
+      c = mix(c, albedo * light * 1.25 + vec3(0.0020, 0.0032, 0.0042) * day, hair);
+
+      // Fluke: a veil with the bright water behind it.
+      float gauze = veil * mix(0.65, 1.0, vThin), behind = clamp(0.60 - 0.55 * nl, 0.0, 1.0);
+      c = mix(c, water * 1.15 + c * 0.25, 0.28 * gauze);
+      c += (mix(albedo, vec3(dot(albedo, vec3(0.33))), -0.3) * 0.9 + 0.03) * (sun * (0.12 + 0.55 * behind) + water * 1.6) * gauze * 0.62;
+
+      // Caustics play over shoulders, back and tail; softer on skin than on scales.
+      float lit = smoothstep(0.0, 0.70, N.y) * ao * mix(1.0, 0.55, far);
+      c += (albedo * 1.15 + 0.030) * sun * net * lit * uCaustic * (5.0 - 2.4 * flesh - 4.2 * hair);
+      c *= 1.0 - 0.16 * lit * uCaustic * (1.0 - 0.6 * flesh);
+
+      // Shine: wet skin barely, hair along its strands, scales like small mirrors.
+      vec3 H = normalize(L + V);
+      float nh = max(dot(N, H), 0.0), mirror = max(dot(reflect(-V, N), L), 0.0);
+      c += flesh * sun * (pow(nh, 14.0) * 0.050 + pow(nh, 60.0) * 0.060) * ao;
+      c += hair * sun * vec3(0.86, 0.92, 1.0) * (pow(nh, 12.0) * 0.016 + pow(nh, 44.0) * 0.050 * (0.6 + net)) * (0.4 + 0.6 * orm.r);
+      c += hair * (water * 0.45 + ambient * 0.05) * pow(rimward, 4.0) * (0.30 + 0.70 * sky);
+      float sheen = scales * (1.0 - 0.75 * veil);
+      c += sheen * sun * mix(vec3(0.90, 1.0, 0.98), nacre, 0.55) * (pow(nh, 16.0) * 0.12 + pow(nh, 70.0) * 0.34 * (0.5 + net) + pow(mirror, 10.0) * 0.06) * (0.25 + 0.75 * grain) * uGloss * 2.0 * ao;
+      c += scales * nacre * (ambient * 0.60 + water * 0.9) * (0.16 + 1.25 * pow(rimward, 1.5)) * (0.15 + 0.85 * grain) * mix(1.0, 0.45, veil) * mix(0.55, 1.0, tail) * ao;
+      c += mix(ambient, sun, 0.5) * vec3(0.62, 0.92, 1.0) * smoothstep(0.58, 0.97, rimward) * smoothstep(0.10, 0.80, N.y) * (0.12 + 0.26 * net * uCaustic) * (1.0 - 0.6 * flesh);
+
+      // The water takes red first. Eyes that have adapted to it give a familiar face some of that back.
+      c = mix(c, c * vec3(1.30, 1.06, 0.96), flesh * (0.5 + 0.5 * far));
+      c = submerge(c, water, far * mix(0.80, 0.70, flesh), vWorld);
+
+      if (uBio > 0.0) {
+        c *= 1.0 - (0.30 + 0.28 * scales) * uBio;
+        // Living light: pearl and cyan, breathing slowly from the waist into the veil and out along the hair.
+        float run = 0.5 + 0.5 * sin(s * 15.0 - uSway.w * 2.0), slow = 0.75 + 0.25 * sin(uSway.y + s * 4.0);
+        vec3 cyan = vec3(0.05, 0.62, 0.74), white = vec3(0.30, 0.84, 0.86), rose = vec3(0.66, 0.34, 0.62);
+        vec3 hue = mix(mix(cyan, white, run * 0.55), rose, 0.30 * smoothstep(0.4, 1.0, nacre.r) * scales);
+        float lace = scales * (1.0 - veil) * (0.05 + 0.50 * exp(-pow((grain - 0.42) / 0.20, 2.0)) * mix(0.35, 1.0, hip) + 0.95 * pow(rimward, 1.6));
+        float gown = veil * (0.30 + 0.55 * smoothstep(0.10, 0.60, lum) + 0.50 * pow(rimward, 1.5));
+        float halo = hair * (0.75 * pow(rimward, 3.0) + (0.03 + 0.14 * smoothstep(0.55, 0.95, sin(vLimb.y * 21.0 - uSway.w * 2.0) * 0.5 + 0.5)) * vLimb.y);
+        c += (hue * (lace * (0.45 + 0.75 * run * run) + gown * 0.95) + cyan * halo) * slow * uBio * mix(1.0, 0.6, far);
+        c += flesh * (albedo * vec3(0.30, 0.42, 0.44) * (0.35 + 0.65 * facing) * 0.55 + cyan * 0.20 * pow(rimward, 2.6)) * uBio;      // her own glow lights her face
+      }
+      float alpha = uFade * (1.0 - 0.26 * gauze * (1.0 - rimward));
+      OUT = vec4(disp(mix(water, c, 0.35 + 0.65 * uFade)) * alpha, alpha);
     }
 
     void main() {
       // A giant seen end-on reaches deep into the water: its far end is veiled more than its near end.
       float far = clamp((1.05 - uDepth) / 0.60 - vBody.z * uPos.z / 2600.0, 0.0, 1.0);
+      if (uMermaid > 0.5) { princess(far); return; }
       vec3 albedo = lin(texture2D(uSkin, vTex, far * 1.15 - 0.45).rgb);
       vec3 orm = texture2D(uOrm, vTex).rgb;
       float ao = mix(0.35, 1.0, orm.r), rough = clamp(orm.g, 0.12, 0.95);
 
-      vec3 G = normalize(vNormal), N = bumped(G);
+      vec3 G = normalize(vNormal), N = bumped(G, uBumpiness);
       vec3 V = normalize(vec3(0.0, uTilt, 1.0));
       float body = clamp(dot(G, V), 0.0, 1.0);        // 0 on the outline .. 1 facing us
       vec3 water = surroundings(vWorld);
@@ -1643,7 +1817,7 @@
 
   // Finds the flippers of a body and interleaves position, normal, uv and how far out on either pair a vertex
   // lies. Distance is measured over the skin, so a flipper never drags along the flank or shell it passes.
-  function rigBody({ position: P, normal: N, uv: T, indices }, make) {
+  function rigBody({ position: P, normal: N, uv: T, indices, images }, make) {
     const count = P.length / 3, vertices = new Float32Array(count * BODY_FLOATS), thin = membranes(P, N), roots = new Float32Array(6);
     const weld = new Int32Array(count), first = new Map();      // vertices split by uv seams count as one
     for (let i = 0; i < count; i++) {
@@ -1687,7 +1861,42 @@
       }
       if (ring) roots.set(root.map(v => v / ring), pair * 3);
     });
+    if (make.hair && images.base) {
+      const loose = looseHair({ position: P, uv: T, indices, images }, weld, make.hair);
+      for (let i = 0; i < count; i++) vertices[i * BODY_FLOATS + 9] = loose[i];
+    }
     return { vertices, roots };
+  }
+
+  // Hair is told from skin by its darkness. How freely a lock may drift is the way over its surface to the nearest
+  // skin: nothing at the hairline, face, neck and shoulders, most at the ends. So hair never pulls skin along.
+  function looseHair({ position: P, uv: T, indices, images }, weld, [end, line, low, reach]) {
+    const SIDE = 512, count = weld.length, canvas = document.createElement("canvas");
+    canvas.width = canvas.height = SIDE;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(images.base, 0, 0, SIDE, SIDE);
+    const px = ctx.getImageData(0, 0, SIDE, SIDE).data, light = new Float32Array(count), n = new Uint8Array(count);
+    const at = v => Math.min(SIDE - 1, Math.max(0, Math.floor(v * SIDE)));
+    for (let i = 0; i < count; i++) {
+      const k = (at(T[i * 2 + 1]) * SIDE + at(T[i * 2])) * 4;
+      light[weld[i]] += (px[k] * 0.30 + px[k + 1] * 0.55 + px[k + 2] * 0.15) / 255;
+      n[weld[i]]++;
+    }
+    const far = new Float64Array(count).fill(Infinity);
+    for (let i = 0; i < count; i++) if (weld[i] === i && light[i] / n[i] > 0.27) far[i] = 0;
+    for (let moved = true; moved;) {
+      moved = false;
+      for (let k = 0; k < indices.length; k++) {
+        const a = weld[indices[k]], b = weld[indices[k % 3 === 2 ? k - 2 : k + 1]];
+        if (far[a] === far[b] || Math.min(far[a], far[b]) > reach) continue;
+        const d = Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]);
+        if (far[a] + d < far[b]) { far[b] = far[a] + d; moved = true; }
+        else if (far[b] + d < far[a]) { far[a] = far[b] + d; moved = true; }
+      }
+    }
+    const step = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+    return Float32Array.from(weld, (w, i) => step(0.012, reach, far[w]) * step(line, end, P[i * 3]) * step(low, low + 0.03, P[i * 3 + 1]));
   }
 
   // How far through the body it is from each vertex to the skin on the other side, as 0 solid .. 1 membrane.
@@ -2230,6 +2439,7 @@
       this._particles(this._curtain(t));
       if (HABITATS[this.habitat].abyss) this._wake(t, scene.fish);
       if (this.habitat === "cretaceous") this._chase(t, scene.fish);
+      this._mermaidWake(t, scene.fish);
       this._particles(this._stir(t, rig, scene.bursts || []));
       this._particles(this._surge(t, scene.tank));
       this._screenPass(this.programs.air);
@@ -2384,7 +2594,7 @@
           gl.enable(gl.CULL_FACE);
           continue;
         }
-        gl.uniform1f(u.uOpacity, 1);
+        gl.uniform1f(u.uOpacity, spec.mode === MODE.MERMAID ? 1 - (f.puff || 0) : 1);
         // Far flank first. Back-face culling keeps each flank to the pixels it really covers.
         for (const side of cos >= 0 ? [-1, 1] : [1, -1]) {
           gl.frontFace(side > 0 ? gl.CW : gl.CCW);
@@ -2456,12 +2666,21 @@
         gl.uniform1f(u.uSat, this.look.sat * (spec.vivid || 1));
         gl.uniform2f(u.uPuff, 0, spec.ball || 0.3);
         gl.uniform3fv(u.uRoot, model.roots);
+        gl.uniform1f(u.uMermaid, spec.mode === MODE.MERMAID ? 1 : 0);
         for (const [f, slab] of shoal) {
           this._pose(u, f, spec);
+          if (spec.mode === MODE.MERMAID) gl.uniform1f(u.uFade, 1 - (f.puff || 0));      // she comes and goes softly
           if (spec.ball) gl.uniform2f(u.uPuff, f.puff || 0, spec.ball);
           if (spec.glint) gl.uniform1f(u.uGloss, spec.gloss * (1 + spec.glint * (f.frenzy || 0) * (0.5 + 0.5 * Math.sin(this.time * 9 + f.id * 2.4))));
           gl.depthRange(1 - (slab + 1) / DEPTH_SLABS, 1 - slab / DEPTH_SLABS);
+          if (spec.mode === MODE.MERMAID && f.puff > 0) {      // half dissolved: only her outermost skin may show
+            gl.colorMask(false, false, false, false);
+            gl.drawElements(gl.TRIANGLES, model.count, model.indexType, 0);
+            gl.colorMask(true, true, true, true);
+            gl.depthFunc(gl.LEQUAL);
+          }
           gl.drawElements(gl.TRIANGLES, model.count, model.indexType, 0);
+          gl.depthFunc(gl.LESS);
         }
       }
       gl.bindVertexArray(null);
@@ -2618,6 +2837,27 @@
         const h = k => hash((n % 99991) * 1.71 + k * 13.3), tail = h(0) < 0.6;
         const u = tail ? -0.50 - 0.05 * h(1) : 0.10 + 0.14 * h(1), v = tail ? 0.075 + 0.05 * h(2) : 0.10 + 0.03 * h(2);
         if (this.plume.length < 1200) this.plume.push({ x: whale.x + c * u * len, y: whale.y + v * len, seed: n % 997, t0: n * LATTICE, r: 0.9 + 1.5 * h(3) ** 2, life: 2.2 + 2.6 * h(4), down: 16 * h(5), vx: c * 34 });
+      }
+    }
+
+    // The finest bubbles slip off the tips of the mermaid's flukes, most of them while the blade is moving fastest.
+    // Where the tips are follows from the same wave as in the vertex shader.
+    _mermaidWake(t, fish) {
+      const m = fish.find(f => f.sp === "mermaid");
+      if (!m || this.plumeClock === null || t < this.plumeClock || t - this.plumeClock > 1) return;
+      const len = ReefRenderer.drawnLength(m), LATTICE = 1 / 60, [, sweep, waves] = SPECIES.mermaid.amp;
+      const cy = Math.cos(m.yaw), sy = Math.sin(m.yaw), cp = Math.cos(m.pitch), sp = Math.sin(m.pitch);
+      for (let n = Math.floor(this.plumeClock / LATTICE) + 1, end = Math.floor(t / LATTICE); n <= end; n++) {
+        const h = k => hash((n % 99991) * 2.17 + k * 11.9);
+        const beat = m.phase - (t - n * LATTICE) * TAU * SPECIES.mermaid.beat * m.effort, rush = Math.abs(Math.cos(waves - beat));
+        if (h(0) > (0.10 + 0.42 * rush * rush) * Math.min(1, m.effort) * (1 - (m.puff || 0))) continue;
+        const x = -0.56 + 0.05 * h(1), y = 0.012 + sweep * Math.min(1.1, 0.3 + 0.7 * m.effort) * Math.sin(waves - beat);
+        const z = (h(2) < 0.5 ? -1 : 1) * (0.045 + 0.040 * h(3)) + m.bend * 0.32, fx = x * cp - y * sp;
+        const tilt = 0.10 + Math.max(-0.16, Math.min(0.16, (m.y - 1000) / 4200)), depth = fx * sy + z * cy;
+        if (this.plume.length < 1200) this.plume.push({
+          x: m.x + (fx * cy - z * sy) * len, y: m.y - (x * sp + y * cp - depth * tilt) * len, seed: n % 997, t0: n * LATTICE,
+          r: 0.6 + 1.2 * h(4) ** 2.4, life: 1.5 + 2.1 * h(5), down: 10 * (h(6) - 0.5) - 14 * Math.cos(waves - beat), vx: -cy * 10 + 12 * (h(7) - 0.5),
+        });
       }
     }
 

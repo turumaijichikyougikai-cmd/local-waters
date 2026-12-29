@@ -17,6 +17,9 @@
 // With -DAQUARIUM_EMBEDDED there is no main(): an app starts and stops the same engine through
 // aquarium_start_embedded() / aquarium_stop_embedded(), served to itself on 127.0.0.1 only.
 //
+// The mermaid ("mermaid", optionally with "enabled") can be called into any habitat or sent away; each habitat
+// remembers its own answer until the server stops. She starts out in the reef and in the ocean.
+//
 // Interactive fishing ("game_mode"): a player takes the rod over from the unseen angler. While it is off,
 // nothing of it runs and nothing of it is sent.
 
@@ -242,7 +245,7 @@ constexpr std::array<Reef, 6> kCretaceousRocks{{
 // Species
 // ---------------------------------------------------------------------------------------------
 enum SwimMode { kCarangiform = 0, kRajiform = 1, kChelonian = 2, kReefGlider = 3, kCephalopod = 4, kCetacean = 5,
-                kPlesiosaur = 6 };
+                kPlesiosaur = 6, kMermaid = 7 };
 // Lair: waits in caves. Bottom: hovers over the rocks at the foot of the reef.
 // Stream: holds in a lie with its nose to the current, then moves on to another one.
 // Leviathan: too long to turn on one monitor; sweeps through all three and comes about beyond the edge.
@@ -396,6 +399,11 @@ constexpr std::array<Species, 7> kCretaceousSpecies{{
 }};
 enum CretaceousIndex { kMosasaurus = 0, kKronosaurus = 3, kIchthyosaurus = 4 };
 
+// The mermaid princess belongs to no habitat, shoal or food chain: she is a guest of whichever water is on show.
+// Only name, build and gait are read from her entry; Mermaid (below) decides where she goes.
+constexpr Species kPrincess{"mermaid", "人魚姫", 1, 400, 400, kMermaid, Habit::Cruiser, 94, 94, 1.0, 0.40, 0.85, 0.42,
+                            0.10, 0.60, 0.86, 1.00, 0.31, 0.50, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, {1, 0, 0, 0, 0, 0}};
+
 // What the angler of a habitat fishes with.
 enum class Lure { None, Aoriika, DryFly, StreamerFly };
 constexpr std::array<std::string_view, 4> kLureNames{"", "aoriika", "dry_fly", "streamer_fly"};
@@ -416,14 +424,15 @@ struct Habitat {
   bool raising = false;                   // its fish are kept, fed and grown
   bool abyss = false;                     // no bottom in sight
   bool primeval = false;                  // a mosasaur hunts at the surface
+  bool mermaid = false;                   // the mermaid visits unless she is sent away
 };
 constexpr std::array<Habitat, 7> kHabitats{{
     {"genryu", kGenryuSpecies, kGenryuRocks, "keiryu", Lure::DryFly, {690, 605, 250}, {650, 580, 212}, 52, kGenryuLies, 30, 50, 10},
     {"kushiro", kKushiroSpecies, kKushiroSnags, "keiryu", Lure::StreamerFly, {640, 600, 250}, {600, 570, 215}, 40, kKushiroLies, 34, 54, 10},
     {"iso", kIsoSpecies, kIsoRocks, "coral", Lure::Aoriika, {560, 560, 95}, {}, 0, {}, 38, 62, 12, kLairs},
-    {"reef", kReefSpecies, kCoralReefs, "churaumi", Lure::None, {560, 560, 95}},
+    {"reef", kReefSpecies, kCoralReefs, "churaumi", Lure::None, {560, 560, 95}, {}, 0, {}, 0, 0, 0, {}, false, false, false, true},
     {"amazon", kAmazonSpecies, kAmazonWood, "churaumi", Lure::None, {590, 590, 200}, {}, 0, {}, 0, 0, 0, kAmazonLairs, true},
-    {"ocean", kOceanSpecies, {}, "whale", Lure::None, {575, 575, 130}, {}, 0, {}, 0, 0, 0, {}, false, true},
+    {"ocean", kOceanSpecies, {}, "whale", Lure::None, {575, 575, 130}, {}, 0, {}, 0, 0, 0, {}, false, true, false, true},
     {"cretaceous", kCretaceousSpecies, kCretaceousRocks, "whale", Lure::None, {570, 570, 110}, {}, 0, {}, 0, 0, 0, {}, false, false, true},
 }};
 
@@ -803,6 +812,21 @@ struct Ambush {
 };
 constexpr std::array<std::string_view, 5> kAmbushNames{"IDLE", "STALK", "SURGE", "STRIKE", "RETREAT"};
 
+// The mermaid's course. She sweeps to and fro through all three monitors, each turn on the other side of the
+// last one, so that her path seen from above is a long figure of eight.
+struct Mermaid {
+  Fish body;
+  bool present = false;      // in the water, or still fading out of it
+  double shown = 0;          // 0 dissolved .. 1 there
+  double course = 1;         // +1 to the right, -1 to the left
+  double swell = 0;          // phase of the climbs and dives
+  double breath = 0;         // phase of the cadence: a run of kicks, then a long glide
+  double side = 1;           // +1 comes about toward the viewer, -1 away
+  Vec3 lure;                 // a ripple or some food that caught her eye
+  double keen = 0;           // seconds until she loses interest in it
+  double greet = 0;          // 0 .. 1: turned toward the viewer while she passes it
+};
+
 // Moments the viewers should see or hear, handed to the network thread.
 struct Moment {
   enum class Kind { Ripple, Splash, Strike, Struggle, FlyCast, FlyTake, Gulp, Frenzy, Puff, WaterChange, Prey, Breach } kind;
@@ -951,6 +975,7 @@ constexpr std::array<std::string_view, 6> kSounds{"keiryu", "coral", "churaumi",
 class World {
  public:
   explicit World(uint32_t seed) : rng_(seed), current_(rng_) {
+    for (size_t i = 0; i < kHabitats.size(); ++i) mermaidIn_[i] = kHabitats[i].mermaid;
     layout();
     restock();
   }
@@ -991,6 +1016,8 @@ class World {
   void poke(double x, double y) {
     curio_ = {x, y, 0};
     curious_ = 7.0;
+    mermaid_.lure = curio_;
+    mermaid_.keen = 26.0;
     if (raising()) startle(x, y, 90);
   }
   // Inflates every puffer within reach of the point; returns how many.
@@ -1293,6 +1320,13 @@ class World {
     return false;
   }
 
+  // Each habitat remembers for itself whether the mermaid is welcome.
+  bool mermaid() const { return mermaidIn_[static_cast<size_t>(habitat_ - kHabitats.data())]; }
+  void setMermaid(bool on) {
+    mermaidIn_[static_cast<size_t>(habitat_ - kHabitats.data())] = on;
+    if (on && !mermaid_.present) summon(0);  // while she is still fading away, the same mermaid comes back
+  }
+
   // Casts now, whatever this habitat is fished with. False without an angler or while a line is in the water.
   bool cast() {
     if (!hasAngler() || rig_.active() || game_.on) return false;  // the player holds the only rod
@@ -1348,6 +1382,8 @@ class World {
       return x - oldX[static_cast<size_t>(s)] + screenX_[static_cast<size_t>(s)];
     };
     for (auto& f : fish_) f.pos.x = remap(f.pos.x);
+    mermaid_.body.pos.x = remap(mermaid_.body.pos.x);
+    mermaid_.lure.x = remap(mermaid_.lure.x);
     for (auto& p : pellets_) p.x = remap(p.x);
     const auto rs = static_cast<size_t>(rig_.screen);
     for (double* x : {&rig_.tx, &rig_.x, &rig_.run.x, &rig_.sx}) *x += screenX_[rs] - oldX[rs];
@@ -1393,6 +1429,7 @@ class World {
     else stepRig();
     if (primeval() && !settling_ && (ambushTimer_ -= kStep) <= 0 && !(game_.on && rig_.active())) ambush();
     stepFish();
+    if (!settling_ && mermaid_.present) stepMermaid();
   }
 
   std::string metaJson() const {
@@ -1430,20 +1467,22 @@ class World {
       putOrder(o, kPresets[i]);
     }
     o += "],\"species_count\":";
-    putInt(o, static_cast<long long>(habitat_->species.size()));
+    putInt(o, static_cast<long long>(habitat_->species.size() + (mermaid() ? 1 : 0)));
     o += ",\"species_names\":{";
     for (size_t i = 0; i < habitat_->species.size(); ++i) {
       const auto& sp = habitat_->species[i];
       if (i) o += ',';
       o += '"'; o += sp.key; o += "\":\""; o += sp.name; o += '"';
     }
+    if (mermaid()) { o += ",\""; o += kPrincess.key; o += "\":\""; o += kPrincess.name; o += '"'; }
     o += '}';
+    o += ",\"mermaid\":"; o += mermaid() ? "true" : "false";
     o += ",\"creature_count\":";
-    putInt(o, static_cast<long long>(fish_.size()));
+    putInt(o, static_cast<long long>(fish_.size() + (mermaid() ? 1 : 0)));
     o += ",\"creatures_meta\":[";
-    for (size_t i = 0; i < fish_.size(); ++i) {
-      const auto& f = fish_[i];
-      const auto& sp = spec(f);
+    for (size_t i = 0; i < fish_.size() + (mermaid() ? 1 : 0); ++i) {
+      const auto& f = i < fish_.size() ? fish_[i] : mermaid_.body;
+      const auto& sp = i < fish_.size() ? spec(f) : kPrincess;
       if (i) o += ',';
       o += "{\"id\":"; putInt(o, f.id);
       o += ",\"sp\":\""; o += sp.key;
@@ -1468,8 +1507,8 @@ class World {
     o += "{\"t\":";
     putNum(o, t_, 4);
     o += ",\"c\":[";
-    for (size_t i = 0; i < fish_.size(); ++i) {
-      const auto& f = fish_[i];
+    for (size_t i = 0; i < fish_.size() + (mermaid_.present ? 1 : 0); ++i) {
+      const auto& f = i < fish_.size() ? fish_[i] : mermaid_.body;
       if (i) o += ',';
       o += '['; putInt(o, f.id);
       o += ','; putNum(o, f.pos.x, 2);
@@ -1495,7 +1534,8 @@ class World {
       if (p.food >= 0) { o += ','; putInt(o, 10 + p.food); o += ','; putNum(o, p.vx, 0); }  // 10 + Food, heading
       o += ']';
     }
-    o += "],\"rig\":";
+    o += "],\"mermaid\":"; o += mermaid() ? "true" : "false";
+    o += ",\"rig\":";
     putRig(o);
     if (raising()) { o += ",\"raising\":"; putRaising(o); }
     if (primeval()) { o += ",\"hunt\":"; putAmbush(o); }
@@ -1534,6 +1574,7 @@ class World {
     rig_ = Rig{};
     if (game_.on) { game_.spooked = -1; turn(Game::St::Idle); }
     ambush_ = Ambush{};
+    mermaid_.present = false;
     rigTimer_ = 1e9;
     curious_ = frenzy_ = 0;
     layout();
@@ -1546,6 +1587,7 @@ class World {
     moments_.clear();
     rigTimer_ = habitat_->first;
     if (primeval()) ambushTimer_ = uni(42, 68);
+    if (mermaid()) summon(1);
   }
 
   void putAmbush(std::string& o) const {
@@ -3019,6 +3061,117 @@ class World {
       steer_[i] = s;
     }
   }
+  // --- the mermaid -----------------------------------------------------------------------------
+  // Puts her on the middle monitor, already under way.
+  void summon(double shown) {
+    Mermaid& m = mermaid_;
+    m = Mermaid{};
+    m.present = true;
+    m.shown = shown;
+    m.course = uni(0, 1) < 0.5 ? -1 : 1;
+    m.swell = uni(0, kTau);
+    m.side = uni(0, 1) < 0.5 ? -1 : 1;
+    Fish& f = m.body;
+    f = Fish{};
+    f.id = nextFish_++;
+    f.size = kPrincess.szLo;
+    f.cruise = f.speed = kPrincess.vLo;
+    f.zHome = 0.92;
+    const auto mid = static_cast<size_t>(order_[1]);
+    f.pos = {screenX_[mid] + kScreens[mid].w * (0.5 - 0.22 * m.course), 0, f.zHome};
+    f.pos.y = mermaidDepth(f.pos.x);
+    f.yaw = m.course > 0 ? 0 : kPi;
+    f.vel = {m.course * f.speed, 0, 0};
+    f.puff = 1 - shown;
+  }
+  // Height of her course at x: from just under the sunlit surface down to midwater, and above the coral.
+  double mermaidDepth(double x) const {
+    const auto [lo, hi] = band(clampd(x, 0, kWorldW));
+    const double mean = habitat_->reefs.empty() ? 0.37 : 0.31, swing = habitat_->reefs.empty() ? 0.25 : 0.20;
+    return std::max(lo + 95, lerp(lo, hi, mean + swing * std::sin(mermaid_.swell) + 0.03 * std::sin(1.7 * mermaid_.swell + 1.1)));
+  }
+
+  // One unhurried body: every wish is a gentle one, and passes through two lags before it moves her.
+  void stepMermaid() {
+    Mermaid& m = mermaid_;
+    Fish& f = m.body;
+    m.shown = clampd(m.shown + (mermaid() ? kStep : -kStep) / 1.3, 0, 1);
+    f.puff = 1 - m.shown;  // the wire's spare number; her body has no other use for it
+    if (m.shown <= 0 && !mermaid()) { m.present = false; return; }
+    m.swell = std::fmod(m.swell + kTau / 37.0 * kStep, kTau * 10);  // both sines above close after ten turns
+    m.breath = std::fmod(m.breath + kTau / 26.0 * kStep, kTau);
+
+    // --- where to ---
+    double wantX = m.course, wantZ = clampd((f.zHome - f.pos.z) * 2.2, -0.30, 0.30);
+    double y = mermaidDepth(f.pos.x + 210 * std::cos(f.yaw));
+    const double room = f.size * 1.02;  // she comes about before she leaves the last monitor
+    double greet = 0, calm = 0;
+    if (m.keen > 0) {
+      m.keen -= kStep;
+      const double dx = m.lure.x - f.pos.x, dy = m.lure.y - f.pos.y;
+      const auto [lo, hi] = band(clampd(m.lure.x, 0, kWorldW));
+      // She turns back for it only when it lies well behind her; then she keeps that heading and glides past.
+      if (std::abs(dx) > 330) m.course = dx > 0 ? 1 : -1;
+      const double near = smooth(760, 300, std::abs(dx));
+      y = lerp(y, clampd(m.lure.y + 40, lo + 90, hi - 130), smooth(0, 3, m.keen) * smooth(1900, 700, std::abs(dx)));
+      greet = near * smooth(0, 2, m.keen);
+      calm = 0.45 * near;
+      if (dx * m.course < -60 && std::abs(dx) > 150 && std::abs(dx) < 330 && std::abs(dy) < 700) m.keen = std::min(m.keen, 2.0);  // seen it
+    }
+    // The edges have the last word.
+    if (f.pos.x > kWorldW - room) m.course = -1;
+    if (f.pos.x < room) m.course = 1;
+    m.greet += (greet - m.greet) * ease(kStep, 1.6);
+    wantZ += 0.62 * m.greet + 0.10 * std::sin(m.swell * 1.3 + 0.7);
+    const double want = std::atan2(wantZ, wantX);
+    const double diff = wrapPi(want - f.yaw);
+
+    // --- heading ---
+    if (std::abs(diff) > 1.9 && f.turnLatch == 0) {
+      f.turnLatch = std::cos(f.yaw) >= 0 ? (m.side > 0 ? 1 : -1) : (m.side > 0 ? -1 : 1);
+      m.side = -m.side;
+    }
+    if (std::abs(diff) < 1.3) f.turnLatch = 0;
+    const double turnMax = kPrincess.turnMax;
+    const double rate = f.turnLatch ? f.turnLatch * turnMax : clampd(diff * 0.75, -turnMax, turnMax);
+    f.yawRate += (rate - f.yawRate) * ease(kStep, kPrincess.turnTau);
+    f.yaw = wrapPi(f.yaw + f.yawRate * kStep);
+    const double wantPitch = clampd((f.pos.y - y) / 330.0, -kPrincess.pitchMax, kPrincess.pitchMax);
+    f.wanderPitch += (wantPitch - f.wanderPitch) * ease(kStep, 0.8);
+    f.pitch += (f.wanderPitch - f.pitch) * ease(kStep, 0.8);
+
+    // --- cadence: kicks up toward the light, glides on the way down and in a moment of poise ---
+    const double poise = std::pow(std::max(0.0, std::sin(m.breath)), 3.0);
+    const double drive = clampd(1.0 + 0.55 * f.pitch + 0.18 * std::abs(f.yawRate) / turnMax - 0.62 * poise * (1 - 0.6 * std::abs(f.yawRate) / turnMax) - calm, 0.22, 1.35);
+    f.effort += (drive - f.effort) * ease(kStep, 1.1);
+    f.speed += (f.cruise * lerp(0.42, 1.0, f.effort) - f.speed) * ease(kStep, 1.8);  // water carries her on between kicks
+    f.phase = std::fmod(f.phase + kTau * 0.48 * lerp(0.20, 1.0, f.effort) * kStep, kTau);
+    f.bend += (clampd(f.yawRate / turnMax * 0.85, -1, 1) - f.bend) * ease(kStep, 0.7);
+
+    // --- integrate ---
+    const Vec3 h = heading(f), water = current_.at(f.pos.x, f.pos.y, t_) * 0.18;
+    f.vel = {h.x * f.speed + water.x + 0.5 * flowAt(f.pos.x, f.pos.y), h.y * f.speed + water.y, h.z * f.speed};
+    const double roof = band(f.pos.x).first + 70;  // her hair stays under the surface
+    if (f.pos.y < roof) f.vel.y += (roof - f.pos.y) * 1.1;
+    f.pos.x = clampd(f.pos.x + f.vel.x * kStep, 0, kWorldW);
+    f.pos.y += f.vel.y * kStep;
+    f.pos.z = clampd(f.pos.z + f.vel.z / kDepthUnits * kStep, 0.84, 1.03);  // always this side of the rocks
+  }
+
+  // Others make way for her without haste; dolphins fall in beside her for a while.
+  void escort(const Fish& f, const Species& sp, Vec3& D) const {
+    const Fish& m = mermaid_.body;
+    const double dx = f.pos.x - m.pos.x, dy = f.pos.y - m.pos.y, d = std::max(1.0, std::hypot(dx, dy));
+    const double body = 0.5 * (f.size + m.size);
+    const bool settled = sp.habit == Habit::Lair || sp.habit == Habit::Bottom || sp.habit == Habit::Stream;
+    const double part = smooth(body + 90, body * 0.45, d) * mermaid_.shown * (settled ? 0.3 : 1.0) * m.size / (f.size + m.size);
+    D += Vec3{dx / d * 0.5, (dy >= 0 ? 1 : -1) * 0.75, f.pos.z > m.pos.z ? 0.3 : -0.3} * (1.5 * part);
+    if (habitat_->abyss && f.sp == kDolphin && d < 1100 && curious_ <= 0) {
+      const double beside = smooth(1100, 500, d) * mermaid_.shown * (0.5 + 0.5 * std::sin(t_ * 0.11 + f.id * 0.4));
+      D = D * (1.0 - 0.35 * beside) + heading(m) * (0.7 * beside);
+    }
+  }
+
   // --- the open sea ----------------------------------------------------------------------------
   // The whale's passage: straight through all three monitors, then a wide turn beyond the edge.
   void sweep(Fish& f) {
@@ -3379,6 +3532,8 @@ class World {
     else if (habitat_->abyss) play(i, D);
     else if (primeval()) { play(i, D); scatter(i, D); }
 
+    if (mermaid_.present && !settling_) escort(f, sp, D);
+
     // Nobody lingers near a big fish that is about to strike or fighting for its life.
     if (rig_.active() && rig_.taker >= 0 && rig_.st != Rig::St::BrokeOff && (rig_.st != Rig::St::Dropping || rig_.age > 1.1)) {
       const Fish& k = fish_[static_cast<size_t>(rig_.taker)];
@@ -3616,6 +3771,8 @@ class World {
   double curious_ = 0;
   double frenzy_ = 0, frenzyTick_ = 0;  // seconds of feeding frenzy left; until its next burst of bubbles
   Vec3 frenzyAt_;
+  Mermaid mermaid_;
+  std::array<bool, kHabitats.size()> mermaidIn_{};  // wanted, per habitat
   Ambush ambush_;
   double ambushTimer_ = 1e9;  // seconds until the mosasaur's next attack
   Game game_;
@@ -4001,6 +4158,10 @@ class Server {
       } else if (act == "sound") {
         if (w.setSound(req->text("sound"))) changed = true;
         else error = "unknown sound";
+      } else if (act == "mermaid") {  // without "enabled": the other way round
+        const Json* on = req->get("enabled");
+        if (on && on->type != Json::T::Bool) error = "enabled must be true or false";
+        else { w.setMermaid(on ? on->num > 0 : !w.mermaid()); changed = true; }
       } else if (act.starts_with("game_")) {
         played = true;
         error = play(w, act, *req, status);
@@ -4039,7 +4200,9 @@ class Server {
         reply += w.habitat();
         reply += "\",\"sound\":\"";
         reply += w.sound();
-        reply += "\",\"rig\":\"";
+        reply += "\",\"mermaid\":";
+        reply += w.mermaid() ? "true" : "false";
+        reply += ",\"rig\":\"";
         reply += w.rigState();
         reply += '"';
         if (w.primeval()) { reply += ",\"hunt\":\""; reply += w.ambushState(); reply += '"'; }

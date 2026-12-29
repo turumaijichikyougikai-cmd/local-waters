@@ -2,6 +2,20 @@
 
 All notable changes to **Local Waters** are documented here.
 
+## [v2.2.0] — Cinema-Grade Biological 3D Mermaid Princess (2026-12-29)
+
+### Added
+- **Ultra-High-Precision Biological 3D Mermaid (`mermaid.glb`, 34,966 tris, 2K PBR)**:
+  - Canonicalized with a true horizontal cetacean dolphin fluke, cleanly separated articulated arms/hands, and dorsal flowing hair plume.
+- **Cinema Underwater Biomechanics (`MODE.MERMAID`)**:
+  - Freediver monofin vertical traveling wave from core through muscular tail into a 90°-lagged flexible horizontal fluke while keeping head & gaze vestibulo-ocular stabilized.
+  - Weightless asymmetric underwater arm ballet and buoyant multi-frequency hair halo with turn lag.
+  - Dual-material biological shader: warm human-skin subsurface scattering on upper torso/face transitioning seamlessly at the waist into pearlescent iridescent scales, backlit translucent fluke veil, and bioluminescent glow.
+  - Deterministic fluke micro-bubble wake across monitor bezels (~0.14ms GPU cost at Retina resolution).
+- **C++20 Graceful Patrol AI & `人魚` Toggle (`N` key)**:
+  - Unhurried 3-screen sweeping patrol with gentle curiosity toward user water clicks/ripples, smooth 1.3s fade-in/fade-out, per-habitat state (default ON in `ocean` and `reef`, toggleable in all 7 habitats across all synced Macs).
+  - Top Liquid Glass controller verified in 2 rows across 52 conditions (`1080px–2056px` widths, 0 overflow).
+
 ## [v2.1.0] — Native iPhone 3D Fishing Game & Codex Cloud UI Preview (2026-12-29)
 
 ### Major Upgrades

@@ -23,7 +23,7 @@
   const $ = id => document.getElementById(id);
   const canvas = $("reef"), dock = $("dock"), syncDot = $("sync-dot");
   const btnOrder = $("btn-order"), btnFeed = $("btn-feed"), btnAudio = $("btn-audio");
-  const btnPin = $("btn-pin"), btnQuit = $("btn-quit"), btnCast = $("btn-cast"), btnHunt = $("btn-hunt");
+  const btnPin = $("btn-pin"), btnQuit = $("btn-quit"), btnCast = $("btn-cast"), btnHunt = $("btn-hunt"), btnMermaid = $("btn-mermaid");
   const volume = $("volume"), caption = $("caption");
 
   const HOME = "genryu";
@@ -102,8 +102,10 @@
       hideCaption();
     }
     const first = meta === null;
+    const leaving = [...info.values()].find(c => c.sp === "mermaid");      // sent away, she still fades for a moment
     meta = next;
     info.clear();
+    if (leaving) info.set(leaving.id, leaving);
     for (const c of meta.creatures_meta) info.set(c.id, c);
     showCare(meta.raising);
     renderer?.setView(meta.screens[SCREEN], meta.screens, meta.flow);
@@ -140,6 +142,9 @@
     btnCast.hidden = meta.habitat === "cretaceous";     // nobody fishes there: the mosasaur does
     btnHunt.hidden = !btnCast.hidden;
     showCast();
+    btnMermaid.classList.toggle("active", !!meta.mermaid);
+    btnMermaid.setAttribute("aria-pressed", String(!!meta.mermaid));
+    btnMermaid.hidden = meta.mermaid === undefined;      // a server that does not know her yet
     btnOrder.title = `3台の左右の並び順を切り替えます（いま: ${meta.order.join(" → ")}）`;
     $("engine-badge").textContent = `${meta.engine} · ${meta.sim_hz}Hz`;
     $("engine-badge").title = `${Object.values(meta.species_names).join("・")}（${meta.species_count}種 ${meta.creature_count}匹）`;
@@ -723,6 +728,7 @@
   });
   btnCast.addEventListener("click", () => send({ action: "cast_fly" }));
   btnHunt.addEventListener("click", () => send({ type: "mosasaurus_hunt" }));
+  btnMermaid.addEventListener("click", () => send({ action: "mermaid" }));
   btnOrder.addEventListener("click", () => send({ action: "cycle_order" }));
   btnFeed.addEventListener("click", () => feed(innerWidth * (0.3 + 0.4 * Math.random()), innerHeight * 0.16));
 
@@ -760,6 +766,7 @@
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "m" || e.key === "M") btnAudio.click();
     else if (e.key === "f" || e.key === "F") btnFeed.click();
+    else if (e.key === "n" || e.key === "N") btnMermaid.click();
     else if (e.key === "i" || e.key === "I") (btnHunt.hidden ? btnCast : btnHunt).click();
     else if ((e.key === "k" || e.key === "K") && !btnCare.hidden) btnCare.click();
     else if (e.key === "Escape") {

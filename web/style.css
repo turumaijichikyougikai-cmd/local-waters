@@ -405,10 +405,10 @@ body.ready #reef { opacity: 1; }
 }
 .caption.on { opacity: 1; transition-duration: 420ms; }
 
-@media (max-width: 1280px) {
+@media (max-width: 1340px) {
   .engine-badge { display: none; }
 }
-@media (max-width: 1150px) {
+@media (max-width: 1220px) {
   .dock-row { column-gap: 6px; }
   .dock-group + .dock-group { padding-left: 7px; }
   .seg, .icon-btn { padding: 6px 9px; font-size: 12px; }
