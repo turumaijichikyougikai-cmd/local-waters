@@ -1155,7 +1155,7 @@
   const W3D_SHARED = window.KelpWorld3D?.SHARED_GLSL || `
     uniform vec3 uCam3D;
     vec4 project3D(vec3 P, out vec2 wScreen, out float dZ) { dZ = 1800.0; wScreen = P.xy; return vec4(0.0, 0.0, 0.0, 1.0); }
-    vec3 water3D(vec3 P, vec3 sc, vec3 sn, vec3 am) { return lin(sc); }
+    vec3 water3D(vec3 P, vec3 sc, vec3 sn, vec3 am) { return sc * sc; }
     vec3 submerge3D(vec3 c, vec3 P, vec3 sc, vec3 sn, vec3 am, float m) { return c; }
   `;
   const W3D_SHADOW = window.KelpWorld3D?.SHADOW_SAMPLE_GLSL || `
@@ -1164,13 +1164,14 @@
   `;
   const IDENTITY4 = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
 
-  const BODY_VS = SPINE + W3D_SHARED + `
+  const BODY_VS = SPINE + `
     attribute vec3 aPoint;     // x nose +0.5 .. tail -0.5, y back, z right flank
     attribute vec3 aNormal;
     attribute vec2 aUv;
     attribute vec2 aLimb;      // fore and hind flipper: 0 body .. 1 tip
     attribute float aThin;     // 0 solid flesh .. 1 a membrane that lets light through
     uniform vec4 uView;
+    ` + W3D_SHARED + `
     uniform vec3 uPos;         // world x, y, drawn body length
     uniform vec3 uRoot[2];     // right shoulder and right hip; the left ones are mirrored
     uniform vec4 uPec;         // species-specific fin / cephalopod parameters
@@ -1776,7 +1777,7 @@
     }
   `;
 
-  const PARTICLE_VS = W3D_SHARED + `
+  const PARTICLE_VS = `
     attribute vec2 aCorner;
     attribute vec4 aBox;       // world x, y, half width, half height
     attribute vec4 aInfo;      // kind, opacity, seed, depth
@@ -1785,6 +1786,7 @@
     varying vec2 vCorner;
     varying vec2 vWorld;
     varying vec4 vInfo;
+    ` + W3D_SHARED + `
     void main() {
       vCorner = aCorner;
       vInfo = aInfo;

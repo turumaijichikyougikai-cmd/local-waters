@@ -105,8 +105,8 @@
     }
     vec3 water3D(vec3 P, vec3 scatter, vec3 sun, vec3 ambient) {
       float depthBelow = clamp((P.y - Y_SURF_3D) / 2100.0, 0.0, 1.0);
-      vec3 deep = lin(scatter) * vec3(0.42, 0.62, 0.68);
-      vec3 shallow = lin(scatter) * 1.65 + lin(sun) * 0.08 + lin(ambient) * 0.09;
+      vec3 deep = (scatter * scatter) * vec3(0.42, 0.62, 0.68);
+      vec3 shallow = (scatter * scatter) * 1.65 + (sun * sun) * 0.08 + (ambient * ambient) * 0.09;
       return mix(shallow, deep, pow(depthBelow, 0.72));
     }
     vec3 submerge3D(vec3 c, vec3 P, vec3 scatter, vec3 sun, vec3 ambient, float murk) {
@@ -235,7 +235,7 @@
     varying vec4 vShadow;
     varying vec2 vWorld;
     uniform vec4 uView, uWebShift;
-    uniform vec3 uCam3D, uScatter, uSun, uAmbient, uGrade;
+    uniform vec3 uScatter, uSun, uAmbient, uGrade;
     uniform float uCaustic, uMurk, uBio, uSat, uTime3D;
     uniform sampler2D uRockAlb, uRockNR, uSandAlb, uSandNR;
     ${SHARED_GLSL}
@@ -348,7 +348,7 @@
     varying vec4 vShadow;
     varying vec2 vWorld;
     uniform vec4 uView, uWebShift;
-    uniform vec3 uCam3D, uScatter, uSun, uAmbient, uGrade;
+    uniform vec3 uScatter, uSun, uAmbient, uGrade;
     uniform float uCaustic, uMurk, uBio, uSat, uPropBaseY;
     uniform sampler2D uSkin, uOrm, uBump, uRockAlb;
     ${SHARED_GLSL}
@@ -446,7 +446,7 @@
   `;
 
   // Instanced 3D Kelp Stipes (smooth 6-sided tapered tubes anchored on rock ridges)
-  const STIPE_VS = SHARED_GLSL + KELP_SWAY_GLSL + `
+  const STIPE_VS = `
     attribute vec3 aTube;      // x: cos(theta), y: sin(theta), z: height fraction h (0..1)
     attribute vec4 aInst;      // root X, root Y, root D, radius base
     attribute vec4 aMeta;      // topHeight, phase, bendScale, seed
@@ -458,6 +458,8 @@
     varying vec4 vShadow;
     varying vec2 vWorld;
     varying float vH;
+    ${SHARED_GLSL}
+    ${KELP_SWAY_GLSL}
     void main() {
       float h = aTube.z;
       vH = h;
@@ -488,7 +490,7 @@
     varying vec2 vWorld;
     varying float vH;
     uniform vec4 uView;
-    uniform vec3 uCam3D, uScatter, uSun, uAmbient, uGrade;
+    uniform vec3 uScatter, uSun, uAmbient, uGrade;
     uniform float uMurk, uBio;
     ${SHARED_GLSL}
     void main() {
@@ -508,7 +510,7 @@
   `;
 
   // Instanced 3D Corrugated Kelp Blades + Pneumatocyst Gas Bladders (textured with kelp_frond_atlas.png)
-  const BLADE_VS = SHARED_GLSL + KELP_SWAY_GLSL + `
+  const BLADE_VS = `
     attribute vec3 aBlade;     // x: across (-0.5..0.5), y: along (0..1), z: arch curl
     attribute vec4 aBInst;     // root X, root Y, root D, blade length
     attribute vec4 aBMeta;     // h along stipe, stipeHeight, stipePhase, bladeAzimuth
@@ -522,6 +524,8 @@
     varying vec4 vShadow;
     varying vec2 vWorld;
     varying float vAlong;
+    ${SHARED_GLSL}
+    ${KELP_SWAY_GLSL}
     void main() {
       vec3 root = aBInst.xyz;
       float len = aBInst.w;
@@ -568,7 +572,7 @@
     varying vec2 vWorld;
     varying float vAlong;
     uniform vec4 uView, uWebShift;
-    uniform vec3 uCam3D, uScatter, uSun, uAmbient, uGrade;
+    uniform vec3 uScatter, uSun, uAmbient, uGrade;
     uniform float uCaustic, uMurk, uBio, uSat, uTime3D, uShadowPass;
     uniform sampler2D uFrond;
     ${SHARED_GLSL}
@@ -610,7 +614,7 @@
   `;
 
   // Overhead 3D Gerstner Ocean Surface Mesh with true Snell's Window & Total Internal Reflection!
-  const SURF_VS = SHARED_GLSL + `
+  const SURF_VS = `
     attribute vec2 aGrid;      // 0..1 across X and D
     uniform vec4 uView;
     uniform float uTime3D;
@@ -618,6 +622,7 @@
     varying vec3 vPos3D;
     varying vec3 vNormal;
     varying vec2 vWorld;
+    ${SHARED_GLSL}
     float waveH(vec2 p) {
       float t = uTime3D;
       float h = sin(p.x * 0.0028 + p.y * 0.0014 - t * 1.35) * 44.0
@@ -653,7 +658,7 @@
     varying vec3 vNormal;
     varying vec2 vWorld;
     uniform vec4 uView, uWebShift;
-    uniform vec3 uCam3D, uScatter, uSun, uAmbient, uGrade;
+    uniform vec3 uScatter, uSun, uAmbient, uGrade;
     uniform float uMurk, uBio, uTime3D;
     ${SHARED_GLSL}
     void main() {
@@ -681,13 +686,14 @@
   `;
 
   // 3D Volumetric Cathedral God-Ray Shafts aligned directly to SUN_DIR and drifting across the 3D kelp canopy!
-  const SHAFT_VS = SHARED_GLSL + `
+  const SHAFT_VS = `
     attribute vec2 aQuad;      // x: across (-0.5..0.5), y: 0 top surface .. 1 bottom
     attribute vec4 aShaft;     // top X, top D, width, tiltPhase
     uniform vec4 uView;
     varying vec2 vUv;
     varying vec3 vPos3D;
     varying vec2 vWorld;
+    ${SHARED_GLSL}
     void main() {
       float w = aShaft.z;
       vec3 top = vec3(aShaft.x, Y_SURF_3D, aShaft.y);
