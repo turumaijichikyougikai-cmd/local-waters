@@ -22,13 +22,40 @@ extension View {
     /// Liquid Glass where the system has it, a thin material before that. A little deep water in the glass
     /// keeps white text readable over a sunlit surface.
     @ViewBuilder
-    func glass(_ shape: some Shape, tint: Color = Color.deepWater.opacity(0.42), interactive: Bool = false) -> some View {
+    func glass<S: Shape>(_ shape: S, tint: Color = Color.deepWater.opacity(0.42), interactive: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
             glassEffect(.regular.tint(tint).interactive(interactive), in: shape)
         } else {
             background(tint, in: shape)
                 .background(.ultraThinMaterial, in: shape)
                 .overlay(shape.stroke(.white.opacity(0.22), lineWidth: 0.5))
+        }
+    }
+
+    @ViewBuilder
+    func hideHomeIndicator() -> some View {
+        if #available(iOS 16.0, *) {
+            persistentSystemOverlays(.hidden)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func sheetDetents(mediumFirst: Bool = false) -> some View {
+        if #available(iOS 16.0, *) {
+            presentationDetents(mediumFirst ? [.medium, .large] : [.large, .medium])
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func symbolReplaceTransition() -> some View {
+        if #available(iOS 17.0, *) {
+            contentTransition(.symbolEffect(.replace))
+        } else {
+            self
         }
     }
 }
@@ -43,11 +70,11 @@ struct GlassButtonStyle: ButtonStyle {
             .foregroundStyle(foreground)
             .padding(.horizontal, 20)
             .frame(minHeight: 50)
-            .contentShape(.capsule)
-            .glass(.capsule, tint: tint, interactive: true)
+            .contentShape(Capsule())
+            .glass(Capsule(), tint: tint, interactive: true)
             .opacity(configuration.isPressed ? 0.75 : 1)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
 }
 
@@ -59,7 +86,7 @@ struct RankBadge: View {
             .font(.system(size: size * (rank.count > 1 ? 0.42 : 0.58), weight: .heavy, design: .rounded))
             .foregroundStyle(.black.opacity(0.82))
             .frame(width: size, height: size)
-            .background(Color.rank(rank), in: .circle)
+            .background(Color.rank(rank), in: Circle())
             .accessibilityLabel("ランク \(rank)")
     }
 }

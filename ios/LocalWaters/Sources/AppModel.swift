@@ -1,6 +1,5 @@
 import AVFoundation
 import CoreMotion
-import Observation
 import SwiftUI
 import UIKit
 
@@ -20,60 +19,60 @@ enum ScreenRole: String, CaseIterable, Identifiable {
     }
 }
 
-@MainActor @Observable
-final class AppModel {
+@MainActor
+final class AppModel: ObservableObject {
     enum Toast: Equatable {
         case brokeOff, escaped, miss
     }
 
     // MARK: What the views show
-    private(set) var page: URL?
-    private(set) var isReady = false
-    private(set) var isOnline = false
-    private(set) var failure: String?
-    private(set) var habitat = Habitat(rawValue: UserDefaults.standard.string(forKey: "habitat") ?? "") ?? .iso
-    private(set) var lighting = "day"
-    private(set) var game = GameState()
-    private(set) var isGameAvailable = true      // false: a Mac server that does not know the game yet
-    private(set) var isReeling = false
-    private(set) var records = CatchRecords()
-    var trophy: Trophy?
-    var toast: Toast?
+    @Published private(set) var page: URL?
+    @Published private(set) var isReady = false
+    @Published private(set) var isOnline = false
+    @Published private(set) var failure: String?
+    @Published private(set) var habitat = Habitat(rawValue: UserDefaults.standard.string(forKey: "habitat") ?? "") ?? .iso
+    @Published private(set) var lighting = "day"
+    @Published private(set) var game = GameState()
+    @Published private(set) var isGameAvailable = true      // false: a Mac server that does not know the game yet
+    @Published private(set) var isReeling = false
+    @Published private(set) var records = CatchRecords()
+    @Published var trophy: Trophy?
+    @Published var toast: Toast?
 
     // MARK: Settings
-    private(set) var linkMode = LinkMode(rawValue: UserDefaults.standard.string(forKey: "linkMode") ?? "") ?? .standalone
-    private(set) var serverAddress = UserDefaults.standard.string(forKey: "serverAddress") ?? "http://192.168.1.10:18880"
-    private(set) var role = ScreenRole(rawValue: UserDefaults.standard.string(forKey: "role") ?? "") ?? .auto
-    var isAudioOn = UserDefaults.standard.object(forKey: "audioOn") as? Bool ?? true {
+    @Published private(set) var linkMode = LinkMode(rawValue: UserDefaults.standard.string(forKey: "linkMode") ?? "") ?? .standalone
+    @Published private(set) var serverAddress = UserDefaults.standard.string(forKey: "serverAddress") ?? "http://192.168.1.10:18880"
+    @Published private(set) var role = ScreenRole(rawValue: UserDefaults.standard.string(forKey: "role") ?? "") ?? .auto
+    @Published var isAudioOn = UserDefaults.standard.object(forKey: "audioOn") as? Bool ?? true {
         didSet { UserDefaults.standard.set(isAudioOn, forKey: "audioOn"); callPage("setAudioEnabled(\(isAudioOn))") }
     }
-    var volume = UserDefaults.standard.object(forKey: "volume") as? Double ?? 0.64 {
+    @Published var volume = UserDefaults.standard.object(forKey: "volume") as? Double ?? 0.64 {
         didSet { UserDefaults.standard.set(volume, forKey: "volume"); callPage("setVolume(\(volume))") }
     }
-    var isTiltOn = UserDefaults.standard.object(forKey: "tiltOn") as? Bool ?? true {
+    @Published var isTiltOn = UserDefaults.standard.object(forKey: "tiltOn") as? Bool ?? true {
         didSet { UserDefaults.standard.set(isTiltOn, forKey: "tiltOn"); updateMotion() }
     }
-    var isHapticsOn = UserDefaults.standard.object(forKey: "hapticsOn") as? Bool ?? true {
+    @Published var isHapticsOn = UserDefaults.standard.object(forKey: "hapticsOn") as? Bool ?? true {
         didSet { UserDefaults.standard.set(isHapticsOn, forKey: "hapticsOn") }
     }
 
     // MARK: Plumbing
-    @ObservationIgnored var evaluate: ((String) -> Void)?
-    @ObservationIgnored private var port = 0
-    @ObservationIgnored private var isLandscape = false
-    @ObservationIgnored private var shownScreen = "picard"
-    @ObservationIgnored private var lastCast = CGPoint(x: 0.45, y: 0.45)
-    @ObservationIgnored private var tail: Task<Void, Never>?
-    @ObservationIgnored private var dragTicks: Task<Void, Never>?
-    @ObservationIgnored private var toastTimer: Task<Void, Never>?
-    @ObservationIgnored private var loadWatchdog: Task<Void, Never>?
-    @ObservationIgnored private var hasStarted = false
-    @ObservationIgnored private var isAway = false
-    @ObservationIgnored private let haptics = Haptics()
-    @ObservationIgnored private let motion = CMMotionManager()
-    @ObservationIgnored private var level: (x: Double, y: Double)?
-    @ObservationIgnored private var sentTilt = (x: 0.0, y: 0.0)
-    @ObservationIgnored private let session: URLSession = {
+    var evaluate: ((String) -> Void)?
+    private var port = 0
+    private var isLandscape = false
+    private var shownScreen = "picard"
+    private var lastCast = CGPoint(x: 0.45, y: 0.45)
+    private var tail: Task<Void, Never>?
+    private var dragTicks: Task<Void, Never>?
+    private var toastTimer: Task<Void, Never>?
+    private var loadWatchdog: Task<Void, Never>?
+    private var hasStarted = false
+    private var isAway = false
+    private let haptics = Haptics()
+    private let motion = CMMotionManager()
+    private var level: (x: Double, y: Double)?
+    private var sentTilt = (x: 0.0, y: 0.0)
+    private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 4
         c.waitsForConnectivity = false
@@ -128,7 +127,8 @@ final class AppModel {
 
     private func startEngine() async -> Bool {
         guard let web = Bundle.main.url(forResource: "web", withExtension: nil) else { return false }
-        let state = URL.documentsDirectory.appending(path: "local_waters_state.json")
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let state = docs.appendingPathComponent("local_waters_state.json")
         let preferred = port > 0 ? port : 18881
         port = await Task.detached(priority: .userInitiated) {
             AquariumBridge.start(preferredPort: preferred, webDirectory: web.path, statePath: state.path)
@@ -162,6 +162,9 @@ final class AppModel {
             .init(name: "mute", value: isAudioOn ? "0" : "1"),
             .init(name: "at", value: String(Int(Date().timeIntervalSince1970))),       // a new address loads anew
         ]
+        if ProcessInfo.processInfo.physicalMemory < 3_500_000_000 {
+            parts?.queryItems?.append(.init(name: "lowmem", value: "1"))
+        }
         if linkMode == .macSync { parts?.queryItems?.append(.init(name: "server", value: serverAddress)) }
         page = parts?.url
         startLoadWatchdog()
@@ -172,7 +175,8 @@ final class AppModel {
         let mode = linkMode
         let target = serverAddress
         loadWatchdog = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(mode == .macSync ? 6 : 12))
+            let secs: UInt64 = mode == .macSync ? 6 : 12
+            try? await Task.sleep(nanoseconds: secs * 1_000_000_000)
             guard !Task.isCancelled, let self, !self.isReady else { return }
             self.failure = mode == .macSync
                 ? "Mac サーバー（\(target)）からの応答がタイムアウトしました。\n外出先からは Tailscale をオンにしてください。"
@@ -358,8 +362,8 @@ final class AppModel {
         if let mode = (raising?["tank"] as? [String: Any])?["feed_mode"] as? String { feedMode = mode }
         return raising
     }
-    @ObservationIgnored private var feedMode = "pellet"
-    @ObservationIgnored private var feedingSpot = CGPoint(x: 3700, y: 330)
+    private var feedMode = "pellet"
+    private var feedingSpot = CGPoint(x: 3700, y: 330)
 
     private func refreshRecords() async {
         guard let reply = await send(["action": "game_records"]), reply.isOK, let next = CatchRecords(reply.json) else { return }
@@ -426,7 +430,7 @@ final class AppModel {
         case .landed:
             haptics.notify(.success, isHapticsOn)
             callPage("playCatchFanfare()")
-            withAnimation(.spring(duration: 0.5, bounce: 0.2)) {
+            withAnimation(.spring(response: 0.48, dampingFraction: 0.78)) {
                 trophy = Trophy(species: next.species, name: next.name, rank: next.rank, cm: next.cm, kg: next.kg, isRecord: next.isRecord)
             }
             Task { await refreshRecords() }
@@ -439,12 +443,12 @@ final class AppModel {
     }
 
     func show(_ next: Toast) {
-        withAnimation(.snappy) { toast = next }
+        withAnimation(.easeOut(duration: 0.24)) { toast = next }
         toastTimer?.cancel()
         toastTimer = Task {
-            try? await Task.sleep(for: .seconds(4.5))
+            try? await Task.sleep(nanoseconds: 4_500_000_000)
             guard !Task.isCancelled else { return }
-            withAnimation(.snappy) { toast = nil }
+            withAnimation(.easeOut(duration: 0.24)) { toast = nil }
         }
     }
 
@@ -469,7 +473,8 @@ final class AppModel {
                     haptics.hit(game.isRunning ? .rigid : .light, 0.25 + 0.75 * t, isHapticsOn)
                     callPage("playDragClick(\(t))")
                 }
-                try? await Task.sleep(for: .milliseconds(Int((game.isRunning ? 105 : 150) - 55 * t)))
+                let ms = max(30, Int((game.isRunning ? 105 : 150) - 55 * t))
+                try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000)
             }
         }
     }
@@ -483,7 +488,7 @@ final class AppModel {
         motion.deviceMotionUpdateInterval = 1.0 / 30
         motion.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
             guard let data else { return }
-            MainActor.assumeIsolated { self?.tilt(data.gravity) }
+            Task { @MainActor [weak self] in self?.tilt(data.gravity) }
         }
     }
 

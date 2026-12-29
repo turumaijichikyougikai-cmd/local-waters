@@ -391,6 +391,7 @@
       surf: {}, cave: null, snow: 0.95, food: "krill",
     },
     kelp: {
+      world3d: true,
       depthMap: { min: 0.38, near: 0.94, floor: 0.20 },
       tank: "kelp", still: "webp", look: KELP_LOOK, horizon: { landscape: 0.65, portrait: 0.70 },
       vents: { spock: [[640, 1380]], scotty: [[920, 1350]], picard: [[540, 1580]] },
@@ -1151,7 +1152,19 @@
   `;
 
   // ------------------------------------------------------------------ 3D bodies
-  const BODY_VS = SPINE + `
+  const W3D_SHARED = window.KelpWorld3D?.SHARED_GLSL || `
+    uniform vec3 uCam3D;
+    vec4 project3D(vec3 P, out vec2 wScreen, out float dZ) { dZ = 1800.0; wScreen = P.xy; return vec4(0.0, 0.0, 0.0, 1.0); }
+    vec3 water3D(vec3 P, vec3 sc, vec3 sn, vec3 am) { return lin(sc); }
+    vec3 submerge3D(vec3 c, vec3 P, vec3 sc, vec3 sn, vec3 am, float m) { return c; }
+  `;
+  const W3D_SHADOW = window.KelpWorld3D?.SHADOW_SAMPLE_GLSL || `
+    uniform sampler2D uShadowMap;
+    float sampleShadow3D(vec4 sc) { return 1.0; }
+  `;
+  const IDENTITY4 = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+
+  const BODY_VS = SPINE + W3D_SHARED + `
     attribute vec3 aPoint;     // x nose +0.5 .. tail -0.5, y back, z right flank
     attribute vec3 aNormal;
     attribute vec2 aUv;
@@ -1163,6 +1176,9 @@
     uniform vec4 uPec;         // species-specific fin / cephalopod parameters
     uniform vec2 uPuff;        // 3D pufferfish inflation: 0 slim .. 1 ball; target radius
     uniform float uSpeedNorm, uFrenzy, uSwimMode, uYaw, uPitch, uRoll, uTilt;
+    uniform float uWorld3D, uSize3D, uShadowPass;
+    uniform vec3 uPos3D;
+    uniform mat4 uLightVP;
     uniform vec4 uSway;        // slow phases of the shared clock
     varying vec2 vLimb;        // aLimb, for the skin
     varying vec2 vTex;
@@ -1171,6 +1187,8 @@
     varying vec3 vBody;        // turned body in body lengths: x right, y up, z toward the viewer
     varying vec2 vPlace;       // 0 snout .. 1 tail, 0 back .. 1 belly
     varying float vThin;
+    varying vec3 vPos3D;
+    varying vec4 vShadow3D;
 
     // A flipper hinged at its root, in the space of the right side. up lifts the tip, back sweeps it
     // tailward, nose raises the leading edge.
@@ -1474,7 +1492,22 @@
       vLimb = aLimb;
       vPlace = vec2(0.5 - aPoint.x, 0.5 - 0.5 * aNormal.y);
 
+      if (uWorld3D > 0.5) {
+        vec3 P3 = uPos3D + uSize3D * vec3(p.x, -p.y, -p.z);
+        vPos3D = P3;
+        vShadow3D = uLightVP * vec4(P3, 1.0);
+        if (uShadowPass > 0.5) {
+          gl_Position = vShadow3D;
+          return;
+        }
+        float dZ;
+        gl_Position = project3D(P3, vWorld, dZ);
+        return;
+      }
+
       // The same mild perspective and eye-level tilt as the photographs.
+      vPos3D = vec3(0.0);
+      vShadow3D = vec4(0.0);
       float persp = 1.0 / (1.0 - p.z * 0.24);
       vec2 w = uPos.xy + uPos.z * vec2(p.x * persp, -(p.y * persp - p.z * uTilt));
       vWorld = w;
@@ -1483,13 +1516,20 @@
     }
   `;
 
-  const BODY_FS = COMMON + CAUSTIC + WATER_COLUMN + TERRAIN + `
+  const BODY_SHADOW_FS = COMMON + `
+    void main() { OUT = vec4(1.0); }
+  `;
+
+  const BODY_FS = COMMON + CAUSTIC + WATER_COLUMN + TERRAIN + W3D_SHARED + W3D_SHADOW + `
     varying vec2 vTex;
     varying vec2 vWorld;
     varying vec3 vNormal, vBody;
     varying vec2 vPlace;
     varying float vThin;
     varying vec2 vLimb;
+    varying vec3 vPos3D;
+    varying vec4 vShadow3D;
+    uniform float uWorld3D;
     uniform sampler2D uSkin, uOrm, uBump;
     uniform float uMermaid, uFade;      // 1 for the mermaid; how much of her is here
     uniform vec3 uPos, uSun, uAmbient;
@@ -1528,11 +1568,12 @@
       vec3 V = normalize(vec3(0.0, uTilt, 1.0)), L = normalize(vec3(-0.22, 0.90, 0.38));
       float facing = clamp(dot(G, V), 0.0, 1.0), nl = dot(N, L), sky = N.y * 0.5 + 0.5;
       float nv = clamp(dot(N, V), 0.0, 1.0), rimward = 1.0 - max(nv, facing);
-      vec3 water = surroundings(vWorld);
+      vec3 water = uWorld3D > 0.5 ? water3D(vPos3D, uScatter, uSun, uAmbient) : surroundings(vWorld);
+      float sh = uWorld3D > 0.5 ? sampleShadow3D(vShadow3D) : 1.0;
       vec3 tint = mix(vec3(1.0), water / max(max(water.r, water.g), max(water.b, 0.001)), 0.16) * 1.10;
       vec3 sun = lin(uSun) * tint, ambient = lin(uAmbient) * tint;
       vec2 fall = vec2(vWorld.x * 1.15, vWorld.y * 0.60 + vBody.z * uPos.z * 1.15) + N.xy * 16.0;
-      float net = caustics(fall, uWebShift);
+      float net = caustics(fall, uWebShift) * sh;
       float day = clamp(dot(sun, vec3(0.33)) * 1.15, 0.0, 1.0);
 
       // --- tail: mother-of-pearl over sea green ---
@@ -1553,7 +1594,7 @@
 
       // --- light ---
       float wrap = clamp(nl * 0.60 + 0.40, 0.0, 1.0);
-      vec3 light = ambient * mix(0.42, 0.78, sky) * ao + sun * wrap * 0.80 * mix(0.6, 1.0, ao);
+      vec3 light = ambient * mix(0.42, 0.78, sky) * ao + sun * wrap * 0.80 * mix(0.28, 1.0, sh) * mix(0.6, 1.0, ao);
       light += ambient * vec3(0.95, 1.0, 0.92) * uGround * (1.0 - sky) * 0.45 * ao;
       light += (ambient * 0.09 + water * 0.55) * (1.0 - 0.5 * sky) * uGlow * mix(1.0, 0.6, scales);
       vec3 c = albedo * light;
@@ -1590,7 +1631,7 @@
 
       // The water takes red first. Eyes that have adapted to it give a familiar face some of that back.
       c = mix(c, c * vec3(1.30, 1.06, 0.96), flesh * (0.5 + 0.5 * far));
-      c = submerge(c, water, far * mix(0.96, 0.88, flesh), vWorld);
+      c = uWorld3D > 0.5 ? submerge3D(c * lin(uGrade), vPos3D, uScatter, uSun, uAmbient, uMurk) : submerge(c, water, far * mix(0.96, 0.88, flesh), vWorld);
 
       if (uBio > 0.0) {
         c *= 1.0 - (0.30 + 0.28 * scales) * uBio;
@@ -1613,7 +1654,7 @@
       // A giant seen end-on reaches deep into the water: its far end is veiled more than its near end.
       float far = clamp((1.02 - uDepth) / 0.82 - vBody.z * uPos.z / 2600.0, 0.0, 1.0);
       // Likewise its near end may already be in front of a rock that still hides the rest.
-      vec2 rock = hidden(vWorld, uDepth + vBody.z * uPos.z / 2200.0);
+      vec2 rock = uWorld3D > 0.5 ? vec2(0.0) : hidden(vWorld, uDepth + vBody.z * uPos.z / 2200.0);
       if (rock.x > 0.985) discard;
       if (uMermaid > 0.5) { princess(far, rock); return; }
       vec3 albedo = lin(texture2D(uSkin, vTex, far * 1.15 - 0.45).rgb);
@@ -1623,7 +1664,8 @@
       vec3 G = normalize(vNormal), N = bumped(G, uBumpiness);
       vec3 V = normalize(vec3(0.0, uTilt, 1.0));
       float body = clamp(dot(G, V), 0.0, 1.0);        // 0 on the outline .. 1 facing us
-      vec3 water = surroundings(vWorld);
+      vec3 water = uWorld3D > 0.5 ? water3D(vPos3D, uScatter, uSun, uAmbient) : surroundings(vWorld);
+      float sh = uWorld3D > 0.5 ? sampleShadow3D(vShadow3D) : 1.0;
 
       // Sun from above, sky-blue fill, and light returned by pale sand to the belly.
       vec3 L = normalize(vec3(-0.22, 0.90, 0.38));
@@ -1632,7 +1674,7 @@
       // A bare albedo, unlike a photo taken under water, still has to be lit by water: both lights are cooled.
       vec3 tint = mix(vec3(1.0), water / max(max(water.r, water.g), max(water.b, 0.001)), 0.20) * 1.10;
       vec3 sun = lin(uSun) * tint, ambient = lin(uAmbient) * tint;
-      vec3 light = ambient * mix(0.40, 0.78, sky) * ao + sun * wrap * 0.80 * mix(0.6, 1.0, ao);
+      vec3 light = ambient * mix(0.40, 0.78, sky) * ao + sun * wrap * 0.80 * mix(0.26, 1.0, sh) * mix(0.6, 1.0, ao);
       light += ambient * vec3(0.95, 1.0, 0.92) * uGround * (1.0 - sky) * 0.45 * ao;
       light *= mix(0.66, 1.0, smoothstep(-0.75, 0.25, G.y));    // ventral shade
       light += (ambient * 0.09 + water * 0.55) * (1.0 - 0.5 * sky) * uGlow;      // water glows from every side: no belly goes black
@@ -1650,7 +1692,7 @@
 
       // The caustic web falls from above and drapes over the back, in world space so it continues across monitors.
       vec2 fall = vec2(vWorld.x * 1.15, vWorld.y * 0.60 + vBody.z * uPos.z * 1.15) + N.xy * 16.0;
-      float web = caustics(fall, uWebShift);
+      float web = caustics(fall, uWebShift) * sh;
       float lit = smoothstep(0.0, 0.70, N.y) * ao * mix(1.0, 0.55, far);
       c += (albedo * 1.15 + 0.030) * sun * web * lit * uCaustic * 5.0;
       c *= 1.0 - 0.20 * lit * uCaustic;
@@ -1658,11 +1700,11 @@
       // Wet skin: a broad sheen and a glint, both as tight as the skin is smooth, and the water mirrored at grazing angles.
       float nh = max(dot(N, normalize(L + V)), 0.0), smooth_ = 1.0 - rough;
       float sheen = pow(nh, mix(6.0, 16.0, smooth_)) * 0.24 + pow(nh, mix(22.0, 90.0, smooth_)) * mix(0.18, 0.60, smooth_) * (0.6 + web);
-      c += sun * vec3(0.86, 0.97, 1.0) * sheen * uGloss * ao;
+      c += sun * vec3(0.86, 0.97, 1.0) * sheen * uGloss * ao * sh;
       // Silver scales are small mirrors: a flank that banks toward the light throws the bright surface back.
       float mirror = max(dot(reflect(-V, N), L), 0.0);
       float silver = smoothstep(0.35, 0.90, uGloss) * smoothstep(0.02, 0.30, dot(albedo, vec3(0.33)));
-      c += sun * mix(vec3(0.90, 0.98, 1.0), skin * 2.0, 0.35) * (pow(mirror, 12.0) * 0.20 + pow(mirror, 48.0) * 0.34 * (0.5 + web)) * silver * max(1.0, uGloss) * ao;
+      c += sun * mix(vec3(0.90, 0.98, 1.0), skin * 2.0, 0.35) * (pow(mirror, 12.0) * 0.20 + pow(mirror, 48.0) * 0.34 * (0.5 + web)) * silver * max(1.0, uGloss) * ao * sh;
       float rimward = 1.0 - max(clamp(dot(N, V), 0.0, 1.0), body);
       float graze = pow(rimward, 5.0);
       c += (water * 1.3 + ambient * 0.06 * sky) * graze * mix(0.10, 0.45, smooth_) * ao;
@@ -1672,7 +1714,7 @@
       float rim = edge * smoothstep(0.10, 0.80, N.y);
       c += mix(ambient, sun, 0.5) * vec3(0.62, 0.92, 1.0) * rim * (0.16 + 0.30 * web * uCaustic);
 
-      c = submerge(c, water, far, vWorld);
+      c = uWorld3D > 0.5 ? submerge3D(c * lin(uGrade), vPos3D, uScatter, uSun, uAmbient, uMurk) : submerge(c, water, far, vWorld);
 
       if (uBio > 0.0) {
         float run = 0.5 + 0.5 * sin((1.0 - vPlace.x) * 17.0 + uSway.w * 2.0 + vPlace.y * 5.0);
@@ -1734,11 +1776,12 @@
     }
   `;
 
-  const PARTICLE_VS = `
+  const PARTICLE_VS = W3D_SHARED + `
     attribute vec2 aCorner;
     attribute vec4 aBox;       // world x, y, half width, half height
     attribute vec4 aInfo;      // kind, opacity, seed, depth
     uniform vec4 uView;
+    uniform float uWorld3D;
     varying vec2 vCorner;
     varying vec2 vWorld;
     varying vec4 vInfo;
@@ -1746,6 +1789,15 @@
       vCorner = aCorner;
       vInfo = aInfo;
       vWorld = aBox.xy + aCorner * aBox.zw;
+      if (uWorld3D > 0.5) {
+        float ds = mix(0.34, 1.28, clamp((aInfo.w - 0.18) / 0.87, 0.0, 1.0));
+        float d = FOCAL3D / max(0.28, ds);
+        float k = d / FOCAL3D;
+        vec3 P = vec3(X0_3D + (vWorld.x - X0_3D) * k, Y0_3D + (vWorld.y - Y0_3D) * k, d);
+        vec2 ws; float dZ;
+        gl_Position = project3D(P, ws, dZ);
+        return;
+      }
       vec2 n = (vWorld - uView.xy) / uView.zw;
       gl_Position = vec4(n.x * 2.0 - 1.0, 1.0 - n.y * 2.0, 0.0, 1.0);
     }
@@ -1758,9 +1810,10 @@
     uniform sampler2D uTank;
     uniform vec4 uCover;
   ` + TERRAIN + `
-    uniform vec3 uGrade, uSun, uAmbient;
-    uniform float uBio;
+    uniform vec3 uGrade, uSun, uAmbient, uScatter;
+    uniform float uBio, uWorld3D;
     vec3 tank(vec2 world, float bias) {
+      if (uWorld3D > 0.5) return mix(lin(uScatter), lin(uAmbient), 0.35);
       vec2 s = clamp((world - uView.xy) / uView.zw, 0.002, 0.998);
       return lin(texture2D(uTank, s * uCover.xy + uCover.zw, bias).rgb);
     }
@@ -1769,7 +1822,7 @@
       if (r2 > 1.0) discard;
       float r = sqrt(r2), rock = 0.0;
       // Shadows and bubbles know their depth. A shadow lies on the ground, which is as deep as its owner.
-      if ((vInfo.x > 2.5 && vInfo.x < 3.5) || (vInfo.x > 0.5 && vInfo.x < 1.5) || (vInfo.x > 6.5 && vInfo.x < 7.5))
+      if (uWorld3D < 0.5 && ((vInfo.x > 2.5 && vInfo.x < 3.5) || (vInfo.x > 0.5 && vInfo.x < 1.5) || (vInfo.x > 6.5 && vInfo.x < 7.5)))
         rock = hidden(vWorld, vInfo.w + (vInfo.x > 2.5 && vInfo.x < 3.5 ? 0.07 : 0.0)).x;
       if (rock > 0.985) discard;
       vec3 grade = lin(uGrade);
@@ -2015,7 +2068,7 @@
   }
 
   // Tileable field of ripples. R, G: slope.  B: clotted froth.  A: height.
-  const SAMPLERS = new Set(["uTank", "uSkin", "uRelief", "uMask", "uWave", "uOrm", "uBump", "uTerrainDepth"]);
+  const SAMPLERS = new Set(["uTank", "uSkin", "uRelief", "uMask", "uWave", "uOrm", "uBump", "uTerrainDepth", "uShadowMap"]);
   const WAVE_SIZE = 256;
   function waveField() {
     const n = WAVE_SIZE, size = n * n;
@@ -2327,6 +2380,9 @@
       this.attitude = new Map();     // id -> the pitch last drawn
       this.window = null;      // the part of the monitor that is shown, in world units; null = all of it
       this.gyro = { x: 0, y: 0, toX: 0, toY: 0 };     // tilt of a hand-held screen, radians
+      this.pointer = { x: 0, y: 0, toX: 0, toY: 0 };  // desktop parallax pointer (-1..+1)
+      this.camOverride = null; // optional fixed camera offset [x,y,z] for deterministic QA
+      this.is3D = false;
 
       const opts = { alpha: false, antialias: true, depth: true, stencil: false, powerPreference: "high-performance" };
       this.gl = canvas.getContext("webgl2", opts);
@@ -2338,12 +2394,15 @@
       canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.lost = true; });
       canvas.addEventListener("webglcontextrestored", () => {
         this._setup();
+        if (this.world3d) this.world3d = new window.KelpWorld3D(this.gl, this);
+        if (HABITATS[this.habitat]?.world3d) this.world3d?.ensureAssets();
         if (this.tankImage) this._uploadTank();
         for (const s of this.sprites.values()) if (s.source) this._uploadSprite(s);
         this.models.clear();     // fetched again on the next frame
         this.lost = false;
       });
       this._setup();
+      this.world3d = (this.gl2 && window.KelpWorld3D) ? new window.KelpWorld3D(this.gl, this) : null;
     }
 
     _setup() {
@@ -2353,6 +2412,7 @@
         backdrop: this._program(SCREEN_VS, BACKDROP_FS),
         fish: this._program(FISH_VS, FISH_FS),
         body: this.gl2 ? this._program(BODY_VS, BODY_FS) : null,
+        bodyShadow: this.gl2 ? this._program(BODY_VS, BODY_SHADOW_FS) : null,
         particle: this._program(PARTICLE_VS, PARTICLE_FS),
         line: this._program(LINE_VS, LINE_FS),
         air: this._program(SCREEN_VS, AIR_FS),
@@ -2461,6 +2521,7 @@
       return t;
     }
 
+    static isWorld3D(habitat) { return !!HABITATS[habitat]?.world3d; }
     static depthMap(habitat, screen) {
       const h = HABITATS[habitat] || HABITATS.genryu;
       return h.depthMap ? `assets/depth/${h.tank}_${screen}.png` : null;
@@ -2479,6 +2540,22 @@
       this.tankKey = key;
       this.pendingTank = true;
       try {
+        if (HABITATS[key].world3d && this.world3d) {
+          await this.world3d.ensureAssets();
+          if (this.tankKey !== key || this.screen !== screen) return;
+          this.habitat = key;
+          this.plume.length = 0;
+          if (!this.tankTexture) {
+            this.tankTexture = this._dataTexture(new Uint8Array([12, 42, 44, 255]), 1, 1, this.gl.CLAMP_TO_EDGE);
+            this.maskTexture = this._dataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, this.gl.CLAMP_TO_EDGE);
+            this.terrainTexture = this._dataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, this.gl.CLAMP_TO_EDGE);
+          }
+          if (!this.tankImage) this.tankImage = { width: 1600, height: 1034 };
+          this._aim(false);
+          this._place();
+          this.pendingTank = false;
+          return;
+        }
         // Photo and depth map change places together; without a map everything simply swims in front of the photo.
         const map = ReefRenderer.depthMap(key, screen);
         const [img, terrain] = await Promise.all([
@@ -2687,11 +2764,19 @@
       this.gyro.toX = limit(gx);
       this.gyro.toY = limit(gy);
     }
+    setPointerParallax(px, py) {
+      const lim = v => Math.max(-1, Math.min(1, Number.isFinite(v) ? v : 0));
+      this.pointer.toX = lim(px);
+      this.pointer.toY = lim(py);
+    }
     // Moves the window with the tilt, so the scene swings about the depth at which the line hangs.
     _look(dt) {
       const g = this.gyro, k = 1 - Math.exp(-dt / 0.14);
       g.x += (g.toX - g.x) * k;
       g.y += (g.toY - g.y) * k;
+      const p = this.pointer, kp = 1 - Math.exp(-dt / 0.25);
+      p.x += (p.toX - p.x) * kp;
+      p.y += (p.toY - p.y) * kp;
       if (this.window) this.view = this.window;
     }
     // How far something at depth z appears to shift when the screen is tilted, in world units.
@@ -2790,11 +2875,17 @@
         ripples.set([r.x, r.y, 14 + r.age * 150 * power, k < 1 ? (1 - k) * (1 - k) * Math.min(1, r.age * 9) * (0.3 + 0.7 * power) : 0], i * 4);
       });
       const L = this.look;
+      this.is3D = !!(HABITATS[this.habitat].world3d && this.world3d?.ready);
+      const cam3D = this.camOverride ? this.camOverride : [
+        42.0 * Math.sin(t * 0.21) + 15.0 * Math.sin(t * 0.53 + 1.2) - 240.0 * this.gyro.x + 48.0 * this.pointer.x,
+        22.0 * Math.cos(t * 0.17 + 0.6) + 8.0 * Math.sin(t * 0.47) - 180.0 * this.gyro.y + 30.0 * this.pointer.y,
+        36.0 * Math.sin(t * 0.14 + 2.1),
+      ];
       this.shared = {
         uView: [v.x, v.y, v.w, v.h],
         uCover: this._cover(sx, sy),
         uGrade: L.grade, uScatter: L.scatter, uSun: L.sun, uAmbient: L.ambient,
-        uSat: L.sat, uCaustic: L.caustic, uBio: L.bio, uRay: L.ray, uMurk: L.murk,
+        uSat: L.sat, uCaustic: L.caustic, uBio: L.bio, uRay: this.is3D ? [0, 0, 0] : L.ray, uMurk: L.murk,
         uCausticPhase: [phase(t, -0.92), phase(t, -0.34), phase(t, 0.21), phase(t, 0.29)],
         uCausticPhaseB: [phase(t, -0.71), phase(t, 0.27), phase(t, -0.23), phase(t, 0.41)],
         uSway: [phase(t, 0.83), phase(t, 0.57), phase(t, 0.39), phase(t, 0.71)],
@@ -2805,9 +2896,30 @@
         uCave: this.cave, uVeil: this.veil,
         ...this._water(t),
         uTurbid: [...TURBID, this.haze],
-        uTank: 0, uSkin: 1, uRelief: 2, uMask: 3, uWave: 4, uOrm: 2, uBump: 5, uTerrainDepth: 6,
+        uTank: 0, uSkin: 1, uRelief: 2, uMask: 3, uWave: 4, uOrm: 2, uBump: 5, uTerrainDepth: 6, uShadowMap: 7,
         uDepthCal: this._terrain(), uClear: 0,
+        uWorld3D: this.is3D ? 1 : 0, uShadowPass: 0, uCam3D: cam3D,
+        uLightVP: this.world3d?.lightVP || IDENTITY4,
       };
+      if (this.is3D) {
+        // Pure Full-3D Polygon World: shadow map + water dome + triplanar seabed + Snell's-window ceiling + TRELLIS 2 rocks + interactive kelp!
+        this.world3d.beginFrame(scene, cam3D);
+        this.shared.uLightVP = this.world3d.lightVP;
+        gl.activeTexture(gl.TEXTURE7);
+        gl.bindTexture(gl.TEXTURE_2D, this.world3d.shadowTex);
+        // Save real hardware Z-buffer for unified fish/rock/kelp occlusion.
+        this._fish(scene.fish);
+        this.world3d.drawShafts(cam3D, t);
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthMask(false);
+        this._particles(this._ambient(t, scene.foods));
+        this._particles(this._stir(t, scene.rig, scene.bursts || []));
+        gl.depthMask(true);
+        gl.disable(gl.DEPTH_TEST);
+        // Vignette, dither & smooth habitat-transition veil (uRay is zeroed above so no flat 2D shafts draw).
+        this._screenPass(this.programs.air);
+        return;
+      }
       gl.activeTexture(gl.TEXTURE6);
       gl.bindTexture(gl.TEXTURE_2D, this.terrainTexture);
       gl.activeTexture(gl.TEXTURE3);
@@ -2911,6 +3023,7 @@
         if (SAMPLERS.has(name)) gl.uniform1i(loc, val);
         else if (typeof val === "number") gl.uniform1f(loc, val);
         else if (val.length === 3) gl.uniform3fv(loc, val);
+        else if (val.length === 16) gl.uniformMatrix4fv(loc, false, val);
         else gl.uniform4fv(loc, val);
       }
     }
@@ -3016,6 +3129,11 @@
       const g = this.gyro, free = f.held || f.id < 0 ? 0 : 1;      // whatever is tied to the line stays with it
       const [px, py] = free ? this._parallax(f.z) : [0, 0];
       gl.uniform3f(u.uPos, f.x + px, f.y + py, ReefRenderer.drawnLength(f));
+      if (this.is3D && u.uPos3D && window.KelpWorld3D) {
+        const [X3, Y3, D3] = window.KelpWorld3D.simToMetric(f.x, f.y, f.z);
+        gl.uniform3f(u.uPos3D, X3, Y3, D3);
+        gl.uniform1f(u.uSize3D, ReefRenderer.drawnLength(f) * (D3 / window.KelpWorld3D.FOCAL));
+      }
       gl.uniform1f(u.uPhase, f.phase);
       gl.uniform1f(u.uBend, f.bend * (spec.mode === MODE.RAJIFORM ? 0.25 : spec.mode === MODE.CHELONIAN ? 0.12 : spec.flex ?? 1));
       gl.uniform1f(u.uSpeedNorm, f.effort);
@@ -3035,9 +3153,44 @@
     // A run of 3D bodies, far to near. Each gets its own slice of the depth range, in front of every body behind it,
     // so between animals the painter's order of the sprites still decides, whatever order they are drawn in.
     // That leaves the order free to go species by species: program, mesh, skin and build are set once for each.
+    drawBodiesShadow(fish, lightVP) {
+      const gl = this.gl, prog = this.programs.bodyShadow;
+      if (!prog || !window.KelpWorld3D) return;
+      const u = prog.u;
+      gl.useProgram(prog.p);
+      gl.uniform1f(u.uWorld3D, 1);
+      gl.uniform1f(u.uShadowPass, 1);
+      gl.uniformMatrix4fv(u.uLightVP, false, lightVP);
+      gl.uniform4fv(u.uSway, this.shared.uSway);
+      const shoals = new Map();
+      for (const f of fish) {
+        if (!this.models.get(f.sp)?.ready) continue;
+        if (!shoals.has(f.sp)) shoals.set(f.sp, []);
+        shoals.get(f.sp).push(f);
+      }
+      gl.enable(gl.CULL_FACE);
+      gl.frontFace(gl.CCW);
+      for (const [key, shoal] of shoals) {
+        const model = this.models.get(key), spec = model.spec;
+        gl.bindVertexArray(model.vao);
+        gl.uniform4fv(u.uAmp, spec.amp);
+        gl.uniform4fv(u.uPec, spec.pec);
+        gl.uniform1f(u.uSwimMode, spec.mode);
+        gl.uniform2f(u.uPuff, 0, spec.ball || 0.3);
+        gl.uniform3fv(u.uRoot, model.roots);
+        for (const f of shoal) {
+          this._pose(u, f, spec);
+          if (spec.ball) gl.uniform2f(u.uPuff, f.puff || 0, spec.ball);
+          gl.drawElements(gl.TRIANGLES, model.count, model.indexType, 0);
+        }
+      }
+      gl.bindVertexArray(null);
+      gl.disable(gl.CULL_FACE);
+    }
+
     _bodies(run) {
       const gl = this.gl, prog = this.programs.body, u = prog.u;
-      if (this.slab + run.length > DEPTH_SLABS) {
+      if (!this.is3D && this.slab + run.length > DEPTH_SLABS) {
         gl.clear(gl.DEPTH_BUFFER_BIT);
         this.slab = 0;
       }
@@ -3047,11 +3200,13 @@
         if (!shoals.has(f.sp)) shoals.set(f.sp, []);
         shoals.get(f.sp).push([f, this.slab + i]);
       }
-      this.slab += run.length;
+      if (!this.is3D) this.slab += run.length;
 
       this._use(prog);
       gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(true);
       gl.frontFace(gl.CCW);
+      if (this.is3D) gl.depthRange(0, 1);
       for (const [key, shoal] of shoals) {
         const model = this.models.get(key), spec = model.spec;
         gl.bindVertexArray(model.vao);
@@ -3061,6 +3216,10 @@
         gl.bindTexture(gl.TEXTURE_2D, model.orm);
         gl.activeTexture(gl.TEXTURE5);
         gl.bindTexture(gl.TEXTURE_2D, model.bump);
+        if (this.is3D && this.world3d) {
+          gl.activeTexture(gl.TEXTURE7);
+          gl.bindTexture(gl.TEXTURE_2D, this.world3d.shadowTex);
+        }
         gl.uniform4fv(u.uAmp, spec.amp);
         gl.uniform4fv(u.uPec, spec.pec);
         gl.uniform1f(u.uSwimMode, spec.mode);
@@ -3077,7 +3236,7 @@
           if (spec.mode === MODE.MERMAID) gl.uniform1f(u.uFade, 1 - (f.puff || 0));      // she comes and goes softly
           if (spec.ball) gl.uniform2f(u.uPuff, f.puff || 0, spec.ball);
           if (spec.glint && !spec.ball) gl.uniform1f(u.uGloss, spec.gloss * (1 + spec.glint * (f.frenzy || 0) * (0.5 + 0.5 * Math.sin(this.time * 9 + f.id * 2.4))));
-          gl.depthRange(1 - (slab + 1) / DEPTH_SLABS, 1 - slab / DEPTH_SLABS);
+          if (!this.is3D) gl.depthRange(1 - (slab + 1) / DEPTH_SLABS, 1 - slab / DEPTH_SLABS);
           if ((spec.mode === MODE.MERMAID && f.puff > 0) || spec.mode === MODE.MEDUSA) {      // translucent: only outermost skin may show
             gl.colorMask(false, false, false, false);
             gl.drawElements(gl.TRIANGLES, model.count, model.indexType, 0);

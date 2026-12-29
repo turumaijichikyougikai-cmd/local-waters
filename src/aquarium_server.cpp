@@ -217,9 +217,9 @@ constexpr Ground kMangroveGround{{
     {1120, 1120, 1392, 1482, 1482, 1482, 1564, 1564},
     {1280, 1454, 1533, 1565, 1672, 1770, 1876, 1950}}};
 constexpr Ground kKelpGround{{
-    {1120, 1192, 1319, 1432, 1484, 1484, 1564, 1564},
-    {1120, 1120, 1413, 1419, 1449, 1528, 1564, 1564},
-    {1280, 1369, 1487, 1668, 1767, 1842, 1909, 1950}}};
+    {1208, 1253, 1286, 1353, 1406, 1428, 1449, 1480},
+    {1255, 1250, 1286, 1352, 1400, 1447, 1501, 1556},
+    {1291, 1380, 1445, 1491, 1563, 1668, 1780, 1897}}};
 constexpr Ground kTrenchGround{{
     {1120, 1120, 1150, 1223, 1376, 1484, 1532, 1564},
     {1120, 1120, 1120, 1125, 1246, 1365, 1482, 1564},
@@ -245,9 +245,9 @@ constexpr std::array<Reef, 7> kMangroveRocks{{
     {2, 540, 1060, 240, 740}, {2, 560, 1640, 320, 210},
 }};
 constexpr std::array<Reef, 7> kKelpRocks{{
-    {0, 760, 1360, 320, 185}, {0, 1180, 1060, 200, 420},
-    {1, 460, 1390, 240, 170}, {1, 1140, 1380, 250, 175}, {1, 780, 1020, 180, 440},
-    {2, 720, 1040, 190, 780}, {2, 260, 1640, 260, 200},
+    {0, 680, 1357, 247, 134}, {0, 1200, 1328, 189, 174},
+    {1, 450, 1458, 238, 130}, {1, 1140, 1391, 244, 138}, {1, 790, 1122, 456, 309},
+    {2, 360, 1653, 252, 156}, {2, 910, 1620, 212, 201},
 }};
 constexpr std::array<Reef, 7> kTrenchRocks{{
     {0, 420, 1360, 320, 185}, {0, 1040, 1390, 300, 165},
@@ -725,7 +725,7 @@ constexpr std::array<Habitat, 12> kHabitats{{
     {"kushiro", kKushiroSpecies, kKushiroSnags, "shitsugen", Lure::StreamerFly, {640, 600, 250}, {600, 570, 215}, 40, kKushiroLies, 34, 54, 10, {}, false, false, false, false, 290, &kKushiroGround},
     {"mangrove", kMangroveSpecies, kMangroveRocks, "mangrove", Lure::StreamerFly, {565, 565, 110}, {560, 560, 105}, 0, {}, 36, 58, 12, kLairs, false, false, false, false, 280, &kMangroveGround},
     {"iso", kIsoSpecies, kIsoRocks, "coral", Lure::Aoriika, {560, 560, 95}, {}, 0, {}, 38, 62, 12, kLairs, false, false, false, false, 280, &kIsoGround},
-    {"kelp", kKelpSpecies, kKelpRocks, "kelp", Lure::None, {560, 560, 95}, {}, 0, {}, 0, 0, 0, kLairs, false, false, false, true, 265, &kKelpGround},
+    {"kelp", kKelpSpecies, kKelpRocks, "kelp", Lure::None, {585, 585, 225}, {}, 0, {}, 0, 0, 0, kLairs, false, false, false, true, 265, &kKelpGround},
     {"reef", kReefSpecies, kCoralReefs, "churaumi", Lure::None, {560, 560, 95}, {}, 0, {}, 0, 0, 0, kLairs, false, false, false, true, 285, &kCoralGround},
     {"amazon", kAmazonSpecies, kAmazonWood, "churaumi", Lure::None, {590, 590, 200}, {}, 0, {}, 0, 0, 0, kAmazonLairs, true, false, false, false, 290, &kAmazonGround},
     {"ocean", kOceanSpecies, {}, "whale", Lure::None, {575, 575, 130}, {}, 0, {}, 0, 0, 0, {}, false, true, false, true, 175},

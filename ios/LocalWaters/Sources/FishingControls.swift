@@ -2,7 +2,7 @@ import SwiftUI
 
 /// What the thumb needs at this moment, and nothing else.
 struct BottomControls: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     let isLandscape: Bool
     @Binding var sheet: ContentView.Sheet?
 
@@ -25,8 +25,8 @@ struct BottomControls: View {
                 }
             }
         }
-        .animation(.snappy(duration: 0.28), value: model.game.phase)
-        .animation(.snappy(duration: 0.28), value: model.canFish)
+        .animation(.easeOut(duration: 0.25), value: model.game.phase)
+        .animation(.easeOut(duration: 0.25), value: model.canFish)
     }
 
     private var idle: some View {
@@ -36,7 +36,7 @@ struct BottomControls: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 38)
-                .glass(.capsule)
+                .glass(Capsule())
                 .allowsHitTesting(false)
             Button { model.cast() } label: { Label("\(model.habitat.tackle)をキャスト", systemImage: "scope") }
                 .buttonStyle(GlassButtonStyle(tint: Color.aqua.opacity(0.85), foreground: .black.opacity(0.85)))
@@ -52,7 +52,7 @@ struct BottomControls: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 18)
             .frame(minHeight: 50)
-            .glass(.capsule)
+            .glass(Capsule())
             .allowsHitTesting(false)
             Button("回収") { model.retrieve() }.buttonStyle(GlassButtonStyle())
         }
@@ -64,7 +64,7 @@ struct BottomControls: View {
             Text("この Mac の水槽は釣りに未対応です。Mac 側を更新すると遊べます。")
                 .font(.footnote.weight(.medium)).foregroundStyle(.white)
                 .padding(.horizontal, 18).padding(.vertical, 12)
-                .glass(.rect(cornerRadius: 22))
+                .glass(RoundedRectangle(cornerRadius: 22, style: .continuous))
         } else {
             HStack(spacing: 10) {
                 Button { model.feed() } label: { Label(model.habitat == .amazon ? "餌やり" : "撒き餌", systemImage: "drop.fill") }
@@ -77,16 +77,23 @@ struct BottomControls: View {
         }
     }
 
-    private func adaptive(@ViewBuilder _ content: () -> some View) -> some View {
-        let layout = isLandscape ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
-        return layout { content() }.transition(.opacity)
+    @ViewBuilder
+    private func adaptive<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        Group {
+            if isLandscape {
+                HStack(spacing: 12) { content() }
+            } else {
+                VStack(spacing: 12) { content() }
+            }
+        }
+        .transition(.opacity)
     }
 }
 
 // MARK: - Bite
 
 private struct HooksetButton: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isPulsing = false
 
@@ -96,7 +103,7 @@ private struct HooksetButton: View {
                 .font(.system(size: 30, weight: .black, design: .rounded))
                 .foregroundStyle(.black.opacity(0.85))
                 .frame(width: 148, height: 148)
-                .background(RadialGradient(colors: [Color(red: 1, green: 0.90, blue: 0.55), .gold], center: .center, startRadius: 4, endRadius: 84), in: .circle)
+                .background(RadialGradient(colors: [Color(red: 1, green: 0.90, blue: 0.55), .gold], center: .center, startRadius: 4, endRadius: 84), in: Circle())
                 .overlay {
                     Circle().inset(by: -9).stroke(.white.opacity(0.25), lineWidth: 7)
                     Circle().inset(by: -9)
@@ -131,7 +138,7 @@ private struct FightPanel: View {
                     VStack(spacing: 12) { FightGauges(); DragSelector() }
                         .padding(16)
                         .frame(maxWidth: 380)
-                        .glass(.rect(cornerRadius: 26))
+                        .glass(RoundedRectangle(cornerRadius: 26, style: .continuous))
                     Spacer(minLength: 0)
                     ReelButton().frame(width: 200, height: 128)
                 }
@@ -143,7 +150,7 @@ private struct FightPanel: View {
                 }
                 .padding(16)
                 .frame(maxWidth: 520)
-                .glass(.rect(cornerRadius: 32))
+                .glass(RoundedRectangle(cornerRadius: 32, style: .continuous))
             }
         }
         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -151,7 +158,7 @@ private struct FightPanel: View {
 }
 
 private struct FightGauges: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
 
     private var tensionColor: Color {
         let t = model.game.tension
@@ -169,7 +176,7 @@ private struct FightGauges: View {
                     .foregroundStyle(g.isRunning ? .white : Color.calm)
                     .padding(.horizontal, 11)
                     .frame(minHeight: 28)
-                    .background(g.isRunning ? Color.alarm.opacity(0.9) : .clear, in: .capsule)
+                    .background(g.isRunning ? Color.alarm.opacity(0.9) : .clear, in: Capsule())
                     .fixedSize()
             }
             .foregroundStyle(.white)
@@ -195,7 +202,7 @@ private struct FightGauges: View {
                             Rectangle().fill(.white.opacity(0.75)).frame(width: 2).offset(x: space.size.width * limit)
                         }
                     }
-                    .clipShape(.capsule)
+                    .clipShape(Capsule())
                 }
                 .frame(height: height)
                 .animation(.linear(duration: 0.06), value: value)
@@ -208,7 +215,7 @@ private struct FightGauges: View {
 }
 
 private struct DragSelector: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     private let steps: [(String, Double)] = [("弱", 0.35), ("中", 0.55), ("強", 0.80)]
 
     var body: some View {
@@ -223,9 +230,9 @@ private struct DragSelector: View {
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(isOn ? Color.black.opacity(0.85) : .white)
                             .frame(maxWidth: .infinity, minHeight: 34)
-                            .background(isOn ? Color.white.opacity(0.92) : .clear, in: .capsule)
+                            .background(isOn ? Color.white.opacity(0.92) : .clear, in: Capsule())
                             .frame(minHeight: 44)
-                            .contentShape(.rect)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("ドラグ \(name)")
@@ -233,30 +240,31 @@ private struct DragSelector: View {
                 }
             }
             .padding(.horizontal, 5)
-            .background(.black.opacity(0.28), in: .capsule)
+            .background(.black.opacity(0.28), in: Capsule())
         }
     }
 }
 
 /// Held down to reel. The state of the gesture resets itself when a call or a system gesture takes the touch away.
 private struct ReelButton: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     @GestureState private var isDown = false
 
     var body: some View {
         let danger = isDown && model.game.tension > 0.80
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
         VStack(spacing: 3) {
             Text(isDown ? "巻いています" : "長押しで巻く").font(.title3.weight(.heavy))
             Text("REEL").font(.caption.weight(.bold)).tracking(3).opacity(0.65)
         }
         .foregroundStyle(.black.opacity(0.85))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(danger ? Color.alarm : isDown ? .white : .aqua, in: .rect(cornerRadius: 26))
+        .background(danger ? Color.alarm : isDown ? .white : .aqua, in: shape)
         .scaleEffect(isDown ? 0.97 : 1)
-        .animation(.snappy(duration: 0.12), value: isDown)
-        .contentShape(.rect(cornerRadius: 26))
+        .animation(.easeOut(duration: 0.12), value: isDown)
+        .contentShape(shape)
         .gesture(DragGesture(minimumDistance: 0).updating($isDown) { _, down, _ in down = true })
-        .onChange(of: isDown) { _, down in model.setReeling(down) }
+        .onChange(of: isDown) { down in model.setReeling(down) }
         .onDisappear { model.setReeling(false) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(model.isReeling ? "リールを止める" : "リールを巻く")
@@ -268,7 +276,7 @@ private struct ReelButton: View {
 // MARK: - Results
 
 private struct TrophyCard: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     let trophy: Trophy
     let isLandscape: Bool
 
@@ -295,7 +303,7 @@ private struct TrophyCard: View {
         .foregroundStyle(.white)
         .padding(20)
         .frame(maxWidth: isLandscape ? 340 : 460)
-        .glass(.rect(cornerRadius: 32), tint: Color.deepWater.opacity(0.62))
+        .glass(RoundedRectangle(cornerRadius: 32, style: .continuous), tint: Color.deepWater.opacity(0.62))
         .accessibilityAddTraits(.isModal)
     }
 
@@ -313,14 +321,14 @@ private struct TrophyCard: View {
                 .font(.headline)
                 .foregroundStyle(.black.opacity(0.85))
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background(Color.aqua.opacity(configuration.isPressed ? 0.7 : 1), in: .capsule)
-                .contentShape(.capsule)
+                .background(Color.aqua.opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())
+                .contentShape(Capsule())
         }
     }
 }
 
 private struct ToastBanner: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     let toast: AppModel.Toast
 
     private var text: String {
@@ -352,7 +360,7 @@ private struct ToastBanner: View {
                     .foregroundStyle(.black.opacity(0.85))
                     .padding(.horizontal, 15)
                     .frame(minHeight: 44)
-                    .background(Color.aqua, in: .capsule)
+                    .background(Color.aqua, in: Capsule())
                     .fixedSize()
                     .buttonStyle(.plain)
             }
@@ -361,7 +369,7 @@ private struct ToastBanner: View {
         .padding(.trailing, 10)
         .padding(.vertical, 9)
         .frame(maxWidth: 440)
-        .glass(.rect(cornerRadius: 30), tint: Color.deepWater.opacity(0.58))
+        .glass(RoundedRectangle(cornerRadius: 30, style: .continuous), tint: Color.deepWater.opacity(0.58))
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }

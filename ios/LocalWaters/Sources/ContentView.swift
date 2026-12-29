@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     @State private var sheet: Sheet?
 
     enum Sheet: String, Identifiable { case log, connection, care; var id: String { rawValue } }
@@ -27,22 +27,23 @@ struct ContentView: View {
                 }
             }
             .animation(.easeOut(duration: 0.4), value: model.isReady)
-            .onChange(of: isLandscape, initial: true) { _, now in model.setLandscape(now) }
+            .onAppear { model.setLandscape(isLandscape) }
+            .onChange(of: isLandscape) { now in model.setLandscape(now) }
         }
         .background(Color.deepWater.ignoresSafeArea())
-        .persistentSystemOverlays(.hidden)
+        .hideHomeIndicator()
         .sheet(item: $sheet) { which in
             switch which {
-            case .log: CatchLogSheet()
-            case .connection: ConnectionSheet()
-            case .care: CareSheet()
+            case .log: CatchLogSheet().environmentObject(model)
+            case .connection: ConnectionSheet().environmentObject(model)
+            case .care: CareSheet().environmentObject(model)
             }
         }
     }
 }
 
 private struct LoadingView: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     @Binding var sheet: ContentView.Sheet?
     var body: some View {
         VStack(spacing: 16) {
@@ -62,7 +63,7 @@ private struct LoadingView: View {
                             .foregroundStyle(.black.opacity(0.88))
                             .frame(maxWidth: 260)
                             .padding(.vertical, 13)
-                            .background(Color.aqua, in: .capsule)
+                            .background(Color.aqua, in: Capsule())
                             .buttonStyle(.plain)
                     }
                     HStack(spacing: 10) {
@@ -93,7 +94,7 @@ private struct LoadingView: View {
 // MARK: - Top
 
 private struct TopBar: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     let isLandscape: Bool
     @Binding var sheet: ContentView.Sheet?
 
@@ -101,18 +102,11 @@ private struct TopBar: View {
     private var isQuiet: Bool { [.bite, .fighting, .landed].contains(model.game.phase) || model.trophy != nil }
 
     var body: some View {
-        let layout = isLandscape ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 10))
-        layout {
-            HabitatPills()
-            HStack(spacing: 10) {
-                if !isLandscape { ConnectionPill { sheet = .connection }; Spacer(minLength: 0) }
-                IconButton(symbol: model.isAudioOn ? "speaker.wave.2.fill" : "speaker.slash.fill", label: model.isAudioOn ? "音を消す" : "音を出す") {
-                    model.isAudioOn.toggle()
-                }
-                IconButton(symbol: "book.fill", label: "釣果図鑑、\(model.records.total)匹", badge: model.records.total) { sheet = .log }
-                if isLandscape {
-                    IconButton(symbol: model.linkMode == .standalone ? "iphone" : "desktopcomputer", label: "接続と設定", isDimmed: !model.isOnline) { sheet = .connection }
-                }
+        Group {
+            if isLandscape {
+                HStack(spacing: 10) { barContent }
+            } else {
+                VStack(spacing: 10) { barContent }
             }
         }
         .opacity(isQuiet ? 0 : 1)
@@ -120,13 +114,28 @@ private struct TopBar: View {
         .accessibilityHidden(isQuiet)
         .animation(.easeInOut(duration: 0.25), value: isQuiet)
     }
+
+    @ViewBuilder
+    private var barContent: some View {
+        HabitatPills()
+        HStack(spacing: 10) {
+            if !isLandscape { ConnectionPill { sheet = .connection }; Spacer(minLength: 0) }
+            IconButton(symbol: model.isAudioOn ? "speaker.wave.2.fill" : "speaker.slash.fill", label: model.isAudioOn ? "音を消す" : "音を出す") {
+                model.isAudioOn.toggle()
+            }
+            IconButton(symbol: "book.fill", label: "釣果図鑑、\(model.records.total)匹", badge: model.records.total) { sheet = .log }
+            if isLandscape {
+                IconButton(symbol: model.linkMode == .standalone ? "iphone" : "desktopcomputer", label: "接続と設定", isDimmed: !model.isOnline) { sheet = .connection }
+            }
+        }
+    }
 }
 
 private struct HabitatPills: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     var body: some View {
         ScrollViewReader { reader in
-            ScrollView(.horizontal) {
+            ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
                     ForEach(Habitat.allCases) { place in
                         let isOn = place == model.habitat
@@ -136,9 +145,9 @@ private struct HabitatPills: View {
                                 .foregroundStyle(isOn ? Color.black.opacity(0.85) : .white)
                                 .padding(.horizontal, 14)
                                 .frame(minHeight: 36)
-                                .background(isOn ? Color.aqua : .clear, in: .capsule)
+                                .background(isOn ? Color.aqua : .clear, in: Capsule())
                                 .frame(minHeight: 44)
-                                .contentShape(.rect)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -147,11 +156,11 @@ private struct HabitatPills: View {
                 }
                 .padding(.horizontal, 5)
             }
-            .scrollIndicators(.hidden)
-            .clipShape(.capsule)
-            .glass(.capsule)
-            .onChange(of: model.habitat, initial: true) { _, now in
-                withAnimation(.snappy) { reader.scrollTo(now, anchor: .center) }
+            .clipShape(Capsule())
+            .glass(Capsule())
+            .onAppear { reader.scrollTo(model.habitat, anchor: .center) }
+            .onChange(of: model.habitat) { now in
+                withAnimation(.easeOut(duration: 0.25)) { reader.scrollTo(now, anchor: .center) }
             }
         }
         .accessibilityElement(children: .contain)
@@ -160,7 +169,7 @@ private struct HabitatPills: View {
 }
 
 private struct ConnectionPill: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     let action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -173,8 +182,8 @@ private struct ConnectionPill: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
-            .contentShape(.capsule)
-            .glass(.capsule, interactive: true)
+            .contentShape(Capsule())
+            .glass(Capsule(), interactive: true)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("接続と設定")
@@ -191,10 +200,10 @@ private struct IconButton: View {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.white.opacity(isDimmed ? 0.55 : 1))
-                .contentTransition(.symbolEffect(.replace))
+                .symbolReplaceTransition()
                 .frame(width: 44, height: 44)
-                .contentShape(.circle)
-                .glass(.circle, interactive: true)
+                .contentShape(Circle())
+                .glass(Circle(), interactive: true)
                 .overlay(alignment: .topTrailing) {
                     if badge > 0 {
                         Text(badge > 999 ? "999+" : "\(badge)")
@@ -202,7 +211,7 @@ private struct IconButton: View {
                             .foregroundStyle(.black.opacity(0.85))
                             .padding(.horizontal, 5)
                             .frame(minWidth: 18, minHeight: 18)
-                            .background(Color.gold, in: .capsule)
+                            .background(Color.gold, in: Capsule())
                             .offset(x: 3, y: -3)
                     }
                 }

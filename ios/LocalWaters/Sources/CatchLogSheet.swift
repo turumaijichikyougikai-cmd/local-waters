@@ -2,13 +2,13 @@ import SwiftUI
 
 /// 釣果図鑑: everything ever landed, and the outlines of what is still out there.
 struct CatchLogSheet: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let records = model.records
         let found = records.best.keys.filter(Habitat.allSpecies.contains).count
-        NavigationStack {
+        NavigationView {
             List {
                 Section {
                     HStack {
@@ -49,8 +49,9 @@ struct CatchLogSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("閉じる") { dismiss() } } }
         }
+        .navigationViewStyle(.stack)
         .preferredColorScheme(.dark)
-        .presentationDetents([.large, .medium])
+        .sheetDetents()
     }
 
     private func summary(_ value: String, _ label: String) -> some View {

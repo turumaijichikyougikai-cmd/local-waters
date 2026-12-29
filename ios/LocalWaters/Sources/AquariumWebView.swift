@@ -31,7 +31,7 @@ struct AquariumWebView: UIViewRepresentable {
         web.accessibilityLabel = "水中の景色"
         web.accessibilityHint = "狙いたい場所をタップしてキャストします"
         #if DEBUG
-        web.isInspectable = true
+        if #available(iOS 16.4, *) { web.isInspectable = true }
         #endif
         context.coordinator.web = web
         model.evaluate = { [weak web] script in web?.evaluateJavaScript(script) { _, _ in } }
@@ -66,7 +66,7 @@ struct AquariumWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             guard (error as NSError).code != NSURLErrorCancelled else { return }
             Task {
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
                 model.reloadPage()
             }
         }

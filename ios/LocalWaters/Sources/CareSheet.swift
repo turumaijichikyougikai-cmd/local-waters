@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 育成カルテ: the water and the growth of the planted tank.
 struct CareSheet: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var raising: [String: Any] = [:]
 
@@ -11,7 +11,7 @@ struct CareSheet: View {
     private let foods = [("pellet", "人工飼料"), ("krill", "赤虫・オキアミ"), ("live_fish", "生き餌"), ("squid", "イカ切り身")]
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             List {
                 Section {
                     reading("水温", tank.number("temp_c"), 1, "℃", 25...28)
@@ -39,12 +39,13 @@ struct CareSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("閉じる") { dismiss() } } }
         }
+        .navigationViewStyle(.stack)
         .preferredColorScheme(.dark)
-        .presentationDetents([.medium, .large])
+        .sheetDetents(mediumFirst: true)
         .task {
             while !Task.isCancelled {
                 if let next = await model.raising() { raising = next }
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
     }
@@ -52,7 +53,9 @@ struct CareSheet: View {
     private func perform(_ action: String) { Task { if let next = await model.care(action) { raising = next } } }
 
     private func reading(_ label: String, _ value: Double, _ digits: Int, _ unit: String, _ good: ClosedRange<Double>) -> some View {
-        LabeledContent(label) {
+        HStack {
+            Text(label)
+            Spacer()
             Text(value.formatted(.number.precision(.fractionLength(digits))) + (unit.isEmpty ? "" : " \(unit)"))
                 .monospacedDigit()
                 .foregroundStyle(good.contains(value) ? Color.calm : Color.gold)

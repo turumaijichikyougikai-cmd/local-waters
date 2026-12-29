@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Where the water comes from: the engine in this phone, or the three Macs at home. And how it looks, sounds and feels.
 struct ConnectionSheet: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var mode = LinkMode.standalone
     @State private var address = ""
@@ -13,8 +13,7 @@ struct ConnectionSheet: View {
     private var isValid: Bool { mode == .standalone || AppModel.normalized(address) != nil }
 
     var body: some View {
-        @Bindable var model = model
-        NavigationStack {
+        NavigationView {
             Form {
                 Section {
                     choice(.standalone, "スタンドアロン（オフライン動作）", "この iPhone の中だけで動きます。釣果もここに残ります。", "iphone")
@@ -28,7 +27,7 @@ struct ConnectionSheet: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .accessibilityLabel("サーバーの URL")
-                            .onChange(of: address) { verdict = nil }
+                            .onChange(of: address) { _ in verdict = nil }
                         Picker("表示する画面", selection: $role) { ForEach(ScreenRole.allCases) { Text($0.title).tag($0) } }
                         Button {
                             isTesting = true
@@ -63,8 +62,9 @@ struct ConnectionSheet: View {
                 }
             }
         }
+        .navigationViewStyle(.stack)
         .preferredColorScheme(.dark)
-        .presentationDetents([.large, .medium])
+        .sheetDetents()
         .onAppear {
             mode = model.linkMode
             address = model.serverAddress
@@ -81,9 +81,9 @@ struct ConnectionSheet: View {
                     Text(detail).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "checkmark").fontWeight(.bold).foregroundStyle(Color.aqua).opacity(mode == value ? 1 : 0)
+                Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Color.aqua).opacity(mode == value ? 1 : 0)
             }
-            .contentShape(.rect)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(mode == value ? .isSelected : [])
