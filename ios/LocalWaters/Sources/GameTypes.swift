@@ -1,7 +1,7 @@
 import Foundation
 
 enum Habitat: String, CaseIterable, Identifiable {
-    case iso, genryu, kushiro, reef, cretaceous, amazon, ocean
+    case iso, genryu, kushiro, mangrove, kelp, reef, cretaceous, night, trench, arctic, amazon, ocean
 
     var id: String { rawValue }
     var title: String {
@@ -9,34 +9,60 @@ enum Habitat: String, CaseIterable, Identifiable {
         case .iso: "荒磯"
         case .genryu: "源流"
         case .kushiro: "釧路"
+        case .mangrove: "紅樹林"
+        case .kelp: "昆布森"
         case .reef: "珊瑚"
         case .cretaceous: "白亜紀"
+        case .night: "夜の海"
+        case .trench: "熱水"
+        case .arctic: "北極"
         case .amazon: "熱帯"
         case .ocean: "巨鯨"
         }
     }
-    var isFishable: Bool { self != .amazon && self != .ocean }
+    var isFishable: Bool { self != .amazon && self != .ocean && self != .arctic }
     var tackle: String {
         switch self {
         case .iso: "活きアオリイカ"
         case .genryu: "ドライフライ"
         case .kushiro: "ストリーマー"
+        case .mangrove: "汽水ストリーマー"
+        case .kelp: "ケルプジグ"
         case .reef: "ルアー"
         case .cretaceous: "太古のルアー"
-        case .amazon, .ocean: ""
+        case .night: "夜光ルアー"
+        case .trench: "深海ジグ"
+        case .amazon, .ocean, .arctic: ""
         }
     }
     /// What can be caught here, in the order of the encyclopedia.
     var quarry: [Species] {
         switch self {
         case .iso: [.init("kue", "クエ"), .init("hiramasa", "ヒラマサ"), .init("ishidai", "イシダイ"),
-                    .init("ishigakidai", "イシガキダイ"), .init("gure", "グレ（メジナ）"), .init("kasago", "カサゴ")]
-        case .genryu: [.init("iwana", "イワナ"), .init("yamame", "ヤマメ"), .init("rainbow_trout", "ニジマス")]
-        case .kushiro: [.init("itou", "イトウ"), .init("amemasu", "アメマス"), .init("rainbow_trout", "ニジマス"), .init("yamame", "ヤマメ")]
+                    .init("ishigakidai", "イシガキダイ"), .init("gure", "グレ（メジナ）"), .init("kasago", "カサゴ"),
+                    .init("suzuki", "スズキ"), .init("chinu", "チヌ（クロダイ）"), .init("hirame", "ヒラメ"),
+                    .init("karei", "カレイ"), .init("kisu", "キス"), .init("bera", "ベラ"), .init("bora", "ボラ"),
+                    .init("utsubo", "ウツボ"), .init("anago", "アナゴ"), .init("nekozame", "ネコザメ"),
+                    .init("minokasago", "ミノカサゴ")]
+        case .genryu: [.init("iwana", "イワナ"), .init("yamame", "ヤマメ"), .init("rainbow_trout", "ニジマス"),
+                       .init("sakuramasu", "サクラマス"), .init("kawamasu", "カワマス"),
+                       .init("brown_trout", "ブラウントラウト"), .init("unagi", "ウナギ")]
+        case .kushiro: [.init("itou", "イトウ"), .init("amemasu", "アメマス"), .init("rainbow_trout", "ニジマス"),
+                        .init("yamame", "ヤマメ"), .init("benizake", "ベニザケ"), .init("sake", "サケ"),
+                        .init("sakuramasu", "サクラマス"), .init("brown_trout", "ブラウントラウト"), .init("unagi", "ウナギ")]
         case .reef: [.init("silver_jack", "ギンガメアジ"), .init("emperor_angel", "タテジマキンチャクダイ"),
-                     .init("blue_tang", "ナンヨウハギ"), .init("moorish_idol", "ツノダシ")]
+                     .init("blue_tang", "ナンヨウハギ"), .init("moorish_idol", "ツノダシ"),
+                     .init("harisenbon", "ハリセンボン"), .init("minokasago", "ミノカサゴ"),
+                     .init("utsubo", "ウツボ"), .init("hammerhead", "シュモクザメ")]
         case .cretaceous: [.init("xiphactinus", "シファクティヌス"), .init("ichthyosaurus", "イクチオサウルス"), .init("ammonite", "巨大アンモナイト")]
-        case .amazon, .ocean: []
+        case .night: [.init("suzuki", "スズキ"), .init("hirame", "ヒラメ"), .init("anglerfish", "チョウチンアンコウ")]
+        case .mangrove: [.init("barramundi", "アカメ（バラマンディ）"), .init("suzuki", "ヒラスズキ"),
+                         .init("chinu", "ミナミクロダイ（チヌ）"), .init("bora", "ボラ"), .init("unagi", "オオウナギ")]
+        case .kelp: [.init("suzuki", "スズキ"), .init("sake", "シロザケ"), .init("benizake", "ベニザケ"),
+                     .init("sakuramasu", "サクラマス"), .init("kasago", "カサゴ"), .init("karei", "マコガレイ"),
+                     .init("nekozame", "ネコザメ")]
+        case .trench: [.init("anglerfish", "チョウチンアンコウ"), .init("sawshark", "ノコギリザメ"), .init("anago", "シンカイアナゴ")]
+        case .amazon, .ocean, .arctic: []
         }
     }
     /// Every species once; those that live in two rivers count for both.

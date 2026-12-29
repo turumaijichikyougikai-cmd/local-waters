@@ -4,15 +4,20 @@
 import SwiftUI
 
 enum PreviewHabitat: String, CaseIterable, Identifiable {
-    case iso = "荒磯", genryu = "源流", kushiro = "釧路", reef = "珊瑚", cretaceous = "白亜紀"
+    case iso = "荒磯", genryu = "源流", kushiro = "釧路", mangrove = "紅樹林", kelp = "昆布森", reef = "珊瑚", cretaceous = "白亜紀", night = "夜の海", trench = "熱水", arctic = "北極"
     var id: String { rawValue }
     var lureLabel: String {
         switch self {
         case .iso: return "活きアオリイカをキャスト"
         case .genryu: return "ドライフライをキャスト"
         case .kushiro: return "ストリーマーをキャスト"
+        case .mangrove: return "汽水ストリーマーをキャスト"
+        case .kelp: return "ケルプジグをキャスト"
         case .reef: return "珊瑚ルアーをキャスト"
         case .cretaceous: return "古代ルアーをキャスト"
+        case .night: return "夜光ルアーをキャスト"
+        case .trench: return "深海ジグをキャスト"
+        case .arctic: return "氷海ルアーをキャスト"
         }
     }
     var colors: [Color] {
@@ -20,8 +25,13 @@ enum PreviewHabitat: String, CaseIterable, Identifiable {
         case .iso: return [Color(red: 0.05, green: 0.24, blue: 0.36), Color(red: 0.02, green: 0.10, blue: 0.18)]
         case .genryu: return [Color(red: 0.08, green: 0.36, blue: 0.34), Color(red: 0.04, green: 0.18, blue: 0.16)]
         case .kushiro: return [Color(red: 0.10, green: 0.31, blue: 0.26), Color(red: 0.05, green: 0.16, blue: 0.14)]
+        case .mangrove: return [Color(red: 0.13, green: 0.30, blue: 0.20), Color(red: 0.05, green: 0.13, blue: 0.09)]
+        case .kelp: return [Color(red: 0.06, green: 0.32, blue: 0.30), Color(red: 0.02, green: 0.12, blue: 0.14)]
         case .reef: return [Color(red: 0.06, green: 0.38, blue: 0.56), Color(red: 0.03, green: 0.18, blue: 0.32)]
         case .cretaceous: return [Color(red: 0.05, green: 0.34, blue: 0.35), Color(red: 0.02, green: 0.14, blue: 0.18)]
+        case .night: return [Color(red: 0.03, green: 0.11, blue: 0.24), Color(red: 0.01, green: 0.03, blue: 0.09)]
+        case .trench: return [Color(red: 0.04, green: 0.07, blue: 0.15), Color(red: 0.08, green: 0.03, blue: 0.03)]
+        case .arctic: return [Color(red: 0.08, green: 0.36, blue: 0.50), Color(red: 0.02, green: 0.14, blue: 0.24)]
         }
     }
     var sampleFish: (name: String, cm: Double, kg: Double, rank: String) {
@@ -29,8 +39,13 @@ enum PreviewHabitat: String, CaseIterable, Identifiable {
         case .iso: return ("クエ", 98.4, 16.8, "S")
         case .genryu: return ("尺イワナ", 36.2, 0.54, "A")
         case .kushiro: return ("イトウ", 104.5, 11.2, "SSS")
+        case .mangrove: return ("アカメ", 112.0, 16.5, "SS")
+        case .kelp: return ("シロザケ", 78.5, 5.4, "S")
         case .reef: return ("ギンガメアジ", 54.0, 2.85, "B")
         case .cretaceous: return ("シファクティヌス", 245.0, 92.0, "SSS")
+        case .night: return ("チョウチンアンコウ", 52.0, 4.2, "SS")
+        case .trench: return ("ノコギリザメ", 128.0, 12.1, "SS")
+        case .arctic: return ("ベニザケ", 72.0, 4.8, "SS")
         }
     }
 }

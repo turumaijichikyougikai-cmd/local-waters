@@ -405,13 +405,42 @@ body.ready #reef { opacity: 1; }
 }
 .caption.on { opacity: 1; transition-duration: 420ms; }
 
-@media (max-width: 1340px) {
+@media (max-width: 1720px) {
   .engine-badge { display: none; }
+  #dock { padding: 5px 13px; }
+  .dock-row { column-gap: 7px; }
+  .dock-group + .dock-group { padding-left: 8px; }
+  .seg, .icon-btn { padding: 5.5px 9px; font-size: 12px; }
+  #volume { width: 92px; }
 }
-@media (max-width: 1220px) {
+@media (max-width: 1440px) {
+  #dock { padding: 5px 11px; max-width: calc(100vw - 20px); }
   .dock-row { column-gap: 6px; }
+  .dock-group { gap: 2px; }
   .dock-group + .dock-group { padding-left: 7px; }
-  .seg, .icon-btn { padding: 6px 9px; font-size: 12px; }
+  .title-tag { font-size: 12px; padding: 0 2px; }
+  .seg, .icon-btn { padding: 5px 7.5px; font-size: 11.5px; letter-spacing: 0.01em; }
+  #volume { width: 78px; }
+}
+@media (max-width: 1280px) {
+  #dock { padding: 4px 10px; border-radius: 26px; max-width: calc(100vw - 16px); }
+  .dock-row { column-gap: 5px; }
+  .dock-group { gap: 1.5px; }
+  .dock-group + .dock-group { padding-left: 6px; }
+  .title-tag { font-size: 11.5px; padding: 0 1px; }
+  .seg, .icon-btn { padding: 4.5px 6px; font-size: 11px; letter-spacing: 0; }
+  .volume { gap: 5px; padding: 0 3px; font-size: 11px; }
+  #volume { width: 64px; }
+}
+@media (max-width: 1160px) {
+  #dock { padding: 4px 8px; border-radius: 24px; max-width: calc(100vw - 12px); }
+  .dock-row { column-gap: 4px; }
+  .dock-group { gap: 1px; }
+  .dock-group + .dock-group { padding-left: 5px; }
+  .title-tag { display: none; }
+  .seg, .icon-btn { padding: 4.5px 5.2px; font-size: 10.8px; letter-spacing: 0; }
+  .volume span { display: none; }
+  #volume { width: 52px; }
 }
 @media (max-width: 1000px) {
   .dock-row { flex-wrap: wrap; }

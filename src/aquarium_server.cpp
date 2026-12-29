@@ -1,10 +1,12 @@
 // Fleet aquarium: authoritative 3D fish simulation (60 Hz) + HTTP/SSE server (30 Hz).
 //
-// One process simulates a single 4400 x 1920 underwater world shared by three Macs. Seven habitats:
+// One process simulates a single 4400 x 1920 underwater world shared by three Macs. Nine habitats:
 // "genryu" (a beech-forest headwater stream, the default), "kushiro" (a marshland river),
 // "iso" (a Japanese rocky shore), "reef" (a tropical coral reef), "amazon" (a planted tank whose fish
-// are raised over days and remembered on disk), "ocean" (a blue whale, orcas and dolphins in the
-// open sea) and "cretaceous" (the Tethys, where a mosasaur ambushes prey at the surface). An unseen angler now and then
+// are raised over days and remembered on disk), "ocean" (a blue whale, whale shark, orcas and dolphins
+// in the open sea), "cretaceous" (the Tethys, where a mosasaur ambushes prey at the surface),
+// "night" (a bioluminescent nocturnal sea with a swirling sardine bait ball, firefly squid and jellies)
+// and "arctic" (sea-ice leads with a paddling polar bear, narwhals, playful seals and an Arctic bait ball). An unseen angler now and then
 // drifts a dry fly over the stream, strips a streamer through the river, or lowers a live squid for
 // the giant grouper (kue) of the rocky shore. Both rivers flow away from picard and its waterfall.
 // Threads: a simulation thread (fixed 1/60 s step) and one poll()-driven network thread.
@@ -203,10 +205,54 @@ constexpr Ground kCretaceousGround{{
     {1340, 1385, 1475, 1535, 1535, 1535, 1535, 1565},
     {1440, 1490, 1535, 1535, 1535, 1535, 1535, 1565},
     {1920, 1920, 1920, 1920, 1920, 1920, 1920, 1950}}};
+constexpr Ground kNightGround{{
+    {1506, 1564, 1564, 1564, 1564, 1564, 1564, 1564},
+    {1222, 1233, 1287, 1339, 1387, 1435, 1488, 1506},
+    {1495, 1633, 1950, 1950, 1950, 1950, 1950, 1950}}};
+constexpr Ground kArcticGround{{{1564, 1564, 1564, 1564, 1564, 1564, 1564, 1564},
+                                {1269, 1279, 1323, 1363, 1404, 1444, 1488, 1506},
+                                {1950, 1950, 1950, 1950, 1950, 1950, 1950, 1950}}};
+constexpr Ground kMangroveGround{{
+    {1120, 1253, 1259, 1384, 1444, 1517, 1564, 1564},
+    {1120, 1120, 1392, 1482, 1482, 1482, 1564, 1564},
+    {1280, 1454, 1533, 1565, 1672, 1770, 1876, 1950}}};
+constexpr Ground kKelpGround{{
+    {1120, 1192, 1319, 1432, 1484, 1484, 1564, 1564},
+    {1120, 1120, 1413, 1419, 1449, 1528, 1564, 1564},
+    {1280, 1369, 1487, 1668, 1767, 1842, 1909, 1950}}};
+constexpr Ground kTrenchGround{{
+    {1120, 1120, 1150, 1223, 1376, 1484, 1532, 1564},
+    {1120, 1120, 1120, 1125, 1246, 1365, 1482, 1564},
+    {1280, 1280, 1778, 1864, 1864, 1864, 1950, 1950}}};
 constexpr std::array<Reef, 7> kCoralReefs{{
     {0, 60, 1130, 400, 370}, {0, 598, 1276, 240, 134},
     {1, 508, 1306, 240, 164}, {1, 836, 1157, 284, 105}, {1, 1120, 1306, 224, 164},
     {2, 1108, 1053, 415, 859}, {2, 526, 1440, 166, 152},
+}};
+constexpr std::array<Reef, 7> kNightRocks{{
+    {0, 220, 1080, 320, 440}, {0, 560, 1360, 260, 180}, {0, 860, 1450, 160, 90},
+    {1, 390, 1430, 150, 70}, {1, 1280, 1410, 160, 80},
+    {2, 980, 1020, 300, 860}, {2, 640, 1620, 210, 220},
+}};
+constexpr std::array<Reef, 5> kArcticRocks{{{0, 260, 1180, 380, 360},
+                                            {0, 620, 1420, 240, 140},
+                                            {1, 380, 1430, 160, 75},
+                                            {1, 1220, 1410, 180, 80},
+                                            {2, 980, 960, 290, 900}}};
+constexpr std::array<Reef, 7> kMangroveRocks{{
+    {0, 620, 1080, 320, 440}, {0, 820, 1390, 260, 170},
+    {1, 880, 1100, 210, 420}, {1, 890, 1400, 260, 165}, {1, 1380, 1360, 180, 190},
+    {2, 540, 1060, 240, 740}, {2, 560, 1640, 320, 210},
+}};
+constexpr std::array<Reef, 7> kKelpRocks{{
+    {0, 760, 1360, 320, 185}, {0, 1180, 1060, 200, 420},
+    {1, 460, 1390, 240, 170}, {1, 1140, 1380, 250, 175}, {1, 780, 1020, 180, 440},
+    {2, 720, 1040, 190, 780}, {2, 260, 1640, 260, 200},
+}};
+constexpr std::array<Reef, 7> kTrenchRocks{{
+    {0, 420, 1360, 320, 185}, {0, 1040, 1390, 300, 165},
+    {1, 480, 1400, 280, 155}, {1, 1120, 1400, 290, 160},
+    {2, 980, 960, 260, 880}, {2, 760, 1660, 220, 190}, {0, 280, 1160, 200, 280},
 }};
 constexpr std::array<Reef, 9> kIsoRocks{{
     {0, 90, 1130, 420, 450}, {0, 520, 1180, 220, 250}, {0, 770, 1430, 290, 180},
@@ -280,12 +326,16 @@ constexpr std::array<Reef, 6> kCretaceousRocks{{
 // Species
 // ---------------------------------------------------------------------------------------------
 enum SwimMode { kCarangiform = 0, kRajiform = 1, kChelonian = 2, kReefGlider = 3, kCephalopod = 4, kCetacean = 5,
-                kPlesiosaur = 6, kMermaid = 7 };
-// Lair: waits in caves. Bottom: hovers over the rocks at the foot of the reef.
+                kPlesiosaur = 6, kMermaid = 7, kFlatfish = 8, kBenthic = 9, kMedusa = 10,
+                kAnguilliform = 11, kQuadruped = 12 };
+// Lair: waits in caves. Bottom: hovers over the rocks at the foot of the reef, or rests on sand.
 // Stream: holds in a lie with its nose to the current, then moves on to another one.
 // Leviathan: too long to turn on one monitor; sweeps through all three and comes about beyond the edge.
 // Drifter: hangs in the water and jets along backwards, shell first.
-enum class Habit { Cruiser, Reef, Lair, Bottom, Stream, Leviathan, Drifter };
+// BaitBall: orbits in a tight 3D toroidal vortex sphere that contracts and splits around predators.
+// Crawler: creeps or perches directly along foreground rock, coral and cave ledges.
+// Medusa: pulses upward on rhythmic bell contractions and sinks softly with the current.
+enum class Habit { Cruiser, Reef, Lair, Bottom, Stream, Leviathan, Drifter, BaitBall, Crawler, Medusa };
 
 struct Species {
   const char* key;
@@ -318,7 +368,7 @@ struct Species {
 // Sizes are body lengths in world units as drawn at depth 0.78, true to life within each habitat: a view is about
 // 7.5 m wide on the reef, 6.5 m on the rocky shore, 5 m in the rivers, 4.5 m in the planted tank, 26 m in the
 // open sea and 22 m in the Cretaceous. Anything drawn elsewhere in depth is scaled by depthScale().
-constexpr std::array<Species, 7> kReefSpecies{{
+constexpr std::array<Species, 15> kReefSpecies{{
     {"manta", "マンタ", 2, 400, 480, kRajiform, Habit::Cruiser, 84, 106, 1.35, 0.62, 0.70, 0.34,
      0.08, 0.56, 0.30, 0.96, 0.50, 0.92, 0.0, 0.0, 1.0, 0.0, 0.0, 0.30, {1, 1, 0, 0}},
     {"sea_turtle", "アオウミガメ", 2, 159, 191, kChelonian, Habit::Cruiser, 45, 60, 1.5, 0.72, 0.55, 0.50,
@@ -333,55 +383,138 @@ constexpr std::array<Species, 7> kReefSpecies{{
      0.45, 0.40, 0.95, 0.30, 0.96, 0.62, 0.55, 0.55, 0.0, 1.3, 0.0, 0.0, 0.9, {1, 1, 1, 1}},
     {"silver_jack", "ギンガメアジ", 18, 79, 97, kCarangiform, Habit::Cruiser, 104, 125, 1.8, 1.75, 0.20, 0.38,
      0.08, 0.62, 0.30, 0.94, 0.42, 0.74, 0.50, 3.8, 1.25, 1.05, 0.80, 0.8, {18, 0, 0, 0}},
+    {"cleaner_shrimp", "アカシマシラヒゲエビ", 4, 36, 46, kBenthic, Habit::Crawler, 4, 9, 1.4, 1.40, 0.28, 0.08,
+     0.72, 0.96, 0.82, 0.96, 0.34, 0.36, 0.0, 0.0, 0.90, 0.0, 0.0, 0.25, {2, 1, 1, 0}},
+    {"starfish", "ヒトデ", 3, 44, 58, kBenthic, Habit::Crawler, 0.4, 0.7, 1.0, 0.18, 1.50, 0.04,
+     0.80, 0.98, 0.85, 0.97, 0.36, 0.50, 0.0, 0.0, 0.80, 0.0, 0.0, 0.0, {1, 1, 1, 0}},
+    {"bera", "ベラ", 4, 46, 60, kCarangiform, Habit::Reef, 34, 52, 2.0, 2.30, 0.15, 0.52,
+     0.40, 0.92, 0.36, 0.95, 0.30, 0.56, 0.60, 2.8, 1.15, 0.24, 0.35, 1.0, {2, 2, 0, 0}},
+    {"whale_shark", "ジンベエザメ", 1, 430, 475, kCarangiform, Habit::Cruiser, 58, 68, 1.2, 0.34, 1.20, 0.22,
+     0.08, 0.38, 0.30, 0.60, 0.26, 0.58, 0.0, 0.0, 0.80, 0.0, 0.0, 0.35, {1, 0, 0, 0, 0, 0},
+     0.0, 0.22, 0.0, 0, 0, 0, true},
+    {"hammerhead", "アカシュモクザメ", 2, 185, 215, kCarangiform, Habit::Cruiser, 95, 118, 1.65, 1.15, 0.30, 0.34,
+     0.14, 0.56, 0.30, 0.68, 0.26, 0.64, 0.20, 3.6, 1.15, 0.95, 0.65, 0.60, {2, 0, 0, 0, 0, 0}},
+    {"harisenbon", "ハリセンボン", 3, 54, 68, kCarangiform, Habit::Reef, 24, 38, 2.2, 2.40, 0.15, 0.42,
+     0.34, 0.88, 0.42, 0.96, 0.46, 0.36, 0.30, 0.0, 1.20, 0.0, 0.0, 0.90, {1, 1, 1, 0, 0, 0},
+     0.0, 1.20},
+    {"minokasago", "ハナミノカサゴ", 3, 62, 78, kReefGlider, Habit::Reef, 14, 24, 1.6, 1.10, 0.36, 0.34,
+     0.46, 0.92, 0.44, 0.96, 0.68, 0.52, 0.20, 0.0, 1.25, 0.0, 0.0, 0.65, {1, 1, 1, 0, 0, 0},
+     0.0, 0.38},
+    {"utsubo", "ウツボ", 2, 118, 145, kAnguilliform, Habit::Lair, 22, 32, 1.8, 1.35, 0.32, 0.34,
+     0.68, 0.96, 0.50, 0.95, 0.14, 0.38, 0.15, 0.0, 1.05, 0.0, 0.0, 0.70, {1, 1, 0, 0, 0, 0}},
 }};
 
-constexpr std::array<Species, 7> kIsoSpecies{{
+constexpr std::array<Species, 24> kIsoSpecies{{
     {"kue", "クエ", 2, 223, 267, kCarangiform, Habit::Lair, 39, 49, 1.5, 0.75, 0.50, 0.40,
      0.60, 0.97, 0.32, 0.96, 0.42, 0.72, 0.55, 0.0, 0.8, 0.0, 0.0, 0.0, {1, 1, 0, 0}},
-    {"ishidai", "イシダイ", 5, 94, 116, kCarangiform, Habit::Reef, 63, 91, 2.0, 2.0, 0.17, 0.50,
-     0.28, 0.88, 0.32, 0.96, 0.60, 0.60, 0.60, 3.4, 1.15, 0.36, 0.50, 1.0, {3, 2, 0, 0}},
-    {"ishigakidai", "イシガキダイ", 5, 94, 116, kCarangiform, Habit::Reef, 59, 86, 2.0, 1.9, 0.18, 0.50,
-     0.34, 0.92, 0.32, 0.96, 0.60, 0.60, 0.60, 3.2, 1.2, 0.30, 0.45, 1.0, {3, 2, 0, 0}},
-    {"gure", "グレ（メジナ）", 16, 77, 95, kCarangiform, Habit::Cruiser, 79, 106, 2.4, 2.4, 0.15, 0.55,
-     0.05, 0.50, 0.32, 0.96, 0.48, 0.52, 0.55, 3.8, 1.2, 0.78, 0.78, 1.2, {16, 0, 0, 0}},
-    {"hiramasa", "ヒラマサ", 8, 173, 207, kCarangiform, Habit::Cruiser, 201, 240, 1.55, 1.35, 0.22, 0.34,
-     0.10, 0.60, 0.32, 0.94, 0.30, 0.62, 0.35, 3.6, 1.25, 1.10, 0.80, 0.5, {8, 0, 0, 0}},
-    {"kasago", "カサゴ", 5, 67, 81, kCarangiform, Habit::Bottom, 12, 19, 2.6, 1.5, 0.26, 0.40,
-     0.86, 1.00, 0.80, 0.97, 0.42, 0.40, 0.70, 0.0, 1.2, 0.0, 0.0, 0.5, {1, 1, 1, 2}},
+    {"ishidai", "イシダイ", 4, 94, 116, kCarangiform, Habit::Reef, 63, 91, 2.0, 2.0, 0.17, 0.50,
+     0.28, 0.88, 0.32, 0.96, 0.60, 0.60, 0.60, 3.4, 1.15, 0.36, 0.50, 1.0, {2, 2, 0, 0}},
+    {"ishigakidai", "イシガキダイ", 4, 94, 116, kCarangiform, Habit::Reef, 59, 86, 2.0, 1.9, 0.18, 0.50,
+     0.34, 0.92, 0.32, 0.96, 0.60, 0.60, 0.60, 3.2, 1.2, 0.30, 0.45, 1.0, {2, 2, 0, 0}},
+    {"gure", "グレ（メジナ）", 8, 77, 95, kCarangiform, Habit::Cruiser, 79, 106, 2.4, 2.4, 0.15, 0.55,
+     0.05, 0.50, 0.32, 0.96, 0.48, 0.52, 0.55, 3.8, 1.2, 0.78, 0.78, 1.2, {8, 0, 0, 0}},
+    {"hiramasa", "ヒラマサ", 5, 173, 207, kCarangiform, Habit::Cruiser, 201, 240, 1.55, 1.35, 0.22, 0.34,
+     0.10, 0.60, 0.32, 0.94, 0.30, 0.62, 0.35, 3.6, 1.25, 1.10, 0.80, 0.5, {5, 0, 0, 0}},
+    {"kasago", "カサゴ", 4, 67, 81, kCarangiform, Habit::Bottom, 12, 19, 2.6, 1.5, 0.26, 0.40,
+     0.86, 1.00, 0.80, 0.97, 0.42, 0.40, 0.70, 0.0, 1.2, 0.0, 0.0, 0.5, {1, 1, 1, 1}},
     {"aoriika", "アオリイカ", 4, 86, 105, kCephalopod, Habit::Reef, 41, 59, 1.9, 1.3, 0.30, 0.34,
      0.20, 0.70, 0.36, 0.96, 0.26, 0.62, 0.0, 4.0, 1.3, 0.55, 0.55, 0.35, {2, 2, 0, 0}},
+    {"sardine", "マイワシ（イワシ玉）", 20, 38, 46, kCarangiform, Habit::BaitBall, 135, 165, 1.9, 3.80, 0.09, 0.55,
+     0.14, 0.56, 0.56, 0.90, 0.24, 0.66, 0.30, 2.6, 1.25, 1.05, 0.80, 0.9, {20, 0, 0, 0}},
+    {"suzuki", "スズキ", 3, 155, 192, kCarangiform, Habit::Cruiser, 98, 124, 2.0, 1.45, 0.22, 0.38,
+     0.14, 0.58, 0.42, 0.94, 0.28, 0.68, 0.40, 3.4, 1.20, 0.85, 0.65, 0.8, {3, 0, 0, 0}},
+    {"chinu", "チヌ（クロダイ）", 4, 96, 118, kCarangiform, Habit::Reef, 56, 82, 2.0, 1.85, 0.19, 0.48,
+     0.34, 0.90, 0.34, 0.96, 0.52, 0.58, 0.55, 3.2, 1.15, 0.35, 0.48, 1.0, {2, 2, 0, 0}},
+    {"bora", "ボラ", 5, 92, 114, kCarangiform, Habit::Cruiser, 82, 108, 1.9, 1.75, 0.20, 0.36,
+     0.05, 0.28, 0.34, 0.94, 0.28, 0.66, 0.45, 3.6, 1.15, 0.85, 0.72, 0.9, {5, 0, 0, 0},
+     0.0, 0.0, 0.0, 0, 0, 0, true},
+    {"bera", "ベラ", 4, 48, 62, kCarangiform, Habit::Reef, 34, 52, 2.0, 2.30, 0.15, 0.52,
+     0.42, 0.92, 0.36, 0.95, 0.30, 0.56, 0.60, 2.8, 1.15, 0.24, 0.35, 1.0, {2, 2, 0, 0}},
+    {"kisu", "シロギス", 5, 52, 66, kCarangiform, Habit::Cruiser, 40, 58, 2.1, 2.00, 0.17, 0.34,
+     0.74, 0.95, 0.44, 0.95, 0.24, 0.60, 0.55, 3.4, 1.15, 0.72, 0.68, 0.95, {3, 2, 0, 0}},
+    {"hirame", "ヒラメ", 2, 116, 148, kFlatfish, Habit::Bottom, 28, 42, 2.5, 1.35, 0.28, 0.26,
+     0.90, 1.00, 0.78, 0.96, 0.22, 0.56, 0.60, 0.0, 1.10, 0.0, 0.0, 0.85, {1, 1, 0, 0},
+     0.0, 0.12},
+    {"karei", "マコガレイ", 2, 88, 112, kFlatfish, Habit::Bottom, 24, 36, 2.2, 1.40, 0.28, 0.24,
+     0.91, 1.00, 0.78, 0.96, 0.22, 0.54, 0.55, 0.0, 1.10, 0.0, 0.0, 0.80, {1, 1, 0, 0},
+     0.0, 0.12},
+    {"iseebi", "イセエビ", 2, 78, 96, kBenthic, Habit::Crawler, 8, 14, 1.5, 1.10, 0.35, 0.08,
+     0.82, 0.98, 0.82, 0.96, 0.34, 0.40, 0.0, 0.0, 1.00, 0.0, 0.0, 0.3, {1, 1, 0, 0}},
+    {"crab", "イワガニ", 3, 44, 56, kBenthic, Habit::Crawler, 18, 25, 1.4, 1.80, 0.22, 0.06,
+     0.80, 0.98, 0.84, 0.97, 0.42, 0.35, 0.0, 0.0, 0.95, 0.0, 0.0, 0.3, {1, 1, 1, 0}},
+    {"starfish", "ヒトデ", 3, 46, 58, kBenthic, Habit::Crawler, 0.4, 0.7, 1.0, 0.18, 1.50, 0.04,
+     0.82, 0.99, 0.86, 0.97, 0.36, 0.50, 0.0, 0.0, 0.80, 0.0, 0.0, 0.0, {1, 1, 1, 0}},
+    {"nekozame", "ネコザメ", 2, 112, 136, kCarangiform, Habit::Bottom, 22, 34, 1.7, 1.15, 0.34, 0.28,
+     0.80, 0.98, 0.76, 0.95, 0.26, 0.54, 0.35, 0.0, 1.15, 0.0, 0.0, 0.65, {1, 1, 0, 0, 0, 0}},
+    {"sawshark", "ノコギリザメ", 2, 132, 160, kCarangiform, Habit::Bottom, 34, 48, 1.8, 1.10, 0.36, 0.30,
+     0.74, 0.95, 0.72, 0.94, 0.22, 0.58, 0.30, 0.0, 1.15, 0.0, 0.0, 0.70, {1, 1, 0, 0, 0, 0}},
+    {"harisenbon", "ハリセンボン", 2, 56, 70, kCarangiform, Habit::Reef, 24, 38, 2.2, 2.40, 0.15, 0.42,
+     0.36, 0.88, 0.42, 0.96, 0.46, 0.36, 0.30, 0.0, 1.20, 0.0, 0.0, 0.90, {1, 1, 0, 0, 0, 0},
+     0.0, 1.20},
+    {"utsubo", "ウツボ", 2, 122, 150, kAnguilliform, Habit::Lair, 22, 32, 1.8, 1.35, 0.32, 0.34,
+     0.68, 0.96, 0.50, 0.95, 0.14, 0.38, 0.15, 0.0, 1.05, 0.0, 0.0, 0.70, {1, 1, 0, 0, 0, 0}},
+    {"anago", "マアナゴ", 2, 104, 128, kAnguilliform, Habit::Bottom, 26, 38, 1.9, 1.55, 0.25, 0.28,
+     0.82, 0.98, 0.76, 0.95, 0.12, 0.38, 0.20, 0.0, 1.10, 0.0, 0.0, 0.75, {1, 1, 0, 0, 0, 0}},
+    {"minokasago", "ハナミノカサゴ", 2, 64, 80, kReefGlider, Habit::Reef, 14, 24, 1.6, 1.10, 0.36, 0.34,
+     0.46, 0.92, 0.44, 0.96, 0.68, 0.52, 0.20, 0.0, 1.25, 0.0, 0.0, 0.65, {1, 1, 0, 0, 0, 0},
+     0.0, 0.38},
 }};
 constexpr int kKue = 0;  // index into kIsoSpecies
 
-constexpr std::array<Species, 4> kGenryuSpecies{{
-    {"iwana", "イワナ", 10, 88, 108, kCarangiform, Habit::Stream, 51, 69, 2.6, 2.2, 0.16, 0.50,
-     0.40, 0.95, 0.32, 0.96, 0.24, 0.62, 0.45, 2.6, 1.3, 0.12, 0.08, 1.1, {1, 1, 2, 2, 2, 2},
-     0.5, 1.15, 0.025, 2, 124, 140},
-    {"yamame", "ヤマメ", 14, 72, 92, kCarangiform, Habit::Stream, 60, 82, 2.9, 2.7, 0.12, 0.55,
-     0.14, 0.68, 0.32, 0.96, 0.26, 0.62, 0.55, 3.0, 1.25, 0.20, 0.14, 1.3, {4, 4, 3, 3, 0, 0},
-     0.5, 1.50, 0.11},
+constexpr std::array<Species, 8> kGenryuSpecies{{
+    {"iwana", "イワナ", 8, 88, 108, kCarangiform, Habit::Stream, 51, 69, 2.6, 2.2, 0.16, 0.50,
+     0.40, 0.95, 0.32, 0.96, 0.24, 0.62, 0.45, 2.6, 1.3, 0.12, 0.08, 1.1, {1, 1, 2, 2, 2, 0},
+     0.32, 1.15, 0.025, 2, 124, 140},
+    {"yamame", "ヤマメ", 10, 72, 92, kCarangiform, Habit::Stream, 60, 82, 2.9, 2.7, 0.12, 0.55,
+     0.14, 0.68, 0.32, 0.96, 0.26, 0.62, 0.55, 3.0, 1.25, 0.20, 0.14, 1.3, {4, 3, 3, 0, 0, 0},
+     0.32, 1.50, 0.11},
     {"rainbow_trout", "ニジマス", 5, 104, 127, kCarangiform, Habit::Cruiser, 92, 116, 2.1, 1.9, 0.18, 0.42,
      0.16, 0.70, 0.32, 0.96, 0.27, 0.66, 0.50, 3.4, 1.25, 0.60, 0.40, 1.0, {3, 2, 0, 0, 0, 0},
      0.0, 1.40, 0.05},
     {"kajika", "カジカ", 6, 46, 58, kCarangiform, Habit::Bottom, 10, 15, 2.6, 1.6, 0.24, 0.30,
      0.88, 1.00, 0.80, 0.97, 0.30, 0.40, 0.70, 0.0, 1.2, 0.0, 0.0, 0.45, {1, 1, 1, 1, 1, 1}},
+    {"kawamasu", "カワマス", 5, 74, 94, kCarangiform, Habit::Stream, 48, 68, 2.6, 2.3, 0.15, 0.50,
+     0.34, 0.84, 0.36, 0.96, 0.25, 0.62, 0.48, 2.8, 1.28, 0.16, 0.10, 1.15, {3, 2, 0, 0, 0, 0},
+     0.14, 1.25, 0.04},
+    {"sakuramasu", "サクラマス", 3, 112, 136, kCarangiform, Habit::Stream, 64, 86, 2.5, 2.0, 0.17, 0.48,
+     0.24, 0.72, 0.34, 0.95, 0.26, 0.65, 0.50, 3.0, 1.25, 0.22, 0.14, 1.10, {2, 1, 0, 0, 0, 0},
+     0.12, 1.05, 0.04},
+    {"brown_trout", "ブラウントラウト", 3, 98, 122, kCarangiform, Habit::Stream, 54, 74, 2.5, 2.1, 0.17, 0.48,
+     0.36, 0.86, 0.36, 0.96, 0.26, 0.64, 0.48, 2.8, 1.28, 0.18, 0.12, 1.10, {1, 2, 0, 0, 0, 0},
+     0.10, 1.15, 0.03},
+    {"unagi", "ニホンウナギ", 2, 96, 118, kAnguilliform, Habit::Bottom, 22, 34, 2.0, 1.6, 0.24, 0.28,
+     0.84, 0.99, 0.78, 0.96, 0.12, 0.38, 0.20, 0.0, 1.10, 0.0, 0.0, 0.65, {1, 1, 0, 0, 0, 0}},
 }};
 
-constexpr std::array<Species, 5> kKushiroSpecies{{
+constexpr std::array<Species, 10> kKushiroSpecies{{
     {"itou", "イトウ", 2, 212, 248, kCarangiform, Habit::Stream, 45, 58, 2.2, 0.85, 0.42, 0.36,
      0.42, 0.90, 0.32, 0.96, 0.21, 0.70, 0.50, 0.0, 0.9, 0.0, 0.0, 0.25, {1, 1, 0, 0, 0, 0},
-     0.75, 0.42, 0.0, 2, 212, 248},
-    {"amemasu", "アメマス", 8, 86, 110, kCarangiform, Habit::Stream, 50, 68, 2.4, 2.0, 0.17, 0.48,
-     0.30, 0.86, 0.32, 0.96, 0.24, 0.62, 0.50, 3.0, 1.25, 0.22, 0.14, 1.0, {3, 3, 2, 0, 0, 0},
-     0.125, 1.10, 0.04},
-    {"rainbow_trout", "ニジマス", 8, 101, 129, kCarangiform, Habit::Cruiser, 86, 112, 2.1, 1.9, 0.18, 0.42,
-     0.14, 0.72, 0.32, 0.96, 0.27, 0.66, 0.50, 3.4, 1.25, 0.60, 0.40, 1.0, {3, 3, 2, 0, 0, 0},
-     0.125, 1.30, 0.05},
-    {"yamame", "ヤマメ", 10, 72, 92, kCarangiform, Habit::Stream, 62, 84, 2.9, 2.7, 0.12, 0.55,
-     0.12, 0.66, 0.32, 0.96, 0.26, 0.62, 0.55, 3.0, 1.25, 0.20, 0.14, 1.3, {4, 3, 3, 0, 0, 0},
+     0.44, 0.42, 0.0, 2, 212, 248},
+    {"amemasu", "アメマス", 6, 86, 110, kCarangiform, Habit::Stream, 50, 68, 2.4, 2.0, 0.17, 0.48,
+     0.30, 0.86, 0.32, 0.96, 0.24, 0.62, 0.50, 3.0, 1.25, 0.22, 0.14, 1.0, {3, 3, 0, 0, 0, 0},
+     0.08, 1.10, 0.04},
+    {"rainbow_trout", "ニジマス", 5, 101, 129, kCarangiform, Habit::Cruiser, 86, 112, 2.1, 1.9, 0.18, 0.42,
+     0.14, 0.72, 0.32, 0.96, 0.27, 0.66, 0.50, 3.4, 1.25, 0.60, 0.40, 1.0, {3, 2, 0, 0, 0, 0},
+     0.08, 1.30, 0.05},
+    {"yamame", "ヤマメ", 6, 72, 92, kCarangiform, Habit::Stream, 62, 84, 2.9, 2.7, 0.12, 0.55,
+     0.12, 0.66, 0.32, 0.96, 0.26, 0.62, 0.55, 3.0, 1.25, 0.20, 0.14, 1.3, {3, 3, 0, 0, 0, 0},
      0.0, 1.50, 0.10},
     {"kajika", "カジカ", 6, 46, 58, kCarangiform, Habit::Bottom, 10, 15, 2.6, 1.6, 0.24, 0.30,
      0.88, 1.00, 0.80, 0.97, 0.30, 0.40, 0.70, 0.0, 1.2, 0.0, 0.0, 0.45, {1, 1, 1, 1, 1, 1}},
+    {"benizake", "ベニザケ", 6, 118, 142, kCarangiform, Habit::Cruiser, 78, 102, 2.1, 1.85, 0.19, 0.42,
+     0.16, 0.64, 0.34, 0.94, 0.27, 0.66, 0.45, 3.6, 1.20, 0.72, 0.50, 0.85, {3, 3, 0, 0, 0, 0},
+     0.12, 1.10},
+    {"sake", "シロザケ", 5, 126, 152, kCarangiform, Habit::Cruiser, 72, 96, 2.0, 1.75, 0.21, 0.40,
+     0.20, 0.72, 0.34, 0.94, 0.27, 0.68, 0.42, 3.6, 1.20, 0.70, 0.48, 0.80, {3, 2, 0, 0, 0, 0},
+     0.10, 0.95},
+    {"sakuramasu", "サクラマス", 4, 110, 134, kCarangiform, Habit::Stream, 64, 86, 2.5, 2.0, 0.17, 0.48,
+     0.24, 0.72, 0.34, 0.95, 0.26, 0.65, 0.50, 3.0, 1.25, 0.22, 0.14, 1.10, {2, 2, 0, 0, 0, 0},
+     0.10, 1.05, 0.04},
+    {"brown_trout", "ブラウントラウト", 4, 102, 128, kCarangiform, Habit::Stream, 54, 74, 2.5, 2.1, 0.17, 0.48,
+     0.34, 0.84, 0.36, 0.96, 0.26, 0.64, 0.48, 2.8, 1.28, 0.18, 0.12, 1.10, {2, 2, 0, 0, 0, 0},
+     0.08, 1.15, 0.03},
+    {"unagi", "ニホンウナギ", 2, 104, 128, kAnguilliform, Habit::Bottom, 22, 34, 2.0, 1.6, 0.24, 0.28,
+     0.84, 0.99, 0.78, 0.96, 0.12, 0.38, 0.20, 0.0, 1.10, 0.0, 0.0, 0.65, {1, 1, 0, 0, 0, 0}},
 }};
 
 // Sizes of the raised fish run from juvenile to trophy; kBreeds maps centimetres onto them.
@@ -404,7 +537,7 @@ constexpr std::array<Species, 5> kAmazonSpecies{{
 }};
 enum AmazonIndex { kArowana = 0, kPirarucu = 1, kPiranha = 2, kBarramundi = 3, kPuffer = 4 };
 
-constexpr std::array<Species, 4> kOceanSpecies{{
+constexpr std::array<Species, 6> kOceanSpecies{{
     {"blue_whale", "シロナガスクジラ", 1, 1436, 1524, kCetacean, Habit::Leviathan, 93, 103, 1.0, 0.17, 2.4, 0.12,
      0.34, 0.58, 0.24, 0.96, 0.25, 0.41, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, {1, 0, 0, 0, 0, 0}},
     {"orca", "シャチ", 2, 446, 534, kCetacean, Habit::Cruiser, 100, 115, 1.5, 0.60, 0.55, 0.46,
@@ -413,6 +546,10 @@ constexpr std::array<Species, 4> kOceanSpecies{{
      0.05, 0.64, 0.32, 0.98, 0.32, 0.88, 0.35, 3.6, 0.95, 1.20, 0.75, 0.0, {6, 0, 0, 0, 0, 0}},
     {"silver_jack", "ギンガメアジ", 14, 45, 55, kCarangiform, Habit::Cruiser, 82, 98, 1.7, 1.9, 0.17, 0.36,
      0.20, 0.74, 0.32, 0.94, 0.42, 0.74, 0.50, 4.4, 1.05, 1.10, 1.15, 0.8, {14, 0, 0, 0, 0, 0}},
+    {"whale_shark", "ジンベエザメ", 1, 650, 720, kCarangiform, Habit::Leviathan, 68, 78, 1.0, 0.26, 1.6, 0.22,
+     0.22, 0.52, 0.34, 0.92, 0.26, 0.58, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, {1, 0, 0, 0, 0, 0}},
+    {"hammerhead", "アカシュモクザメ", 4, 215, 255, kCarangiform, Habit::Cruiser, 108, 132, 1.65, 1.15, 0.28, 0.38,
+     0.16, 0.68, 0.32, 0.92, 0.26, 0.64, 0.20, 3.8, 1.10, 1.05, 0.72, 0.65, {4, 0, 0, 0, 0, 0}},
 }};
 enum OceanIndex { kBlueWhale = 0, kOrca = 1, kDolphin = 2 };
 
@@ -436,6 +573,122 @@ constexpr std::array<Species, 7> kCretaceousSpecies{{
      0.22, 0.74, 0.32, 0.96, 0.34, 0.28, 0.40, 3.4, 1.0, 0.90, 0.55, 0.8, {2, 0, 0, 0, 0, 0}},
 }};
 enum CretaceousIndex { kMosasaurus = 0, kKronosaurus = 3, kIchthyosaurus = 4 };
+
+constexpr std::array<Species, 12> kNightSpecies{{
+    {"sardine", "マイワシ（イワシ玉）", 68, 42, 52, kCarangiform, Habit::BaitBall, 135, 165, 1.9, 3.80, 0.09, 0.55,
+     0.14, 0.56, 0.56, 0.90, 0.24, 0.66, 0.30, 2.6, 1.25, 1.05, 0.80, 0.9, {68, 0, 0, 0}},
+    {"hotaruika", "ホタルイカ", 22, 34, 44, kCephalopod, Habit::Cruiser, 42, 60, 1.8, 1.80, 0.24, 0.42,
+     0.18, 0.78, 0.36, 0.94, 0.28, 0.58, 0.0, 4.2, 1.20, 0.85, 0.80, 0.4, {12, 10, 0, 0}},
+    {"crystal_jelly", "オワンクラゲ", 6, 88, 126, kMedusa, Habit::Medusa, 14, 22, 1.0, 0.22, 1.10, 0.10,
+     0.12, 0.68, 0.38, 0.94, 0.65, 0.50, 0.0, 0.0, 1.10, 0.0, 0.0, 0.0, {2, 2, 2, 0}},
+    {"comb_jelly", "カブトクラゲ", 7, 64, 92, kMedusa, Habit::Medusa, 12, 19, 1.0, 0.20, 1.15, 0.10,
+     0.14, 0.74, 0.42, 0.95, 0.72, 0.48, 0.0, 0.0, 1.05, 0.0, 0.0, 0.0, {3, 2, 2, 0}},
+    {"suzuki", "スズキ", 3, 165, 205, kCarangiform, Habit::Cruiser, 98, 124, 2.0, 1.45, 0.22, 0.38,
+     0.14, 0.58, 0.44, 0.94, 0.28, 0.68, 0.40, 3.4, 1.20, 0.85, 0.65, 0.8, {3, 0, 0, 0}},
+    {"anglerfish", "チョウチンアンコウ", 2, 115, 148, kCarangiform, Habit::Lair, 26, 36, 1.7, 0.85, 0.48, 0.36,
+     0.62, 0.92, 0.48, 0.92, 0.56, 0.52, 0.45, 0.0, 0.95, 0.0, 0.0, 0.65, {1, 1, 0, 0}},
+    {"hirame", "ヒラメ", 2, 120, 152, kFlatfish, Habit::Bottom, 28, 42, 2.5, 1.35, 0.28, 0.26,
+     0.90, 1.00, 0.78, 0.96, 0.22, 0.56, 0.60, 0.0, 1.10, 0.0, 0.0, 0.85, {1, 1, 0, 0},
+     0.0, 0.12},
+    {"iseebi", "イセエビ", 2, 82, 102, kBenthic, Habit::Crawler, 8, 14, 1.5, 1.10, 0.35, 0.08,
+     0.82, 0.98, 0.82, 0.96, 0.34, 0.40, 0.0, 0.0, 1.00, 0.0, 0.0, 0.3, {1, 1, 0, 0}},
+    {"cleaner_shrimp", "アカシマシラヒゲエビ", 3, 38, 48, kBenthic, Habit::Crawler, 4, 9, 1.4, 1.40, 0.28, 0.08,
+     0.72, 0.96, 0.84, 0.97, 0.34, 0.36, 0.0, 0.0, 0.90, 0.0, 0.0, 0.25, {2, 1, 0, 0}},
+    {"sawshark", "ノコギリザメ", 2, 136, 165, kCarangiform, Habit::Bottom, 32, 46, 1.8, 1.10, 0.36, 0.30,
+     0.72, 0.94, 0.72, 0.94, 0.22, 0.58, 0.30, 0.0, 1.15, 0.0, 0.0, 0.70, {1, 1, 0, 0, 0, 0}},
+    {"anago", "マアナゴ", 3, 108, 134, kAnguilliform, Habit::Bottom, 26, 38, 1.9, 1.55, 0.25, 0.28,
+     0.80, 0.98, 0.76, 0.95, 0.12, 0.38, 0.20, 2.8, 1.10, 0.30, 0.35, 0.75, {2, 1, 0, 0, 0, 0}},
+    {"minokasago", "ハナミノカサゴ", 2, 66, 82, kReefGlider, Habit::Reef, 14, 24, 1.6, 1.10, 0.36, 0.34,
+     0.42, 0.88, 0.46, 0.95, 0.68, 0.52, 0.20, 0.0, 1.25, 0.0, 0.0, 0.65, {1, 1, 0, 0, 0, 0},
+     0.0, 0.38},
+}};
+
+constexpr std::array<Species, 4> kArcticSpecies{{
+    {"polar_bear", "ホッキョクグマ", 1, 235, 255, kQuadruped, Habit::Cruiser, 58, 74, 1.35, 0.85, 0.48, 0.16,
+     0.08, 0.30, 0.62, 0.94, 0.42, 0.52, 0.0, 0.0, 1.00, 0.0, 0.0, 0.40, {1, 0, 0, 0, 0, 0},
+     0.0, 0.36, 0.0, 0, 0, 0, true},
+    {"narwhal", "イッカク", 4, 380, 435, kCetacean, Habit::Cruiser, 76, 96, 1.45, 0.65, 0.52, 0.38,
+     0.22, 0.68, 0.36, 0.94, 0.28, 0.56, 0.15, 3.2, 0.85, 1.05, 0.55, 0.30, {2, 2, 0, 0, 0, 0}},
+    {"seal", "ゴマフアザラシ", 5, 135, 162, kCarangiform, Habit::Cruiser, 110, 142, 1.75, 1.65, 0.22, 0.52,
+     0.14, 0.76, 0.42, 0.96, 0.32, 0.72, 0.35, 3.4, 1.05, 0.90, 0.65, 0.85, {3, 2, 0, 0, 0, 0}},
+    {"sardine", "北極イワシ群", 32, 36, 44, kCarangiform, Habit::BaitBall, 135, 165, 1.9, 3.80, 0.09, 0.55,
+     0.14, 0.56, 0.56, 0.90, 0.24, 0.66, 0.30, 2.6, 1.25, 1.05, 0.80, 0.9, {32, 0, 0, 0, 0, 0}},
+}};
+
+constexpr std::array<Species, 10> kMangroveSpecies{{
+    {"barramundi", "アカメ（バラマンディ）", 3, 135, 175, kCarangiform, Habit::Lair, 36, 48, 2.8, 1.15, 0.34, 0.40,
+     0.42, 0.88, 0.36, 0.94, 0.40, 0.62, 0.35, 0.0, 0.80, 0.0, 0.0, 0.85, {1, 1, 1, 0, 0, 0}, 0.30, 0.42},
+    {"suzuki", "ヒラスズキ", 3, 145, 180, kCarangiform, Habit::Cruiser, 96, 122, 2.0, 1.45, 0.22, 0.38,
+     0.18, 0.62, 0.42, 0.94, 0.28, 0.66, 0.40, 3.4, 1.20, 0.85, 0.65, 0.80, {3, 0, 0, 0, 0, 0}, 0.25},
+    {"chinu", "ミナミクロダイ（チヌ）", 6, 88, 112, kCarangiform, Habit::Reef, 56, 82, 2.0, 1.85, 0.19, 0.48,
+     0.32, 0.88, 0.36, 0.96, 0.50, 0.58, 0.55, 3.2, 1.15, 0.35, 0.48, 1.00, {3, 3, 0, 0, 0, 0}, 0.25},
+    {"bora", "ボラ", 7, 84, 106, kCarangiform, Habit::Cruiser, 82, 106, 1.9, 1.75, 0.20, 0.36,
+     0.06, 0.30, 0.34, 0.94, 0.28, 0.66, 0.45, 3.6, 1.15, 0.85, 0.72, 0.90, {4, 3, 0, 0, 0, 0}, 0.12, 0.0, 0.0, 0, 0, 0, true},
+    {"unagi", "オオウナギ", 3, 106, 134, kAnguilliform, Habit::Bottom, 24, 36, 1.9, 1.55, 0.24, 0.28,
+     0.80, 0.98, 0.76, 0.96, 0.12, 0.38, 0.20, 0.0, 1.10, 0.0, 0.0, 0.65, {1, 1, 1, 0, 0, 0}, 0.08},
+    {"sardine", "汽水イワシ稚魚群", 26, 34, 42, kCarangiform, Habit::BaitBall, 130, 158, 1.9, 3.80, 0.09, 0.55,
+     0.18, 0.60, 0.56, 0.90, 0.24, 0.66, 0.30, 2.6, 1.25, 1.05, 0.80, 0.90, {26, 0, 0, 0, 0, 0}},
+    {"puffer", "オキナワフグ", 4, 44, 60, kCarangiform, Habit::Reef, 20, 30, 2.2, 2.50, 0.14, 0.42,
+     0.34, 0.88, 0.42, 0.96, 0.42, 0.34, 0.30, 0.0, 1.20, 0.0, 0.0, 0.95, {2, 2, 0, 0, 0, 0}, 0.0, 1.25},
+    {"bera", "ベラ", 4, 44, 58, kCarangiform, Habit::Reef, 34, 52, 2.0, 2.30, 0.15, 0.52,
+     0.42, 0.92, 0.38, 0.95, 0.30, 0.56, 0.60, 2.8, 1.15, 0.24, 0.35, 1.00, {2, 2, 0, 0, 0, 0}},
+    {"crab", "ノコギリガザミ（マングローブ蟹）", 5, 46, 60, kBenthic, Habit::Crawler, 18, 25, 1.4, 1.80, 0.22, 0.06,
+     0.80, 0.98, 0.85, 0.97, 0.42, 0.35, 0.0, 0.0, 0.95, 0.0, 0.0, 0.30, {2, 2, 1, 0, 0, 0}},
+    {"cleaner_shrimp", "テナガエビ", 5, 38, 48, kBenthic, Habit::Crawler, 5, 10, 1.4, 1.40, 0.28, 0.08,
+     0.72, 0.96, 0.85, 0.97, 0.34, 0.36, 0.0, 0.0, 0.90, 0.0, 0.0, 0.25, {2, 2, 1, 0, 0, 0}},
+}};
+
+constexpr std::array<Species, 13> kKelpSpecies{{
+    {"seal", "ゴマフアザラシ", 4, 138, 166, kCarangiform, Habit::Cruiser, 108, 138, 1.75, 1.65, 0.22, 0.52,
+     0.14, 0.72, 0.42, 0.96, 0.32, 0.72, 0.35, 3.4, 1.05, 0.90, 0.65, 0.85, {2, 2, 0, 0, 0, 0}},
+    {"sardine", "マイワシ群", 42, 38, 48, kCarangiform, Habit::BaitBall, 135, 165, 1.9, 3.80, 0.09, 0.55,
+     0.16, 0.58, 0.56, 0.90, 0.24, 0.66, 0.30, 2.6, 1.25, 1.05, 0.80, 0.90, {42, 0, 0, 0, 0, 0}},
+    {"suzuki", "スズキ", 3, 150, 186, kCarangiform, Habit::Cruiser, 98, 124, 2.0, 1.45, 0.22, 0.38,
+     0.18, 0.62, 0.42, 0.94, 0.28, 0.68, 0.40, 3.4, 1.20, 0.85, 0.65, 0.80, {3, 0, 0, 0, 0, 0}},
+    {"benizake", "ベニザケ", 4, 114, 138, kCarangiform, Habit::Cruiser, 78, 102, 2.1, 1.85, 0.19, 0.42,
+     0.16, 0.64, 0.36, 0.94, 0.27, 0.66, 0.45, 3.6, 1.20, 0.72, 0.50, 0.85, {2, 2, 0, 0, 0, 0}},
+    {"sake", "シロザケ", 5, 122, 148, kCarangiform, Habit::Cruiser, 72, 96, 2.0, 1.75, 0.21, 0.40,
+     0.20, 0.70, 0.36, 0.94, 0.27, 0.68, 0.42, 3.6, 1.20, 0.70, 0.48, 0.80, {3, 2, 0, 0, 0, 0}},
+    {"sakuramasu", "サクラマス", 4, 108, 130, kCarangiform, Habit::Cruiser, 68, 90, 2.2, 1.95, 0.18, 0.46,
+     0.22, 0.72, 0.36, 0.95, 0.26, 0.65, 0.48, 3.0, 1.25, 0.42, 0.34, 1.00, {2, 2, 0, 0, 0, 0}},
+    {"nekozame", "ネコザメ", 3, 110, 134, kCarangiform, Habit::Bottom, 22, 34, 1.7, 1.15, 0.34, 0.28,
+     0.78, 0.98, 0.76, 0.95, 0.26, 0.54, 0.35, 0.0, 1.15, 0.0, 0.0, 0.65, {1, 1, 1, 0, 0, 0}},
+    {"kasago", "カサゴ", 5, 64, 78, kCarangiform, Habit::Bottom, 12, 19, 2.6, 1.50, 0.26, 0.40,
+     0.86, 1.00, 0.80, 0.97, 0.42, 0.40, 0.70, 0.0, 1.20, 0.0, 0.0, 0.50, {2, 2, 1, 0, 0, 0}},
+    {"karei", "マコガレイ", 3, 88, 112, kFlatfish, Habit::Bottom, 24, 36, 2.2, 1.40, 0.28, 0.24,
+     0.90, 1.00, 0.78, 0.96, 0.22, 0.54, 0.55, 0.0, 1.10, 0.0, 0.0, 0.80, {1, 1, 1, 0, 0, 0}, 0.0, 0.12},
+    {"harisenbon", "ハリセンボン", 2, 54, 68, kCarangiform, Habit::Reef, 24, 38, 2.2, 2.40, 0.15, 0.42,
+     0.36, 0.88, 0.42, 0.96, 0.46, 0.36, 0.30, 0.0, 1.20, 0.0, 0.0, 0.90, {1, 1, 0, 0, 0, 0}, 0.0, 1.20},
+    {"iseebi", "イセエビ", 3, 78, 96, kBenthic, Habit::Crawler, 8, 14, 1.5, 1.10, 0.35, 0.08,
+     0.82, 0.98, 0.85, 0.96, 0.34, 0.40, 0.0, 0.0, 1.00, 0.0, 0.0, 0.30, {1, 1, 1, 0, 0, 0}},
+    {"crab", "イワガニ", 3, 44, 56, kBenthic, Habit::Crawler, 18, 25, 1.4, 1.80, 0.22, 0.06,
+     0.80, 0.98, 0.85, 0.97, 0.42, 0.35, 0.0, 0.0, 0.95, 0.0, 0.0, 0.30, {1, 1, 1, 0, 0, 0}},
+    {"starfish", "ヒトデ", 4, 46, 58, kBenthic, Habit::Crawler, 0.4, 0.7, 1.0, 0.18, 1.50, 0.04,
+     0.82, 0.99, 0.86, 0.97, 0.36, 0.50, 0.0, 0.0, 0.80, 0.0, 0.0, 0.0, {2, 1, 1, 0, 0, 0}},
+}};
+
+constexpr std::array<Species, 10> kTrenchSpecies{{
+    {"anglerfish", "チョウチンアンコウ", 5, 118, 154, kCarangiform, Habit::Lair, 26, 36, 1.7, 0.85, 0.48, 0.36,
+     0.46, 0.88, 0.46, 0.94, 0.56, 0.52, 0.45, 0.0, 0.95, 0.0, 0.0, 0.65, {2, 2, 1, 0, 0, 0}},
+    {"hotaruika", "深海発光イカ", 26, 36, 46, kCephalopod, Habit::Cruiser, 42, 60, 1.8, 1.80, 0.24, 0.42,
+     0.18, 0.78, 0.36, 0.94, 0.28, 0.58, 0.0, 4.2, 1.20, 0.85, 0.80, 0.40, {14, 12, 0, 0, 0, 0}},
+    {"comb_jelly", "シンカイクシクラゲ", 8, 68, 96, kMedusa, Habit::Medusa, 12, 19, 1.0, 0.20, 1.15, 0.10,
+     0.14, 0.74, 0.42, 0.95, 0.72, 0.48, 0.0, 0.0, 1.05, 0.0, 0.0, 0.0, {3, 3, 2, 0, 0, 0}},
+    {"crystal_jelly", "オワンクラゲ", 6, 86, 122, kMedusa, Habit::Medusa, 14, 22, 1.0, 0.22, 1.10, 0.10,
+     0.14, 0.68, 0.38, 0.94, 0.65, 0.50, 0.0, 0.0, 1.10, 0.0, 0.0, 0.0, {2, 2, 2, 0, 0, 0}},
+    {"sawshark", "ノコギリザメ", 4, 138, 168, kCarangiform, Habit::Bottom, 34, 48, 1.8, 1.10, 0.36, 0.30,
+     0.68, 0.92, 0.70, 0.94, 0.22, 0.58, 0.30, 0.0, 1.15, 0.0, 0.0, 0.70, {2, 2, 0, 0, 0, 0}},
+    {"anago", "シンカイアナゴ", 5, 110, 138, kAnguilliform, Habit::Bottom, 26, 38, 1.9, 1.55, 0.25, 0.28,
+     0.78, 0.98, 0.76, 0.95, 0.12, 0.38, 0.20, 2.8, 1.10, 0.30, 0.35, 0.75, {2, 2, 1, 0, 0, 0}},
+    {"ammonite", "深海オウムガイ類", 5, 74, 94, kCephalopod, Habit::Drifter, 11, 17, 1.0, 0.55, 0.90, 0.10,
+     0.38, 0.90, 0.36, 0.94, 0.62, 0.40, 0.0, 0.0, 1.20, 0.0, 0.0, 0.0, {2, 2, 1, 0, 0, 0}},
+    {"crab", "ユノハナガニ（熱水蟹）", 6, 44, 56, kBenthic, Habit::Crawler, 18, 25, 1.4, 1.80, 0.22, 0.06,
+     0.80, 0.98, 0.85, 0.97, 0.42, 0.35, 0.0, 0.0, 0.95, 0.0, 0.0, 0.30, {2, 2, 2, 0, 0, 0}},
+    {"cleaner_shrimp", "熱水噴出孔エビ", 6, 38, 48, kBenthic, Habit::Crawler, 5, 10, 1.4, 1.40, 0.28, 0.08,
+     0.72, 0.96, 0.85, 0.97, 0.34, 0.36, 0.0, 0.0, 0.90, 0.0, 0.0, 0.25, {2, 2, 2, 0, 0, 0}},
+    {"starfish", "深海ヒトデ", 4, 46, 58, kBenthic, Habit::Crawler, 0.4, 0.7, 1.0, 0.18, 1.50, 0.04,
+     0.82, 0.99, 0.86, 0.97, 0.36, 0.50, 0.0, 0.0, 0.80, 0.0, 0.0, 0.0, {2, 1, 1, 0, 0, 0}},
+}};
 
 // The mermaid princess belongs to no habitat, shoal or food chain: she is a guest of whichever water is on show.
 // Only name, build and gait are read from her entry; Mermaid (below) decides where she goes, and Habitat::maiden
@@ -467,14 +720,19 @@ struct Habitat {
   double maiden = 285;                    // her length here
   const Ground* ground = nullptr;         // nullptr: bottomless
 };
-constexpr std::array<Habitat, 7> kHabitats{{
+constexpr std::array<Habitat, 12> kHabitats{{
     {"genryu", kGenryuSpecies, kGenryuRocks, "keiryu", Lure::DryFly, {690, 605, 250}, {650, 580, 212}, 52, kGenryuLies, 30, 50, 10, {}, false, false, false, false, 290, &kGenryuGround},
-    {"kushiro", kKushiroSpecies, kKushiroSnags, "keiryu", Lure::StreamerFly, {640, 600, 250}, {600, 570, 215}, 40, kKushiroLies, 34, 54, 10, {}, false, false, false, false, 290, &kKushiroGround},
+    {"kushiro", kKushiroSpecies, kKushiroSnags, "shitsugen", Lure::StreamerFly, {640, 600, 250}, {600, 570, 215}, 40, kKushiroLies, 34, 54, 10, {}, false, false, false, false, 290, &kKushiroGround},
+    {"mangrove", kMangroveSpecies, kMangroveRocks, "mangrove", Lure::StreamerFly, {565, 565, 110}, {560, 560, 105}, 0, {}, 36, 58, 12, kLairs, false, false, false, false, 280, &kMangroveGround},
     {"iso", kIsoSpecies, kIsoRocks, "coral", Lure::Aoriika, {560, 560, 95}, {}, 0, {}, 38, 62, 12, kLairs, false, false, false, false, 280, &kIsoGround},
-    {"reef", kReefSpecies, kCoralReefs, "churaumi", Lure::None, {560, 560, 95}, {}, 0, {}, 0, 0, 0, {}, false, false, false, true, 285, &kCoralGround},
+    {"kelp", kKelpSpecies, kKelpRocks, "kelp", Lure::None, {560, 560, 95}, {}, 0, {}, 0, 0, 0, kLairs, false, false, false, true, 265, &kKelpGround},
+    {"reef", kReefSpecies, kCoralReefs, "churaumi", Lure::None, {560, 560, 95}, {}, 0, {}, 0, 0, 0, kLairs, false, false, false, true, 285, &kCoralGround},
     {"amazon", kAmazonSpecies, kAmazonWood, "churaumi", Lure::None, {590, 590, 200}, {}, 0, {}, 0, 0, 0, kAmazonLairs, true, false, false, false, 290, &kAmazonGround},
     {"ocean", kOceanSpecies, {}, "whale", Lure::None, {575, 575, 130}, {}, 0, {}, 0, 0, 0, {}, false, true, false, true, 175},
-    {"cretaceous", kCretaceousSpecies, kCretaceousRocks, "whale", Lure::None, {570, 570, 110}, {}, 0, {}, 0, 0, 0, {}, false, false, true, false, 175, &kCretaceousGround},
+    {"cretaceous", kCretaceousSpecies, kCretaceousRocks, "primeval", Lure::None, {570, 570, 110}, {}, 0, {}, 0, 0, 0, {}, false, false, true, false, 175, &kCretaceousGround},
+    {"night", kNightSpecies, kNightRocks, "ambient", Lure::None, {560, 560, 95}, {}, 0, {}, 0, 0, 0, kLairs, false, false, false, true, 275, &kNightGround},
+    {"trench", kTrenchSpecies, kTrenchRocks, "trench", Lure::None, {575, 575, 110}, {}, 0, {}, 0, 0, 0, kLairs, false, false, false, false, 250, &kTrenchGround},
+    {"arctic", kArcticSpecies, kArcticRocks, "arctic", Lure::None, {560, 560, 120}, {}, 0, {}, 0, 0, 0, {}, false, false, false, false, 210, &kArcticGround},
 }};
 
 // ---------------------------------------------------------------------------------------------
@@ -488,27 +746,69 @@ struct Quarry {
   double stout;              // kg = stout * cm^3 / 100000
 };
 // Turtles, mantas and the giant reptiles are never fished for.
-constexpr std::array<Quarry, 20> kQuarry{{
+constexpr std::array<Quarry, 62> kQuarry{{
     {"genryu", "iwana", 1.00, 0.34, 16, 48, 1.00},
     {"genryu", "yamame", 1.00, 0.24, 14, 38, 1.10},
     {"genryu", "rainbow_trout", 0.75, 0.50, 24, 68, 1.15},
+    {"genryu", "sakuramasu", 0.85, 0.56, 28, 66, 1.12},
+    {"genryu", "kawamasu", 0.95, 0.36, 18, 46, 1.10},
+    {"genryu", "brown_trout", 0.88, 0.52, 24, 64, 1.15},
+    {"genryu", "unagi", 0.72, 0.48, 38, 92, 0.22},
     {"kushiro", "itou", 0.80, 0.92, 62, 135, 0.95},
     {"kushiro", "amemasu", 1.00, 0.46, 26, 78, 0.95},
     {"kushiro", "rainbow_trout", 0.90, 0.52, 24, 68, 1.15},
     {"kushiro", "yamame", 0.90, 0.24, 14, 38, 1.10},
+    {"kushiro", "benizake", 0.90, 0.64, 42, 74, 1.15},
+    {"kushiro", "sake", 0.88, 0.68, 48, 86, 1.12},
+    {"kushiro", "sakuramasu", 0.88, 0.58, 32, 70, 1.12},
+    {"kushiro", "brown_trout", 0.88, 0.56, 28, 72, 1.15},
+    {"kushiro", "unagi", 0.72, 0.50, 42, 98, 0.22},
     {"iso", "kue", 0.85, 1.00, 58, 142, 1.75},
     {"iso", "hiramasa", 0.80, 0.88, 60, 138, 1.20},
     {"iso", "ishidai", 0.95, 0.60, 28, 72, 2.10},
     {"iso", "ishigakidai", 0.95, 0.62, 26, 78, 2.30},
     {"iso", "gure", 0.90, 0.42, 22, 60, 2.00},
     {"iso", "kasago", 1.00, 0.20, 13, 36, 1.90},
+    {"iso", "suzuki", 0.92, 0.72, 42, 96, 1.00},
+    {"iso", "chinu", 0.92, 0.56, 26, 58, 1.85},
+    {"iso", "hirame", 0.88, 0.68, 36, 92, 1.12},
+    {"iso", "karei", 0.90, 0.36, 22, 50, 1.32},
+    {"iso", "kisu", 1.00, 0.18, 14, 32, 0.90},
+    {"iso", "bera", 1.05, 0.18, 13, 28, 1.25},
+    {"iso", "bora", 0.78, 0.58, 32, 76, 1.15},
+    {"iso", "utsubo", 0.82, 0.74, 55, 128, 0.28},
+    {"iso", "anago", 0.88, 0.42, 36, 90, 0.20},
+    {"iso", "nekozame", 0.76, 0.66, 52, 118, 0.78},
+    {"iso", "minokasago", 0.86, 0.28, 18, 38, 1.75},
     {"reef", "silver_jack", 0.90, 0.70, 34, 98, 1.45},
     {"reef", "emperor_angel", 1.00, 0.40, 18, 42, 3.20},
     {"reef", "blue_tang", 1.00, 0.28, 14, 31, 2.90},
     {"reef", "moorish_idol", 1.00, 0.22, 12, 24, 3.20},
+    {"reef", "harisenbon", 0.92, 0.30, 16, 36, 2.80},
+    {"reef", "minokasago", 0.88, 0.28, 18, 38, 1.75},
+    {"reef", "utsubo", 0.82, 0.72, 52, 124, 0.28},
+    {"reef", "hammerhead", 0.74, 0.96, 135, 280, 0.58},
     {"cretaceous", "xiphactinus", 0.85, 1.00, 320, 580, 0.45},
     {"cretaceous", "ichthyosaurus", 0.90, 0.82, 160, 340, 0.75},
     {"cretaceous", "ammonite", 0.50, 0.50, 45, 180, 4.00},
+    {"night", "suzuki", 0.95, 0.74, 45, 98, 1.00},
+    {"night", "hirame", 0.90, 0.70, 38, 94, 1.12},
+    {"night", "anglerfish", 0.78, 0.64, 38, 86, 2.20},
+    {"mangrove", "barramundi", 0.88, 0.86, 48, 128, 1.18},
+    {"mangrove", "suzuki", 0.95, 0.68, 42, 94, 0.98},
+    {"mangrove", "chinu", 1.00, 0.56, 26, 56, 1.45},
+    {"mangrove", "bora", 0.85, 0.48, 30, 65, 1.08},
+    {"mangrove", "unagi", 0.72, 0.52, 42, 105, 0.24},
+    {"kelp", "suzuki", 0.95, 0.68, 44, 96, 0.98},
+    {"kelp", "sake", 0.90, 0.66, 52, 88, 1.12},
+    {"kelp", "benizake", 0.90, 0.64, 44, 74, 1.15},
+    {"kelp", "sakuramasu", 0.88, 0.58, 36, 68, 1.12},
+    {"kelp", "kasago", 1.00, 0.30, 16, 34, 1.55},
+    {"kelp", "karei", 0.85, 0.36, 22, 48, 1.35},
+    {"kelp", "nekozame", 0.65, 0.72, 55, 115, 0.85},
+    {"trench", "anglerfish", 0.85, 0.62, 32, 88, 1.95},
+    {"trench", "sawshark", 0.80, 0.76, 75, 148, 0.58},
+    {"trench", "anago", 0.95, 0.46, 45, 108, 0.22},
 }};
 constexpr std::array<std::string_view, 5> kRanks{"C", "B", "A", "S", "SSS"};
 constexpr double kBiteWindow = 1.5;          // seconds to set the hook
@@ -785,6 +1085,29 @@ struct Fish {
   double breath = 0;         // pirarucu: seconds until it needs air
   int airing = 0;            // 1 on its way up, 2 sinking back
   double airAge = 0;
+  int anchorScreen = 0;      // crawler / flatfish home screen
+  int anchorIdx = 0;         // index into habitat_->reefs
+  double anchorU = 0;        // normalized ledge offset along the rock [-0.75, 0.75]
+  double crawlDir = 1;       // +1 right, -1 left
+  double gaitTimer = 0;      // seconds left in current rest/burst or sand-glide phase
+  bool gaitMoving = false;   // resting vs moving state
+};
+
+// Coherent 3D toroidal sardine bait ball migrating across all three monitors, contracting and parting on attack.
+struct BaitBall {
+  bool active = false;
+  Vec3 center{2200, 880, 0.74};
+  Vec3 vel{};
+  Vec3 goal{2200, 880, 0.74};
+  double goalTimer = 0;
+  double radius = 245;       // 250 calm -> 140 under predator attack
+  double swirlSign = 1.0;    // +1 or -1 azimuthal vortex sense
+  double threat = 0;         // 0..1 global alarm level
+  double raidTimer = 10.0;   // every 9-16s a predator cleaves through the ball
+  int raider = -1;           // fish_ index of raiding suzuki / hiramasa
+  double raidLeft = 0;       // 2.8s raid duration
+  Vec3 raidDir{1, 0, 0};     // cleave direction through center
+  bool passedCenter = false;
 };
 
 struct Group {
@@ -871,7 +1194,7 @@ struct Mermaid {
 
 // Moments the viewers should see or hear, handed to the network thread.
 struct Moment {
-  enum class Kind { Ripple, Splash, Strike, Struggle, FlyCast, FlyTake, Gulp, Frenzy, Puff, WaterChange, Prey, Breach } kind;
+  enum class Kind { Ripple, Splash, Strike, Struggle, FlyCast, FlyTake, Gulp, Frenzy, Puff, WaterChange, Prey, Breach, BaitRaid } kind;
   double x, y, t;
   bool big = false;
 };
@@ -1009,7 +1332,9 @@ class JsonReader {
 };
 
 constexpr std::array<std::string_view, 4> kLightings{"day", "sunset", "deepnight", "biolum"};
-constexpr std::array<std::string_view, 6> kSounds{"keiryu", "coral", "churaumi", "whale", "suikinkutsu", "ambient"};
+constexpr std::array<std::string_view, 12> kSounds{
+    "keiryu", "shitsugen", "mangrove", "coral", "kelp", "churaumi",
+    "whale", "primeval", "ambient", "trench", "arctic", "suikinkutsu"};
 
 // ---------------------------------------------------------------------------------------------
 // Simulation
@@ -1054,27 +1379,40 @@ class World {
   void toggleAeration() { tank_.aeration = !tank_.aeration; saveDue_ = true; }
   void resetRaising() { tank_ = Tank{}; saveDue_ = true; }
 
-  // Something stirred the water here: puffers take fright, dolphins and puffers come to look.
+  // Something stirred the water here: puffers/harisenbon take fright, dolphins, seals and puffers come to look.
+  bool puffable(const Fish& f) const {
+    const std::string_view k = spec(f).key;
+    return k == "puffer" || k == "harisenbon";
+  }
+  bool hasPuffable() const {
+    return std::any_of(habitat_->species.begin(), habitat_->species.end(), [](const Species& sp) {
+      const std::string_view k = sp.key;
+      return k == "puffer" || k == "harisenbon";
+    });
+  }
   void poke(double x, double y) {
     curio_ = {x, y, 0};
     curious_ = 7.0;
     mermaid_.lure = curio_;
     mermaid_.keen = 26.0;
-    if (raising()) startle(x, y, 90);
+    if (hasPuffable()) startle(x, y, 90);
   }
-  // Inflates every puffer within reach of the point; returns how many.
+  // Inflates every puffer/harisenbon within reach of the point; returns how many.
   int startle(double x, double y, double reach) {
+    if (!hasPuffable()) return 0;
     int n = 0;
     for (auto& f : fish_)
-      if (raising() && f.sp == kPuffer && std::hypot(f.pos.x - x, f.pos.y - y) < reach + drawn(f) * 0.5) { inflate(f); ++n; }
+      if (puffable(f) && std::hypot(f.pos.x - x, f.pos.y - y) < reach + drawn(f) * 0.5) { inflate(f); ++n; }
     return n;
   }
   int startleNearest(double x, double y) {
+    if (!hasPuffable()) return 0;
     Fish* best = nullptr;
-    double bestD = 420;
+    double bestD = raising() ? 420 : 1e9;
     for (auto& f : fish_) {
+      if (f.away > 0 || !puffable(f)) continue;
       const double d = std::hypot(f.pos.x - x, f.pos.y - y);
-      if (f.sp == kPuffer && d < bestD) { bestD = d; best = &f; }
+      if (d < bestD) { bestD = d; best = &f; }
     }
     if (best) inflate(*best);
     return best ? 1 : 0;
@@ -1427,10 +1765,14 @@ class World {
     for (auto& f : fish_) f.pos.x = remap(f.pos.x);
     mermaid_.body.pos.x = remap(mermaid_.body.pos.x);
     mermaid_.lure.x = remap(mermaid_.lure.x);
+    if (baitBall_.active) {
+      baitBall_.center.x = remap(baitBall_.center.x);
+      baitBall_.goal.x = remap(baitBall_.goal.x);
+    }
     for (auto& p : pellets_) p.x = remap(p.x);
     const auto rs = static_cast<size_t>(rig_.screen);
     for (double* x : {&rig_.tx, &rig_.x, &rig_.run.x, &rig_.sx}) *x += screenX_[rs] - oldX[rs];
-    if (ambush_.active()) {
+    if (primeval() && ambush_.active()) {
       const auto as = static_cast<size_t>(ambush_.screen);
       ambush_.x += screenX_[as] - oldX[as];
       for (const auto& f : fish_)
@@ -1636,6 +1978,11 @@ class World {
     t_ = now;
     moments_.clear();
     rigTimer_ = habitat_->first;
+    if (baitBall_.active) {
+      baitBall_.raider = -1;
+      baitBall_.raidLeft = 0;
+      baitBall_.raidTimer = uni(4.5, 8.5);  // first predator cleave arrives shortly after opening
+    }
     if (primeval()) ambushTimer_ = uni(42, 68);
     if (mermaid()) summon(1);
   }
@@ -1732,7 +2079,13 @@ class World {
   // Lowest height for the middle of a fish at depth z: its belly stays clear of the ground there.
   double lowest(const Fish& f, double x) const {
     const auto& sp = spec(f);
+    if (sp.mode == kFlatfish || sp.habit == Habit::Crawler) return groundAt(x, f.pos.z) - 0.16 * drawn(f);
     return groundAt(x, f.pos.z) - (sp.habit == Habit::Bottom ? 0.17 * drawn(f) : 0.42 * sp.height * drawn(f) + 14);
+  }
+  double sandFloor(const Fish& f, double x) const {
+    const double hi = band(x).second;
+    const double half = f.size * spec(f).height * 0.5;
+    return std::min(hi - half * 0.2, lowest(f, x));
   }
   // Goals among the rocks are for fish in front of them: behind a rock nobody would see them linger. Now and then
   // a group shelters behind one instead, half of it peeking out past the edge.
@@ -1741,7 +2094,7 @@ class World {
     const Species& sp = habitat_->species[static_cast<size_t>(g.sp)];
     std::array<const Reef*, 9> rocks{};
     size_t n = 0;
-    for (const auto& r : habitat_->reefs) if (r.screen == s && r.rx < 380) rocks[n++] = &r;
+    for (const auto& r : habitat_->reefs) if (r.screen == s && r.rx < 380 && n < rocks.size()) rocks[n++] = &r;
     if (n > 0 && sp.habit != Habit::Bottom && !sp.lane && sp.szHi < 400 && g.centroid.z < kReefFront && uni(0, 1) < 0.34) {
       const Reef& r = *rocks[std::min(n - 1, static_cast<size_t>(uni(0, static_cast<double>(n))))];
       const double side = uni(0, 1) < 0.5 ? -1 : 1, w = kScreens[static_cast<size_t>(s)].w;
@@ -1758,7 +2111,34 @@ class World {
   }
 
   void populate() {
+    baitBall_ = BaitBall{};
+    baitSp_ = -1;
+    predatorBits_ = 0;
+    puffScareBits_ = 0;
+    for (int si = 0; si < static_cast<int>(habitat_->species.size()); ++si) {
+      const auto& sp = habitat_->species[static_cast<size_t>(si)];
+      if (sp.habit == Habit::BaitBall) {
+        baitBall_.active = true;
+        baitSp_ = si;
+      }
+      const std::string_view key = sp.key;
+      if (key == "suzuki" || key == "hiramasa" || key == "seal") predatorBits_ |= (1u << static_cast<unsigned>(si));
+      if (key == "kue" || key == "suzuki" || key == "hiramasa" || key == "hammerhead" ||
+          key == "whale_shark" || key == "utsubo" || key == "barramundi" || key == "sawshark") {
+        puffScareBits_ |= (1u << static_cast<unsigned>(si));
+      }
+    }
+    if (baitBall_.active) {
+      const auto mid = static_cast<size_t>(order_[1]);
+      const double bx = clampd(screenX_[mid] + uni(0.32, 0.68) * kScreens[mid].w, 500, kWorldW - 500);
+      const auto [lo, hi] = band(bx);
+      baitBall_.center = {bx, lerp(lo, hi, uni(0.28, 0.42)), uni(0.68, 0.80)};
+      baitBall_.swirlSign = uni(0, 1) < 0.5 ? -1.0 : 1.0;
+      pickBaitGoal();
+    }
+
     int slot = static_cast<int>(uni(0, 3));
+    int crawlerOrdinal = 0;
     for (int si = 0; si < static_cast<int>(habitat_->species.size()); ++si) {
       const auto& sp = habitat_->species[static_cast<size_t>(si)];
       int nth = 0;
@@ -1802,11 +2182,18 @@ class World {
           f.yaw = yaw;
           f.cruise = f.speed = uni(sp.vLo, sp.vHi);
           f.phase = uni(0, kTau);
+          if (sp.habit == Habit::BaitBall) initBaitSardine(f, sp, i, size);
+          else if (sp.habit == Habit::Crawler) initCrawler(f, sp, crawlerOrdinal++);
+          else if (sp.habit == Habit::Medusa) {
+            f.pos.y = clampd(f.pos.y, lo + 95, hi - 120);
+            f.yaw = uni(-kPi, kPi);
+          } else if (sp.mode == kFlatfish) initFlatfish(f, sp, nth - 1);
           if (raising()) enroll(f, i);
           else if (habitat_->abyss) launch(f, i);
           else if (primeval() && si == kMosasaurus) f.pos.x = std::cos(f.yaw) > 0 ? -600 : kWorldW + 600;
           fish_.push_back(f);
         }
+        if (sp.habit == Habit::BaitBall) g.goal = baitBall_.center;
         groups_.push_back(g);
       }
     }
@@ -1825,13 +2212,16 @@ class World {
     }
     f.breath = uni(26, 38);
   }
-  // The open sea: the whale enters from beyond the edge, the orcas are a bull and a smaller female.
+  // The open sea: the blue whale enters from beyond the edge, the whale shark starts in view, the orcas are a bull and a smaller female.
   void launch(Fish& f, int member) {
     if (f.sp == kBlueWhale) {
       f.pos.x = std::cos(f.yaw) > 0 ? -700 : kWorldW + 700;
     } else if (f.sp == kOrca) {
       f.size = member == 0 ? uni(512, 534) : uni(446, 464);
       f.offset = member == 0 ? Vec3{70, -60, -0.03} : Vec3{-90, 80, 0.04};
+    } else if (std::string_view(spec(f).key) == "whale_shark") {
+      f.pos.x = uni(600, 2600);
+      f.yaw = f.pos.x <= 2200 ? 0.0 : kPi;
     }
   }
 
@@ -1852,7 +2242,8 @@ class World {
       if (g.timer <= 0 || (dist < reach && sp.habit == Habit::Cruiser && !g.resting)) {
         pickGoal(g, sp);
         if (game_.on) crowdIn(g);
-        if (sp.habit != Habit::Lair && sp.habit != Habit::Leviathan) comeForward(g);
+        if (sp.habit != Habit::Lair && sp.habit != Habit::Leviathan && sp.habit != Habit::BaitBall &&
+            sp.habit != Habit::Crawler) comeForward(g);
       }
       else if (dist < reach && g.timer > 4 && sp.habit == Habit::Reef) g.timer = uni(0.8, 4);  // linger, then move on
     }
@@ -1875,7 +2266,9 @@ class World {
   }
 
   void pickGoal(Group& g, const Species& sp) {
-    if (sp.habit == Habit::Leviathan) { g.timer = 60; return; }  // follows a course of its own
+    if (sp.habit == Habit::Leviathan || sp.habit == Habit::Crawler) { g.timer = 60; return; }  // follows a course of its own
+    if (sp.habit == Habit::BaitBall) { g.goal = baitBall_.center; g.timer = 4; return; }
+    if (sp.habit == Habit::Medusa) return pickMedusa(g, sp);
     if (sp.habit == Habit::Lair) return pickLair(g, sp);
     if (sp.habit == Habit::Bottom) return pickLedge(g, sp);
     if (sp.habit == Habit::Stream) return pickLie(g, sp);
@@ -1900,42 +2293,77 @@ class World {
     const auto& def = kScreens[static_cast<size_t>(s)];
     const double x0 = screenX_[static_cast<size_t>(s)];
 
-    if (sp.habit == Habit::Reef && uni(0, 1) < 0.72) {
+    if (sp.habit == Habit::Reef && !habitat_->reefs.empty() && uni(0, 1) < 0.72) {
       // Patrol along the contour of one of this monitor's reef masses.
       std::array<const Reef*, 9> local{};
       size_t n = 0;
-      for (const auto& r : habitat_->reefs) if (r.screen == s) local[n++] = &r;
-      const Reef& r = *local[std::min(n - 1, static_cast<size_t>(uni(0, static_cast<double>(n))))];
-      const double a = uni(0.08, 0.92) * kPi;
-      g.goal.x = x0 + clampd(r.cx + r.rx * 0.95 * std::cos(a), 90, def.w - 90);
-      const double y = r.cy - r.ry * std::sin(a) * uni(0.35, 1.12);
-      const auto [lo, hi] = band(g.goal.x);
-      g.goal.y = clampd(y, lerp(lo, hi, sp.fracLo), lerp(lo, hi, sp.fracHi));
+      for (const auto& r : habitat_->reefs) if (r.screen == s && n < local.size()) local[n++] = &r;
+      if (n > 0) {
+        const Reef& r = *local[std::min(n - 1, static_cast<size_t>(uni(0, static_cast<double>(n))))];
+        const double a = uni(0.08, 0.92) * kPi;
+        g.goal.x = x0 + clampd(r.cx + r.rx * 0.95 * std::cos(a), 90, def.w - 90);
+        const double y = r.cy - r.ry * std::sin(a) * uni(0.35, 1.12);
+        const auto [lo, hi] = band(g.goal.x);
+        g.goal.y = clampd(y, lerp(lo, hi, sp.fracLo), lerp(lo, hi, sp.fracHi));
+      } else {
+        g.goal.x = x0 + uni(0.16, 0.84) * def.w;
+        const auto [lo, hi] = band(g.goal.x);
+        g.goal.y = lerp(lo, hi, uni(sp.fracLo, sp.fracHi));
+      }
     } else {
       g.goal.x = x0 + (trench && def.portrait ? uni(0.12, 0.52) : uni(0.12, 0.88)) * def.w;
       const auto [lo, hi] = band(g.goal.x);
       double frac = uni(sp.fracLo, sp.fracHi);
-      if (!sp.lane && def.portrait && uni(0, 1) < 0.5) frac = uni(0, 1) < 0.5 ? uni(0.02, 0.16) : uni(0.76, 0.97);
-      if (iso()) frac = std::min(frac, uni(0.5, 1.0) * sp.fracHi);  // the deep water here belongs to the grouper
-      g.goal.y = lerp(lo, hi, frac);
+      if (!sp.lane && sp.fracLo < 0.5 && def.portrait && uni(0, 1) < 0.5)
+        frac = uni(0, 1) < 0.5 ? uni(0.02, 0.16) : uni(0.76, 0.97);
+      if (iso() && sp.fracLo < 0.5) frac = std::min(frac, uni(0.5, 1.0) * sp.fracHi);  // the deep water here belongs to the grouper
+      g.goal.y = lerp(lo, hi, clampd(frac, sp.fracLo, sp.fracHi));
     }
     g.goal.z = uni(sp.zLo, sp.zHi);
     g.timer = sp.habit == Habit::Cruiser ? uni(35, 60) : uni(14, 32);
     g.turnBias = uni(0, 1) < 0.5 ? -1 : 1;
   }
 
+  void pickMedusa(Group& g, const Species& sp) {
+    if (g.home < 0 || uni(0, 1) < 0.42) g.home = quietScreen();
+    const auto s = static_cast<size_t>(g.home);
+    g.goal.x = clampd(screenX_[s] + uni(0.16, 0.84) * kScreens[s].w, 160, kWorldW - 160);
+    const auto [lo, hi] = band(g.goal.x);
+    g.goal.y = clampd(lerp(lo, hi, uni(sp.fracLo, sp.fracHi)), lo + 100, hi - 130);
+    g.goal.z = uni(sp.zLo, sp.zHi);
+    g.timer = uni(26, 52);
+  }
+
   void pickLair(Group& g, const Species& sp) {
     int s = g.home;
+    if (s < 0 || s > 2) s = 1;
     if (s != 2) s = uni(0, 1) < 0.58 ? 1 : 0;
     s = lured(s, g.sp);
     std::array<const Lair*, 8> local{};
     size_t n = 0;
-    for (const auto& l : habitat_->lairs) if (l.screen == s) local[n++] = &l;
-    const Lair& l = *local[std::min(n - 1, static_cast<size_t>(uni(0, static_cast<double>(n))))];
+    for (const auto& l : habitat_->lairs) if (l.screen == s && n < local.size()) local[n++] = &l;
     const double x0 = screenX_[static_cast<size_t>(s)];
-    g.goal = {x0 + l.x + uni(-60, 60), l.y + uni(-45, 45), uni(lerp(sp.zLo, sp.zHi, 0.35), lerp(sp.zLo, sp.zHi, 0.8))};
+    const auto& def = kScreens[static_cast<size_t>(s)];
+    if (n > 0) {
+      const Lair& l = *local[std::min(n - 1, static_cast<size_t>(uni(0, static_cast<double>(n))))];
+      g.goal = {x0 + l.x + uni(-60, 60), l.y + uni(-45, 45), uni(lerp(sp.zLo, sp.zHi, 0.35), lerp(sp.zLo, sp.zHi, 0.8))};
+    } else {
+      std::array<const Reef*, 9> rocks{};
+      size_t nr = 0;
+      for (const auto& r : habitat_->reefs) if (r.screen == s && nr < rocks.size()) rocks[nr++] = &r;
+      if (nr > 0) {
+        const Reef& r = *rocks[std::min(nr - 1, static_cast<size_t>(uni(0, static_cast<double>(nr))))];
+        const double lx = clampd(r.cx + uni(-0.55, 0.55) * r.rx, 80.0, def.w - 80.0);
+        const auto [lo, hi] = band(x0 + lx);
+        const double ly = clampd(r.cy + uni(-0.25, 0.35) * std::min(r.ry, 220.0), lerp(lo, hi, sp.fracLo), lerp(lo, hi, sp.fracHi));
+        g.goal = {x0 + lx, ly, uni(lerp(sp.zLo, sp.zHi, 0.35), lerp(sp.zLo, sp.zHi, 0.8))};
+      } else {
+        const double lx = uni(0.2, 0.8) * def.w;
+        const auto [lo, hi] = band(x0 + lx);
+        g.goal = {x0 + lx, lerp(lo, hi, uni(sp.fracLo, sp.fracHi)), uni(sp.zLo, sp.zHi)};
+      }
+    }
     if (uni(0, 1) < (raising() ? 0.60 : 0.42)) {  // a stately round in front of the rocks
-      const auto& def = kScreens[static_cast<size_t>(s)];
       g.goal.x = x0 + uni(0.2, 0.8) * def.w;
       const auto [lo, hi] = band(g.goal.x);
       g.goal.y = lerp(lo, hi, uni(sp.fracLo, 0.88));
@@ -1953,7 +2381,16 @@ class World {
     s = lured(s, g.sp);
     std::array<const Lie*, 30> local{};
     size_t n = 0;
-    for (const auto& l : habitat_->lies) if (l.screen == s && l.deep == g.deep) local[n++] = &l;
+    for (const auto& l : habitat_->lies) if (l.screen == s && l.deep == g.deep && n < local.size()) local[n++] = &l;
+    if (n == 0) {
+      g.goal.x = screenX_[static_cast<size_t>(s)] + uni(0.16, 0.84) * kScreens[static_cast<size_t>(s)].w;
+      const auto [lo, hi] = band(g.goal.x);
+      g.goal.y = lerp(lo, hi, uni(sp.fracLo, sp.fracHi));
+      g.goal.z = uni(sp.zLo, sp.zHi);
+      g.timer = uni(18, 34);
+      g.turnBias = uni(0, 1) < 0.5 ? -1 : 1;
+      return;
+    }
     const Lie& l = *local[std::min(n - 1, static_cast<size_t>(uni(0, static_cast<double>(n))))];
     g.goal.x = screenX_[static_cast<size_t>(s)] + l.x + uni(-50, 50);
     const auto [lo, hi] = band(g.goal.x);
@@ -1977,18 +2414,23 @@ class World {
   }
 
   void pickLedge(Group& g, const Species& sp) {
-    if (uni(0, 1) < 0.06) g.home = lured(quietScreen(), g.sp);
+    if (g.home < 0 || g.home > 2 || uni(0, 1) < 0.06) g.home = lured(quietScreen(), g.sp);
     std::array<const Reef*, 9> local{};
     size_t n = 0;
-    for (const auto& r : habitat_->reefs) if (r.screen == g.home) local[n++] = &r;
-    const Reef& r = *local[std::min(n - 1, static_cast<size_t>(uni(0, static_cast<double>(n))))];
+    for (const auto& r : habitat_->reefs) if (r.screen == g.home && n < local.size()) local[n++] = &r;
     const double x0 = screenX_[static_cast<size_t>(g.home)];
-    g.goal.x = x0 + clampd(r.cx + r.rx * uni(-1.1, 1.1), 80, kScreens[static_cast<size_t>(g.home)].w - 80);
+    const double w = kScreens[static_cast<size_t>(g.home)].w;
+    if (n > 0) {
+      const Reef& r = *local[std::min(n - 1, static_cast<size_t>(uni(0, static_cast<double>(n))))];
+      g.goal.x = x0 + clampd(r.cx + r.rx * uni(-1.1, 1.1), 80, w - 80);
+    } else {
+      g.goal.x = x0 + uni(80, w - 80);
+    }
     const auto [lo, hi] = band(g.goal.x);
     g.goal.y = lerp(lo, hi, uni(sp.fracLo, sp.fracHi));
     // A sculpin mostly just hops to the next stone.
     if (river() && screenAt(g.centroid.x) == g.home && uni(0, 1) < 0.8)
-      g.goal.x = clampd(g.centroid.x + uni(-190, 190), x0 + 80, x0 + kScreens[static_cast<size_t>(g.home)].w - 80);
+      g.goal.x = clampd(g.centroid.x + uni(-190, 190), x0 + 80, x0 + w - 80);
     g.goal.z = uni(sp.zLo, sp.zHi);
     g.timer = uni(22, 50);
     g.turnBias = uni(0, 1) < 0.5 ? -1 : 1;
@@ -2023,7 +2465,7 @@ class World {
     Vec3 flee;
     for (const auto& f : fish_) {
       const double dx = p.x - f.pos.x, dy = p.y - f.pos.y, d = std::max(1.0, std::hypot(dx, dy));
-      if (f.sp != kPuffer && d < 260) flee += Vec3{dx / d, dy / d, 0} * (1.0 - d / 260);
+      if ((!raising() || f.sp != kPuffer) && d < 260) flee += Vec3{dx / d, dy / d, 0} * (1.0 - d / 260);
     }
     const double dash = std::max(0.0, std::sin(p.age * 1.9 + p.flutter));
     const double side = std::cos(p.flutter + 0.35 * p.age) >= 0 ? 1 : -1;
@@ -2072,6 +2514,7 @@ class World {
 
   // Nearest grouper to a point; one that is out of the water does not count.
   int nearestKue(double x, double y, double* dist = nullptr) const {
+    if (!iso()) { if (dist) *dist = 1e9; return -1; }
     int best = -1;
     double bestD = 1e9;
     for (size_t i = 0; i < fish_.size(); ++i) {
@@ -3099,25 +3542,33 @@ class World {
     const size_t n = fish_.size();
     steer_.assign(n, Vec3{});
     hunting_.assign(n, 0.0);
+    if (baitBall_.active) stepBaitBall();
     flock();
     if (raising()) keepFish();
+    else if (hasPuffable()) stepWildPuff();
     const size_t taker = rig_.active() && rig_.taker >= 0 ? static_cast<size_t>(rig_.taker) : n;
     const bool noticed = rig_.st != Rig::St::Dropping || rig_.age > (rig_.lure == Lure::DryFly ? 0.6 : 1.1);
     const size_t played = game_.on && game_.st != Game::St::Casting ? taker : n;  // moved by the game, not by its instincts
     for (size_t i = 0; i < n; ++i) {
-      if (i == played) continue;
-      if (fish_[i].away > 0 || spec(fish_[i]).habit == Habit::Leviathan || spec(fish_[i]).habit == Habit::Drifter) continue;
+      if (i == played || fish_[i].away > 0) continue;
+      const auto& sp = spec(fish_[i]);
+      if (sp.habit == Habit::Leviathan || sp.habit == Habit::Drifter || sp.habit == Habit::Crawler ||
+          sp.habit == Habit::Medusa || sp.mode == kFlatfish) continue;
       if (i == taker && noticed && !game_.on) { if (!rig_.hooked() && !rig_.fly()) stalk(i); }
       else guide(i);
     }
     for (size_t i = 0; i < n; ++i) {
       if (fish_[i].away > 0) continue;
+      const auto& sp = spec(fish_[i]);
       if (i == played) playGame(i);
       else if (i == taker && noticed && !game_.on && rig_.fly() && rig_.st != Rig::St::Fighting) playFly(i);
       else if (i == taker && rig_.hooked() && !game_.on) fight(i);
-      else if (ambush_.active() && fish_[i].sp == kMosasaurus) pounce(fish_[i]);
-      else if (spec(fish_[i]).habit == Habit::Leviathan) sweep(fish_[i]);
-      else if (spec(fish_[i]).habit == Habit::Drifter) hover(i);
+      else if (primeval() && ambush_.active() && fish_[i].sp == kMosasaurus) pounce(fish_[i]);
+      else if (sp.habit == Habit::Leviathan) sweep(fish_[i]);
+      else if (sp.habit == Habit::Drifter) hover(i);
+      else if (sp.habit == Habit::Crawler) crawl(i);
+      else if (sp.habit == Habit::Medusa) pulseMedusa(i);
+      else if (sp.mode == kFlatfish) swimFlatfish(i);
       else swim(i);
     }
   }
@@ -3129,31 +3580,56 @@ class World {
     const size_t n = fish_.size();
     auto& acc = flockAcc_;
     acc.assign(n, Acc{});
-    const double sight = primeval() ? 900 : 520;  // giants have to see each other from farther away
+    flockDraw_.resize(n);
+    flockHead_.resize(n);
     for (size_t i = 0; i < n; ++i) {
+      flockDraw_[i] = drawn(fish_[i]);
+      flockHead_[i] = heading(fish_[i]);
+    }
+    const double sight = primeval() ? 900.0 : 520.0;  // giants have to see each other from farther away
+    const double sightSq = sight * sight;
+    constexpr double kBaitSight = 116.0;              // compact neighbour cutoff for sardine-vs-sardine
+    constexpr double kBaitSightSq = kBaitSight * kBaitSight;
+    for (size_t i = 0; i < n; ++i) {
+      const Fish& a = fish_[i];
+      if (a.away > 0) continue;
+      const auto& spA = spec(a);
+      if (spA.habit == Habit::Leviathan || spA.habit == Habit::Crawler) continue;
+      const bool aBait = spA.habit == Habit::BaitBall;
+      const double drawA = flockDraw_[i];
       for (size_t j = i + 1; j < n; ++j) {
-        const Fish &a = fish_[i], &b = fish_[j];
+        const Fish& b = fish_[j];
+        if (b.away > 0) continue;
+        const auto& spB = spec(b);
+        if (spB.habit == Habit::Leviathan || spB.habit == Habit::Crawler) continue;
+        const bool bothBait = aBait && spB.habit == Habit::BaitBall;
+        const double maxR = bothBait ? kBaitSight : sight;
+        const double dx = b.pos.x - a.pos.x;
+        if (std::abs(dx) > maxR) continue;
+        const double dy = b.pos.y - a.pos.y;
+        if (std::abs(dy) > maxR) continue;
         // Depth counts for less than its true distance: overlap on screen is what reads as a collision.
-        const Vec3 d{b.pos.x - a.pos.x, b.pos.y - a.pos.y, (b.pos.z - a.pos.z) * kDepthUnits * 0.55};
-        if (std::abs(d.x) > sight || std::abs(d.y) > sight) continue;
-        if (spec(a).habit == Habit::Leviathan || spec(b).habit == Habit::Leviathan) continue;  // far behind everyone
-        const double dist = std::max(1.0, d.len());
+        const double dz = (b.pos.z - a.pos.z) * (kDepthUnits * 0.55);
+        const double distSq = dx * dx + dy * dy + dz * dz;
+        if (distSq > (bothBait ? kBaitSightSq : sightSq)) continue;
+        const double dist = std::max(1.0, std::sqrt(distSq));
         const bool mates = a.group == b.group;
-        const double room = (drawn(a) + drawn(b)) * (mates ? 0.52 : 0.68);
+        const double room = (drawA + flockDraw_[j]) * (bothBait ? 0.46 : mates ? 0.52 : 0.68);
         if (dist < room) {
           const double push = (room - dist) / room;
-          const Vec3 dir{d.x / dist * 0.8, d.y / dist * 1.25, d.z / dist};
+          const Vec3 dir{dx / dist * 0.8, dy / dist * 1.25, dz / dist};
           const double ab = b.size / (a.size + b.size);  // the smaller fish yields more
           acc[i].sep += dir * (-push * 2.0 * ab);
           acc[j].sep += dir * (push * 2.0 * (1 - ab));
         }
-        const auto& sp = spec(a);
-        if (!mates || sp.percept <= 0) continue;
-        const double range = sp.percept * 0.5 * (a.size + b.size);
+        if (!mates || spA.percept <= 0) continue;
+        const double range = bothBait ? std::min(kBaitSight, spA.percept * 0.5 * (a.size + b.size))
+                                      : spA.percept * 0.5 * (a.size + b.size);
         if (dist > range) continue;
+        const Vec3 d{dx, dy, dz};
         const double w = 1.0 - dist / range;
-        acc[i].ali += heading(b) * w; acc[i].wAli += w;
-        acc[j].ali += heading(a) * w; acc[j].wAli += w;
+        acc[i].ali += flockHead_[j] * w; acc[i].wAli += w;
+        acc[j].ali += flockHead_[i] * w; acc[j].wAli += w;
         acc[i].coh += d; acc[i].wCoh += 1;
         acc[j].coh += d * -1.0; acc[j].wCoh += 1;
       }
@@ -3165,6 +3641,603 @@ class World {
       if (acc[i].wCoh > 0) s += acc[i].coh * (sp.wCoh / (acc[i].wCoh * fish_[i].size * sp.percept * 0.5));
       steer_[i] = s;
     }
+  }
+
+  // --- bait ball, benthic crawlers, medusae & flatfish -----------------------------------------
+  void initBaitSardine(Fish& f, const Species& sp, int idx, int total) {
+    // Golden-spiral distribution across the 3D oblate vortex shell, already aligned with the swirl.
+    const double u = (static_cast<double>(idx) + 0.5) / std::max(1, total);
+    const double phi = std::acos(clampd(1.0 - 2.0 * u, -1.0, 1.0));
+    const double theta = kTau * idx * 0.61803398875;
+    const double r = baitBall_.radius * lerp(0.46, 0.98, std::cbrt(uni(0.15, 1.0)));
+    const double rx = r * std::sin(phi) * std::cos(theta);
+    const double ry = (r / 1.45) * std::cos(phi);
+    const double rz = r * std::sin(phi) * std::sin(theta);
+    const auto [lo, hi] = band(clampd(baitBall_.center.x + rx, 60, kWorldW - 60));
+    f.pos.x = clampd(baitBall_.center.x + rx, 80, kWorldW - 80);
+    f.pos.y = clampd(baitBall_.center.y + ry, lo + 40, hi - 80);
+    f.pos.z = clampd(baitBall_.center.z + rz / kDepthUnits, sp.zLo, sp.zHi);
+    f.zHome = f.pos.z;
+    // Azimuthal tangent in (x, z): cross((0, 1, 0), (rx, 0, rz)) * swirlSign = (rz, 0, -rx) * swirlSign
+    const double tx = rz * baitBall_.swirlSign, tz = -rx * baitBall_.swirlSign;
+    f.yaw = std::atan2(tz, tx);
+    f.offset = {};
+  }
+
+  void pickBaitGoal() {
+    const int here = screenAt(baitBall_.center.x);
+    int s = uni(0, 1) < 0.68 ? order_[static_cast<size_t>(uni(0, 2.999))] : quietScreen();
+    const auto idx = static_cast<size_t>(std::find(order_.begin(), order_.end(), here) - order_.begin());
+    if (s == here && uni(0, 1) < 0.72) s = order_[(idx + 1u + (uni(0, 1) < 0.5 ? 0u : 1u)) % 3u];
+    const auto su = static_cast<size_t>(s);
+    const auto& def = kScreens[su];
+    double gx = clampd(screenX_[su] + uni(0.22, 0.78) * def.w, 450.0, kWorldW - 450.0);
+    double gz = uni(0.60, 0.84);
+    // Keep clear of tall cliff walls on portrait / edge screens so the bait ball stays out in full view.
+    for (const auto& r : habitat_->reefs) {
+      if (r.screen != s || r.ry < 380) continue;
+      const double rcx = screenX_[su] + r.cx;
+      if (std::abs(gx - rcx) < r.rx + 180) {
+        gx = r.cx > def.w * 0.5 ? clampd(rcx - r.rx - 180, std::max(450.0, screenX_[su] + 180), screenX_[su] + def.w - 180)
+                                : clampd(rcx + r.rx + 180, screenX_[su] + 180, std::min(kWorldW - 450.0, screenX_[su] + def.w - 180));
+        gz = std::max(gz, 0.80);
+      }
+    }
+    const auto [lo, hi] = band(gx);
+    const double gy = clampd(lerp(lo, hi, uni(0.22, 0.44)), lo + 205, std::min(hi - 250, groundAt(gx, gz) - 245));
+    baitBall_.goal = {gx, gy, gz};
+    baitBall_.goalTimer = uni(14.0, 23.0);
+    if (uni(0, 1) < 0.25) baitBall_.swirlSign = -baitBall_.swirlSign;
+  }
+
+  void stepBaitBall() {
+    BaitBall& b = baitBall_;
+    b.goalTimer -= kStep;
+    const double toGoalDist = std::hypot(b.goal.x - b.center.x, b.goal.y - b.center.y);
+    if (b.goalTimer <= 0 || toGoalDist < 140.0) pickBaitGoal();
+
+    const Vec3 diff{b.goal.x - b.center.x, b.goal.y - b.center.y, (b.goal.z - b.center.z) * kDepthUnits};
+    const double dLen = diff.len();
+    const double driftSpeed = lerp(24.0, 44.0, smooth(80.0, 520.0, dLen)) * (1.0 + 0.25 * b.threat);
+    const Vec3 water = current_.at(b.center.x, b.center.y, t_) * 0.22;
+    const Vec3 wantVel = (dLen > 1.0 ? diff * (driftSpeed / dLen) : Vec3{}) + Vec3{water.x, water.y * 0.6, 0};
+    b.vel += (wantVel - b.vel) * ease(kStep, 1.8);
+    b.center.x = clampd(b.center.x + b.vel.x * kStep, 450.0, kWorldW - 450.0);
+    const auto [lo, hi] = band(b.center.x);
+    const double yLo = lo + 195.0, yHi = std::min(hi - 240.0, groundAt(b.center.x, b.center.z) - 235.0);
+    b.center.y = clampd(b.center.y + b.vel.y * kStep, yLo, std::max(yLo + 20.0, yHi));
+    b.center.z = clampd(b.center.z + (b.vel.z / kDepthUnits) * kStep, 0.60, 0.84);
+
+    // Measure closest predator (suzuki / hiramasa) to the ball center.
+    double minPredDist = 1e9;
+    for (size_t i = 0; i < fish_.size(); ++i) {
+      const Fish& p = fish_[i];
+      if (p.away > 0 || !((predatorBits_ >> static_cast<unsigned>(p.sp)) & 1u)) continue;
+      const Vec3 pm = mouth(p);
+      const double d = Vec3{pm.x - b.center.x, pm.y - b.center.y, (pm.z - b.center.z) * (kDepthUnits * 0.45)}.len();
+      minPredDist = std::min(minPredDist, d);
+    }
+    const double threatWant = minPredDist < 540.0 ? smooth(540.0, 145.0, minPredDist) : 0.0;
+    b.threat += (threatWant - b.threat) * ease(kStep, threatWant > b.threat ? 0.12 : 0.70);
+    const double rWant = lerp(250.0, 140.0, b.threat);
+    b.radius += (rWant - b.radius) * ease(kStep, b.threat > 0.25 ? 0.18 : 0.85);
+
+    // Periodic predator cleave: every 9-16s, one suzuki or hiramasa charges straight through baitBall_.center for 2.8s.
+    if (b.raidLeft > 0) {
+      b.raidLeft -= kStep;
+      const bool valid = b.raider >= 0 && static_cast<size_t>(b.raider) < fish_.size() &&
+                         fish_[static_cast<size_t>(b.raider)].away <= 0 && b.raider != rig_.taker;
+      if (!valid || b.raidLeft <= 0) {
+        if (valid) {
+          Fish& pred = fish_[static_cast<size_t>(b.raider)];
+          pred.urge = 0;
+          pred.agility = 1.0;
+        }
+        b.raider = -1;
+        b.raidLeft = 0;
+      } else {
+        const Fish& pred = fish_[static_cast<size_t>(b.raider)];
+        const double dCenter = std::hypot(b.center.x - pred.pos.x, b.center.y - pred.pos.y);
+        if (dCenter < 110.0 && !b.passedCenter) {
+          b.passedCenter = true;
+          if (!settling_) moment(Moment::Kind::BaitRaid, b.center.x, b.center.y, true);
+        }
+      }
+    } else if (!settling_) {
+      b.raidTimer -= kStep;
+      if (b.raidTimer <= 0) {
+        b.raidTimer = uni(9.0, 16.0);
+        int best = -1;
+        double bestScore = 1e18;
+        for (size_t i = 0; i < fish_.size(); ++i) {
+          const Fish& p = fish_[i];
+          if (p.away > 0 || static_cast<int>(i) == rig_.taker) continue;
+          if (!((predatorBits_ >> static_cast<unsigned>(p.sp)) & 1u)) continue;
+          const double d = std::hypot(p.pos.x - b.center.x, p.pos.y - b.center.y);
+          // Prefer a predator with enough run-up (200..1500 u) and slightly favour suzuki / seal when present.
+          const std::string_view pKey = spec(p).key;
+          const bool agileRaider = pKey == "suzuki" || pKey == "seal";
+          const double score = (std::abs(d - 520.0) + (agileRaider ? 0.0 : 180.0)) * uni(0.7, 1.3);
+          if (score < bestScore) { bestScore = score; best = static_cast<int>(i); }
+        }
+        if (best >= 0) {
+          b.raider = best;
+          b.raidLeft = 2.8;
+          b.passedCenter = false;
+          const Fish& pred = fish_[static_cast<size_t>(best)];
+          const Vec3 dir{b.center.x - pred.pos.x, b.center.y - pred.pos.y, (b.center.z - pred.pos.z) * kDepthUnits};
+          b.raidDir = dir.len() > 1.0 ? dir.unit() : Vec3{std::cos(pred.yaw) >= 0 ? 1.0 : -1.0, 0, 0};
+        }
+      }
+    }
+  }
+
+  void guideBaitBall(size_t i) {
+    Fish& f = fish_[i];
+    const auto& sp = spec(f);
+    const BaitBall& b = baitBall_;
+    const double R = b.radius;
+    constexpr double kAspectY = 1.45;  // gentle vertical flattening into a sleek living torus/sphere
+
+    const Vec3 rel{f.pos.x - b.center.x, (f.pos.y - b.center.y) * kAspectY, (f.pos.z - b.center.z) * kDepthUnits};
+    const double r = std::max(1.0, rel.len());
+    const Vec3 rHat = rel * (1.0 / r);
+
+    // Precessing vortex axis + azimuthal cross-product swirl + poloidal minor-tube roll.
+    const Vec3 axis = Vec3{0.11 * std::sin(t_ * 0.33), 1.0, 0.09 * std::cos(t_ * 0.27)}.unit();
+    Vec3 tang{axis.y * rel.z - axis.z * rel.y, axis.z * rel.x - axis.x * rel.z, axis.x * rel.y - axis.y * rel.x};
+    tang = tang * b.swirlSign;
+    const double tangLen = tang.len();
+    const Vec3 tHat = tangLen > 1e-6 ? tang * (1.0 / tangLen) : Vec3{b.swirlSign, 0, 0};
+
+    const double rho = std::max(1.0, std::hypot(rel.x, rel.z));
+    const Vec3 rhoHat{rel.x / rho, 0.0, rel.z / rho};
+    const double tubeDr = (rho - 0.72 * R) / R;
+    const double tubeDy = rel.y / R;
+    const Vec3 poloidal = rhoHat * (-0.26 * tubeDy) + Vec3{0, 0.26 * tubeDr, 0};
+
+    const double shell = R * (0.46 + 0.54 * std::fmod(f.id * 0.61803398875, 1.0));
+    const double radialErr = (r - shell) / R;
+    const double inward = 0.38 * lerp(1.0, 1.65, b.threat) + 2.25 * radialErr;
+    Vec3 vortex = tHat * (1.32 * lerp(1.0, 1.45, b.threat)) + poloidal - rHat * inward;
+    vortex.y /= kAspectY;
+
+    Vec3 D = steer_[i] * 0.62 + vortex * 2.25;
+    f.wanderYaw += (-f.wanderYaw * 0.65) * kStep + gauss() * 0.36 * std::sqrt(kStep);
+    D.x += -std::sin(f.yaw) * f.wanderYaw * 0.16;
+    D.z += std::cos(f.yaw) * f.wanderYaw * 0.16;
+
+    // Predator proximity: vacuole / fountain split within 210 units of predator mouth + panic silver-glint flash.
+    double localSplit = 0.0;
+    double minMouthDist = 1e9;
+    for (size_t k = 0; k < fish_.size(); ++k) {
+      const Fish& p = fish_[k];
+      if (p.away > 0) continue;
+      const bool pred = ((predatorBits_ >> static_cast<unsigned>(p.sp)) & 1u) != 0;
+      const bool lungingFlat = spec(p).mode == kFlatfish && p.dart > 0.35;
+      if (!pred && !lungingFlat) continue;
+      const Vec3 pm = mouth(p), ph = heading(p);
+      const Vec3 awayM{f.pos.x - pm.x, f.pos.y - pm.y, (f.pos.z - pm.z) * (kDepthUnits * 0.55)};
+      const Vec3 awayC{f.pos.x - p.pos.x, f.pos.y - p.pos.y, (f.pos.z - p.pos.z) * (kDepthUnits * 0.55)};
+      const double dM = std::max(1.0, awayM.len());
+      const double dC = std::max(1.0, awayC.len()) * 1.08;
+      const double dEff = std::min(dM, dC);
+      minMouthDist = std::min(minMouthDist, dEff);
+      if (dEff < 210.0) {
+        const double split = smooth(210.0, 38.0, dEff);
+        const Vec3 base = (dM <= dC ? awayM * (1.0 / dM) : awayC * (1.0 / std::max(1.0, awayC.len())));
+        const double ahead = base.x * ph.x + base.y * ph.y + base.z * ph.z;
+        Vec3 fountain = base - ph * (0.78 * std::max(0.0, ahead));
+        if (fountain.len() < 0.25)
+          fountain = Vec3{-ph.y, ph.x * ((f.id & 1) ? 1.0 : -1.0), (f.id & 2) ? 0.65 : -0.65};
+        fountain = fountain.unit();
+        D = D * (1.0 - 0.58 * split) + Vec3{fountain.x, fountain.y * 0.90, fountain.z * 0.95} * (5.8 * split);
+        localSplit = std::max(localSplit, split);
+      }
+    }
+
+    const double nearThreat = minMouthDist < 540.0 ? smooth(540.0, 150.0, minMouthDist) : 0.0;
+    const double panic = clampd(std::max({localSplit, nearThreat * 0.88, b.threat * 0.72}), 0.0, 1.0);
+    const double glint = panic > 0.015 ? panic * (0.84 + 0.16 * std::sin(t_ * 17.0 + f.id * 1.73)) : 0.0;
+    f.puff += (glint - f.puff) * ease(kStep, glint > f.puff ? 0.05 : 0.30);
+    f.puff = f.puff < 0.001 ? 0.0 : clampd(f.puff, 0.0, 1.0);
+
+    // 1.8x swirl boost when threatened; stragglers outside the shell sprint back into formation.
+    const double alert = std::max(b.threat, localSplit);
+    if (alert > 0.02) {
+      f.urge = f.cruise * lerp(1.0, 1.8, alert) * (localSplit > 0.2 ? lerp(1.0, 1.12, localSplit) : 1.0);
+      f.agility = lerp(1.0, 2.05, alert);
+    } else if (r > R * 1.38) {
+      f.urge = f.cruise * lerp(1.05, 1.48, clampd((r - R * 1.38) / 240.0, 0.0, 1.0));
+      f.agility = 1.40;
+    } else {
+      f.urge = 0;
+      f.agility = 1.0;
+    }
+    f.goalDist = r;
+
+    // Soft boundaries & depth limits.
+    const double ax = f.pos.x + f.vel.x * 0.55, ay = f.pos.y + f.vel.y * 0.55;
+    if (ax < 90) D.x += 2.8 * std::min(1.5, (90 - ax) / 90.0);
+    if (ax > kWorldW - 90) D.x -= 2.8 * std::min(1.5, (ax - (kWorldW - 90)) / 90.0);
+    const auto [lo, hi] = band(clampd(ax, 0, kWorldW));
+    const double half = f.size * sp.height * 0.5;
+    const double yTop = lo + half + 18, yBot = std::min(hi - half - 18, lowest(f, clampd(ax, 0, kWorldW)));
+    if (ay < yTop) D.y += 2.6 * std::min(1.6, (yTop - ay) / 80.0);
+    if (ay > yBot) D.y -= 2.6 * std::min(1.6, (ay - yBot) / 80.0);
+    if (f.pos.z < sp.zLo + 0.03) D.z += (sp.zLo + 0.03 - f.pos.z) * 8.0;
+    if (f.pos.z > sp.zHi - 0.03) D.z -= (f.pos.z - (sp.zHi - 0.03)) * 8.0;
+
+    if (!pellets_.empty() && b.threat < 0.25) {
+      // Nibble pellets that drift right into the bait ball without breaking the sphere apart.
+      const Vec3 m = mouth(f);
+      for (size_t k = 0; k < pellets_.size(); ++k) {
+        if (std::hypot(pellets_[k].x - m.x, pellets_[k].y - m.y) < 10 + f.size * 0.14) {
+          pellets_.erase(pellets_.begin() + static_cast<std::ptrdiff_t>(k));
+          break;
+        }
+      }
+    }
+    if (mermaid_.present && !settling_) escort(f, sp, D);
+    steer_[i] = D;
+  }
+
+  // Picks a foreground boulder / coral head (ry < 390) on screen s so crawlers sit directly on visible rock/floor.
+  int pickCrawlerRock(int s, int ordinal) const {
+    const bool tall = kScreens[static_cast<size_t>(s)].portrait;
+    std::array<int, 9> fg{}, any{};
+    size_t nFg = 0, nAny = 0;
+    for (size_t k = 0; k < habitat_->reefs.size(); ++k) {
+      const Reef& r = habitat_->reefs[k];
+      if (r.screen != s) continue;
+      any[nAny++] = static_cast<int>(k);
+      if (r.ry < 390 && r.cy >= (tall ? 1400 : 1240)) fg[nFg++] = static_cast<int>(k);
+    }
+    if (nFg > 0) return fg[static_cast<size_t>(ordinal) % nFg];
+    if (nAny > 0) return any[static_cast<size_t>(ordinal) % nAny];
+    return -1;
+  }
+
+  double crawlerLedgeY(const Fish& f, const Species& sp, double worldX, double localX) const {
+    const double floorY = sandFloor(f, worldX);
+    if (f.anchorIdx < 0 || static_cast<size_t>(f.anchorIdx) >= habitat_->reefs.size()) return floorY;
+    const Reef& r = habitat_->reefs[static_cast<size_t>(f.anchorIdx)];
+    const double u = clampd((localX - r.cx) / std::max(40.0, r.rx), -0.82, 0.82);
+    const double dome = std::sqrt(std::max(0.0, 1.0 - u * u));
+    const std::string_view key = sp.key;
+    // iseebi patrols low cave/crevice bases; crab/starfish/cleaner_shrimp cling to the boulder shelf.
+    const double shelf = key == "iseebi" ? -0.16 : key == "crab" ? 0.24 : key == "starfish" ? 0.28 : 0.36;
+    const double rockY = r.ry >= 390 ? floorY - 18.0 : r.cy - r.ry * shelf * dome;
+    const auto [lo, hi] = band(worldX);
+    return clampd(std::min(rockY, floorY), lerp(lo, hi, 0.72), floorY);
+  }
+
+  void initCrawler(Fish& f, const Species& sp, int ordinal) {
+    // Spread benthic life across all three monitors; iseebi favours picard + one landscape cave rock.
+    const std::string_view key = sp.key;
+    const int s = key == "iseebi" ? (ordinal % 2 == 0 ? 2 : 0) : (ordinal % 3);
+    f.anchorScreen = s;
+    f.anchorIdx = pickCrawlerRock(s, ordinal);
+    f.anchorU = clampd(uni(-0.56, 0.56), -0.65, 0.65);
+    f.crawlDir = (ordinal & 1) ? 1.0 : -1.0;
+    f.gaitMoving = key == "iseebi";
+    f.gaitTimer = key == "crab" ? uni(1.5, 5.0) : uni(1.2, 3.2);
+    f.pos.z = uni(std::max(sp.zLo, 0.85), sp.zHi);  // >= kReefFront so never masked behind rock depth maps
+    f.zHome = f.pos.z;
+    const auto su = static_cast<size_t>(s);
+    const double w = kScreens[su].w;
+    double localX = w * 0.5;
+    if (f.anchorIdx >= 0) {
+      const Reef& r = habitat_->reefs[static_cast<size_t>(f.anchorIdx)];
+      localX = clampd(r.cx + f.anchorU * std::min(r.rx * 0.78, 210.0), 75.0, w - 75.0);
+    }
+    f.pos.x = screenX_[su] + localX;
+    f.pos.y = crawlerLedgeY(f, sp, f.pos.x, localX);
+    f.vel = {};
+    f.pitch = f.bend = 0;
+    f.yaw = key == "crab" ? (f.crawlDir > 0 ? 0.68 : kPi - 0.68) : (f.crawlDir > 0 ? 0.25 : kPi - 0.25);
+  }
+
+  void crawl(size_t i) {
+    Fish& f = fish_[i];
+    const auto& sp = spec(f);
+    const std::string_view key = sp.key;
+    const auto su = static_cast<size_t>(std::clamp(f.anchorScreen, 0, 2));
+    const double x0 = screenX_[su], w = kScreens[su].w;
+    const bool hasRock = f.anchorIdx >= 0 && static_cast<size_t>(f.anchorIdx) < habitat_->reefs.size();
+    const double centerLocal = hasRock ? clampd(habitat_->reefs[static_cast<size_t>(f.anchorIdx)].cx, 110.0, w - 110.0) : w * 0.5;
+    const double span = hasRock ? std::min(habitat_->reefs[static_cast<size_t>(f.anchorIdx)].rx * 0.74, 185.0) : 140.0;
+    const double minLocal = std::max(70.0, centerLocal - span);
+    const double maxLocal = std::min(w - 70.0, centerLocal + span);
+    double localX = clampd(f.pos.x - x0, minLocal, maxLocal);
+
+    double vxWant = 0.0;
+    double beatHz = 0.18;
+    double wantYaw = f.yaw;
+
+    if (key == "starfish") {
+      // Practically stationary: ~0.5 u/s imperceptible creep, 0.18 Hz tube-foot breathing, pitch = 0.
+      if (localX <= minLocal + 4) f.crawlDir = 1.0;
+      else if (localX >= maxLocal - 4) f.crawlDir = -1.0;
+      vxWant = f.crawlDir * 0.5;
+      beatHz = 0.18;
+      wantYaw = 0.55 + 0.22 * std::sin(t_ * 0.04 + f.id * 1.7);
+    } else if (key == "crab") {
+      // Alternating 3-6s pauses and 1.2s sideways rock-creeping bursts at 18-26 u/s, facing obliquely toward viewer.
+      f.gaitTimer -= kStep;
+      if (f.gaitTimer <= 0) {
+        f.gaitMoving = !f.gaitMoving;
+        if (f.gaitMoving) {
+          f.gaitTimer = 1.2;
+          f.cruise = uni(18.0, 26.0);
+          if (localX <= minLocal + 22) f.crawlDir = 1.0;
+          else if (localX >= maxLocal - 22) f.crawlDir = -1.0;
+          else if (uni(0, 1) < 0.35) f.crawlDir = -f.crawlDir;
+        } else {
+          f.gaitTimer = uni(3.0, 6.0);
+        }
+      }
+      if ((f.crawlDir < 0 && localX <= minLocal + 4) || (f.crawlDir > 0 && localX >= maxLocal - 4)) f.crawlDir = -f.crawlDir;
+      vxWant = f.gaitMoving ? f.crawlDir * f.cruise : 0.0;
+      beatHz = f.gaitMoving ? 2.35 : 0.24;
+      // Oblique viewer-facing stance (yaw in ~[0.45, 0.95] or [pi - 0.95, pi - 0.45], sideways to creep).
+      const double oblique = 0.72 + 0.16 * std::sin(t_ * 0.23 + f.id);
+      wantYaw = (f.id & 1) ? oblique : (kPi - oblique);
+    } else if (key == "iseebi") {
+      // Slow cave-mouth patrol (8-15 u/s) along the base crevice, antenna sway at 0.45 Hz.
+      if (localX <= minLocal + 8) f.crawlDir = 1.0;
+      else if (localX >= maxLocal - 8) f.crawlDir = -1.0;
+      const double patrol = lerp(8.0, 15.0, 0.5 + 0.5 * std::sin(t_ * 0.34 + f.id * 2.1));
+      vxWant = f.crawlDir * patrol;
+      beatHz = 0.45;
+      wantYaw = f.crawlDir > 0 ? 0.30 : (kPi - 0.30);
+    } else {
+      // cleaner_shrimp: perched on coral/night-rock ledges, 4-10 u/s short hops + 1.15 Hz cleaning sway.
+      f.gaitTimer -= kStep;
+      if (f.gaitTimer <= 0) {
+        f.gaitMoving = !f.gaitMoving;
+        if (f.gaitMoving) {
+          f.gaitTimer = uni(0.75, 1.25);
+          f.cruise = uni(4.0, 10.0);
+          if (localX <= minLocal + 14) f.crawlDir = 1.0;
+          else if (localX >= maxLocal - 14) f.crawlDir = -1.0;
+          else if (uni(0, 1) < 0.45) f.crawlDir = -f.crawlDir;
+        } else {
+          f.gaitTimer = uni(1.8, 3.8);
+        }
+      }
+      if ((f.crawlDir < 0 && localX <= minLocal + 4) || (f.crawlDir > 0 && localX >= maxLocal - 4)) f.crawlDir = -f.crawlDir;
+      const double sway = 2.4 * std::cos(f.phase);
+      vxWant = (f.gaitMoving ? f.crawlDir * f.cruise : 0.0) + sway;
+      beatHz = 1.15;
+      wantYaw = f.crawlDir > 0 ? 0.36 : (kPi - 0.36);
+    }
+
+    f.phase = std::fmod(f.phase + kTau * beatHz * kStep, kTau);
+    const double diff = wrapPi(wantYaw - f.yaw);
+    f.yawRate += (clampd(diff * 1.8, -sp.turnMax, sp.turnMax) - f.yawRate) * ease(kStep, sp.turnTau);
+    f.yaw = wrapPi(f.yaw + f.yawRate * kStep);
+    f.pitch = 0.0;
+    f.bend += (clampd(f.yawRate * 0.18, -0.25, 0.25) - f.bend) * ease(kStep, 0.25);
+
+    f.vel.x += (vxWant - f.vel.x) * ease(kStep, key == "crab" ? 0.08 : 0.18);
+    localX = clampd(localX + f.vel.x * kStep, minLocal, maxLocal);
+    const double nextWorldX = x0 + localX;
+    const double yWant = crawlerLedgeY(f, sp, nextWorldX, localX);
+    const double vyWant = clampd((yWant - f.pos.y) * 6.0, -24.0, 24.0);
+    f.vel.y += (vyWant - f.vel.y) * ease(kStep, 0.12);
+    f.vel.z = 0;
+    f.pos.x = nextWorldX;
+    f.pos.y = clampd(f.pos.y + f.vel.y * kStep, yWant - 6.0, sandFloor(f, nextWorldX));
+    const double zMin = std::max(sp.zLo, 0.85);
+    const double zWant = clampd(f.zHome + 0.012 * std::sin(t_ * 0.11 + f.id), zMin, sp.zHi);
+    f.pos.z = clampd(f.pos.z + (zWant - f.pos.z) * ease(kStep, 1.5), zMin, sp.zHi);
+    f.speed = std::hypot(f.vel.x, f.vel.y);
+  }
+
+  void pulseMedusa(size_t i) {
+    Fish& f = fish_[i];
+    const auto& sp = spec(f);
+    const auto& g = groups_[static_cast<size_t>(f.group)];
+    const double u0 = std::fmod(f.id * 0.61803398875, 1.0);
+    const double u1 = std::fmod(f.id * 0.38196601125, 1.0);
+
+    // Rhythmic pulsing bell jet at 0.38-0.52 Hz + slow continuous 360-deg yaw drift (0.08-0.16 rad/s).
+    const double freq = lerp(0.38, 0.52, u0);
+    f.phase = std::fmod(f.phase + kTau * freq * kStep, kTau);
+    const double spin = ((f.id & 1) ? 1.0 : -1.0) * lerp(0.08, 0.16, u1);
+    f.yawRate = spin;
+    f.yaw = wrapPi(f.yaw + spin * kStep);
+    const double wantPitch = clampd(0.08 * std::sin(t_ * 0.24 + f.id * 1.7), -0.10, 0.10);
+    f.pitch += (wantPitch - f.pitch) * ease(kStep, 0.65);
+    f.bend = clampd(0.10 * std::sin(f.phase - 0.5), -0.18, 0.18);
+
+    const double s = std::sin(f.phase);
+    const double pulse = s > 0.0 ? s * s : 0.0;
+    const Vec3 water = current_.at(f.pos.x, f.pos.y, t_) * 0.32;
+    const Vec3 room = steer_[i] * 14.0;
+    const double toX = g.goal.x + f.offset.x - f.pos.x;
+    const double toY = g.goal.y + f.offset.y - f.pos.y;
+
+    // Upward + drift push on bell contraction (sin(phase) > 0), soft slow sink between pulses.
+    const double vyJet = s > 0.0 ? -f.cruise * (1.55 * pulse) : f.cruise * 0.52;
+    const double vxDrift = clampd(toX * 0.032, -8.5, 8.5) + (s > 0.0 ? std::cos(f.yaw) * f.cruise * 0.42 * pulse : 0.0);
+    const Vec3 want{vxDrift + water.x + clampd(room.x, -22.0, 22.0),
+                    vyJet + clampd(toY * 0.035, -5.5, 5.5) + water.y + clampd(room.y, -20.0, 20.0), 0.0};
+    f.vel += (want - f.vel) * ease(kStep, 0.40);
+
+    const auto [lo, hi] = band(f.pos.x);
+    const double yTop = lo + 90.0;
+    const double yBot = std::max(yTop + 40.0, std::min(hi - 110.0, lowest(f, f.pos.x) - 24.0));
+    if (f.pos.y < yTop) f.vel.y += (yTop - f.pos.y) * 1.15 * kStep * 18.0;
+    if (f.pos.y > yBot) f.vel.y -= (f.pos.y - yBot) * 1.15 * kStep * 18.0;
+    if (f.pos.x < 140.0) f.vel.x += (140.0 - f.pos.x) * 0.35 * kStep * 12.0;
+    if (f.pos.x > kWorldW - 140.0) f.vel.x -= (f.pos.x - (kWorldW - 140.0)) * 0.35 * kStep * 12.0;
+
+    const double k = pace(f.pos.z);
+    f.pos.x = clampd(f.pos.x + f.vel.x * k * kStep, 70.0, kWorldW - 70.0);
+    const auto [lo2, hi2] = band(f.pos.x);
+    const double hardTop = lo2 + 76.0, hardBot = std::max(hardTop + 30.0, std::min(hi2 - 96.0, lowest(f, f.pos.x)));
+    f.pos.y = clampd(f.pos.y + f.vel.y * k * kStep, hardTop, hardBot);
+    const double zWant = clampd(lerp(f.zHome, g.goal.z, 0.65) + 0.04 * std::sin(t_ * 0.055 + f.id), sp.zLo, sp.zHi);
+    f.pos.z = clampd(f.pos.z + clampd((zWant - f.pos.z) * 0.18, -0.02, 0.02) * kStep, sp.zLo, sp.zHi);
+    f.speed = std::hypot(f.vel.x, f.vel.y);
+  }
+
+  void initFlatfish(Fish& f, const Species& sp, int nth) {
+    // Place one on scotty's sandy floor and one on picard/spock so sandy flats are inhabited from the start.
+    const int s = nth == 0 ? 1 : (nth % 2 == 1 ? 2 : 0);
+    f.anchorScreen = s;
+    const auto su = static_cast<size_t>(s);
+    f.pos.z = uni(sp.zLo, sp.zHi);
+    f.zHome = f.pos.z;
+    f.pos.x = screenX_[su] + uni(0.20, 0.80) * kScreens[su].w;
+    f.pos.y = sandFloor(f, f.pos.x);
+    f.vel = {};
+    f.speed = 0;
+    f.pitch = f.bend = 0;
+    f.crawlDir = uni(0, 1) < 0.5 ? -1.0 : 1.0;
+    f.yaw = f.crawlDir > 0 ? 0.0 : kPi;
+    f.gaitMoving = false;
+    f.gaitTimer = uni(6.0, 13.0);
+  }
+
+  void swimFlatfish(size_t i) {
+    Fish& f = fish_[i];
+    const auto& sp = spec(f);
+    const bool isHirame = std::string_view(sp.key) == "hirame";
+    f.chew = std::max(0.0, f.chew - kStep);
+
+    // Hirame upward ambush lunge when a sardine or sinking pellet passes within 220 units overhead.
+    if (isHirame && f.dart <= 0 && f.chew <= 0 && !f.transit) {
+      double bestD = 220.0;
+      Vec3 prey{};
+      bool found = false;
+      for (const auto& p : pellets_) {
+        if (p.y > f.pos.y - 8.0) continue;
+        const double d = std::hypot(p.x - f.pos.x, p.y - f.pos.y);
+        if (d < bestD) { bestD = d; prey = {p.x, p.y, p.z}; found = true; }
+      }
+      if (!found && baitSp_ >= 0) {
+        for (const auto& s : fish_) {
+          if (s.sp != baitSp_ || s.away > 0 || s.pos.y > f.pos.y - 18.0) continue;
+          const double d = std::hypot(s.pos.x - f.pos.x, s.pos.y - f.pos.y);
+          if (d < bestD) { bestD = d; prey = s.pos; found = true; }
+        }
+      }
+      if (found) {
+        f.dart = 1.05;
+        f.dartTo = {clampd(prey.x - f.pos.x, -145.0, 145.0), clampd(prey.y - f.pos.y, -175.0, -55.0), 0.0};
+        f.crawlDir = f.dartTo.x >= 0 ? 1.0 : -1.0;
+        f.chew = uni(6.0, 10.0);
+      }
+    }
+
+    const double bed = sandFloor(f, f.pos.x);
+
+    // Executing upward ambush lunge (first half surging up, second half planing back onto sand).
+    if (f.dart > 0) {
+      f.dart -= kStep;
+      const bool rising = f.dart > 0.55;
+      const double wantYaw = f.crawlDir > 0 ? 0.0 : kPi;
+      const double diff = wrapPi(wantYaw - f.yaw);
+      f.yawRate += (clampd(diff * 3.0, -sp.turnMax * 2.0, sp.turnMax * 2.0) - f.yawRate) * ease(kStep, 0.14);
+      f.yaw = wrapPi(f.yaw + f.yawRate * kStep);
+
+      Vec3 wantVel;
+      double wantPitch = 0.0;
+      if (rising) {
+        wantVel = {f.dartTo.x * 1.65, f.dartTo.y * 1.95, 0.0};
+        wantPitch = clampd(std::atan2(-wantVel.y, std::abs(wantVel.x) + 60.0), 0.15, 0.52);
+      } else {
+        wantVel = {f.crawlDir * 36.0, clampd((bed - f.pos.y) * 2.6, 18.0, 135.0), 0.0};
+        wantPitch = clampd(-0.22 * smooth(6.0, 90.0, bed - f.pos.y), -0.26, 0.0);
+      }
+      f.vel += (wantVel - f.vel) * ease(kStep, 0.10);
+      f.pitch += (wantPitch - f.pitch) * ease(kStep, 0.14);
+      f.speed = f.vel.len();
+      f.phase = std::fmod(f.phase + kTau * clampd(f.speed / (sp.stride * f.size), 0.6, 3.8) * kStep, kTau);
+      f.bend += (clampd(f.yawRate * 0.25, -0.7, 0.7) - f.bend) * ease(kStep, 0.12);
+      f.pos.x = clampd(f.pos.x + f.vel.x * kStep, 90.0, kWorldW - 90.0);
+      const double lo = band(f.pos.x).first;
+      f.pos.y = clampd(f.pos.y + f.vel.y * kStep, lo + 80.0, sandFloor(f, f.pos.x));
+      // Snap up any pellet reached at the apex of the lunge.
+      const Vec3 m = mouth(f);
+      for (size_t k = 0; k < pellets_.size(); ++k) {
+        if (std::hypot(pellets_[k].x - m.x, pellets_[k].y - m.y) < 12.0 + f.size * 0.15) {
+          pellets_.erase(pellets_.begin() + static_cast<std::ptrdiff_t>(k));
+          break;
+        }
+      }
+      if (f.dart <= 0) {
+        f.gaitMoving = false;
+        f.gaitTimer = uni(6.0, 13.0);
+      }
+      return;
+    }
+
+    // Summoned across monitors by game_mode gather(): skim briskly over to the player's monitor, then settle.
+    if (f.transit) {
+      const auto gs = static_cast<size_t>(game_.screen);
+      const double targetX = screenX_[gs] + 0.5 * kScreens[gs].w;
+      const double dx = targetX - f.pos.x;
+      if (std::abs(dx) < 280.0) {
+        f.transit = false;
+        f.gaitMoving = false;
+        f.gaitTimer = uni(6.0, 13.0);
+      } else {
+        f.crawlDir = dx >= 0 ? 1.0 : -1.0;
+        f.gaitMoving = true;
+        f.gaitTimer = 2.0;
+      }
+    }
+
+    // Alternate 6-13s motionless sand rest (idleBeat = 0.12 Hz) with low horizontal sand-skimming glides (28-48 u/s).
+    f.gaitTimer -= kStep;
+    if (f.gaitTimer <= 0) {
+      f.gaitMoving = !f.gaitMoving;
+      if (f.gaitMoving) {
+        f.gaitTimer = uni(2.8, 5.4);
+        f.cruise = uni(28.0, 48.0);
+        if (f.pos.x < 260.0) f.crawlDir = 1.0;
+        else if (f.pos.x > kWorldW - 260.0) f.crawlDir = -1.0;
+        else if (uni(0, 1) < 0.45) f.crawlDir = -f.crawlDir;
+        f.zHome = uni(sp.zLo, sp.zHi);
+      } else {
+        f.gaitTimer = uni(6.0, 13.0);
+      }
+    }
+    if ((f.crawlDir < 0 && f.pos.x < 120.0) || (f.crawlDir > 0 && f.pos.x > kWorldW - 120.0)) f.crawlDir = -f.crawlDir;
+
+    const double wantYaw = f.crawlDir > 0 ? 0.0 : kPi;
+    const double diff = wrapPi(wantYaw - f.yaw);
+    const double maxTurn = f.gaitMoving ? sp.turnMax : 0.25;
+    f.yawRate += (clampd(diff * 1.9, -maxTurn, maxTurn) - f.yawRate) * ease(kStep, sp.turnTau);
+    f.yaw = wrapPi(f.yaw + f.yawRate * kStep);
+
+    const double glideSpeed = f.transit ? 135.0 : (f.gaitMoving ? f.cruise : 0.0);
+    // Skim 8-12 units above sand while gliding; settle flush onto sandFloor while resting.
+    const double skimLift = f.gaitMoving ? 10.0 + 3.0 * std::sin(t_ * 1.8 + f.id) : 0.0;
+    const double yWant = bed - skimLift;
+    const double vxWant = std::cos(f.yaw) * glideSpeed * pace(f.pos.z);
+    const double dy = yWant - f.pos.y;
+    const double vyWant = clampd(dy * (dy > 35.0 ? 1.8 : 4.5), -65.0, 110.0);
+    f.vel.x += (vxWant - f.vel.x) * ease(kStep, f.gaitMoving ? 0.28 : 0.18);
+    f.vel.y += (vyWant - f.vel.y) * ease(kStep, 0.20);
+    f.vel.z = 0;
+
+    const double wantPitch = f.gaitMoving ? clampd(std::atan2(-f.vel.y, std::abs(f.vel.x) + 45.0), -0.22, 0.14) : 0.0;
+    f.pitch += (wantPitch - f.pitch) * ease(kStep, 0.22);
+    f.speed = std::hypot(f.vel.x, f.vel.y);
+    const double beatHz = f.gaitMoving ? clampd(f.speed / (sp.stride * f.size), 0.45, 2.2) : sp.idleBeat;
+    f.phase = std::fmod(f.phase + kTau * beatHz * kStep, kTau);
+    f.bend += ((f.gaitMoving ? clampd(f.yawRate * 0.35, -0.6, 0.6) : 0.0) - f.bend) * ease(kStep, 0.18);
+
+    f.pos.x = clampd(f.pos.x + f.vel.x * kStep, 85.0, kWorldW - 85.0);
+    const double lo = band(f.pos.x).first;
+    f.pos.y = clampd(f.pos.y + f.vel.y * kStep, lo + 60.0, sandFloor(f, f.pos.x));
+    const double zRate = f.gaitMoving ? 0.025 : 0.004;
+    f.pos.z = clampd(f.pos.z + clampd((f.zHome - f.pos.z) * 0.22, -zRate, zRate) * kStep, sp.zLo, sp.zHi);
   }
   // --- the mermaid -----------------------------------------------------------------------------
   // Puts her on the middle monitor, already under way.
@@ -3454,7 +4527,7 @@ class World {
 
   // Nobody stays in the path of a surging mosasaur.
   void scatter(size_t i, Vec3& D) {
-    if (ambush_.st != Ambush::St::Surge && ambush_.st != Ambush::St::Strike) return;
+    if (!primeval() || (ambush_.st != Ambush::St::Surge && ambush_.st != Ambush::St::Strike)) return;
     const Fish& f = fish_[i];
     for (const auto& m : fish_) {
       if (m.sp != kMosasaurus) continue;
@@ -3478,6 +4551,31 @@ class World {
     moment(Moment::Kind::Puff, f.pos.x, f.pos.y);
   }
   static constexpr double kPuffIn = 0.35, kPuffHold = 3.5, kPuffOut = 2.5;
+
+  // Advances harisenbon spiky inflation outside the raised tank, and auto-startles near large predators.
+  void stepWildPuff() {
+    for (auto& f : fish_) {
+      if (f.away > 0 || !puffable(f)) continue;
+      if (puffScareBits_ != 0) {
+        for (const auto& p : fish_) {
+          if (p.away > 0 || !((puffScareBits_ >> static_cast<unsigned>(p.sp)) & 1u)) continue;
+          const Vec3 pm = mouth(p);
+          const double dz = (p.pos.z - f.pos.z) * (kDepthUnits * 0.35);
+          const double dCenter = Vec3{p.pos.x - f.pos.x, p.pos.y - f.pos.y, dz}.len();
+          const double dMouth = Vec3{pm.x - f.pos.x, pm.y - f.pos.y, dz}.len();
+          if (std::min(dCenter, dMouth) < 155.0) {
+            inflate(f);
+            break;
+          }
+        }
+      }
+      if (f.puffAge < 0) continue;
+      f.puffAge += kStep;
+      const double out = f.puffAge - kPuffIn - kPuffHold;
+      f.puff = out <= 0 ? lerp(f.puffFrom, 1.0, smooth(0, kPuffIn, f.puffAge)) : 1.0 - smooth(0, kPuffOut, out);
+      if (out >= kPuffOut) { f.puff = 0; f.puffAge = -1; }
+    }
+  }
 
   // Growth, strength and moods before anyone decides where to swim.
   void keepFish() {
@@ -3559,10 +4657,14 @@ class World {
     }
   }
 
-  // Dolphins, and ichthyosaurs before them, cannot leave a ripple alone: they race over, circle it and lose interest again.
+  // Dolphins, seals, and ichthyosaurs before them, cannot leave a ripple alone: they race over, circle it and lose interest again.
   void play(size_t i, Vec3& D) {
+    if (curious_ <= 0) return;
     const Fish& f = fish_[i];
-    if (f.sp != (primeval() ? static_cast<int>(kIchthyosaurus) : static_cast<int>(kDolphin)) || curious_ <= 0) return;
+    const bool playful = (habitat_->abyss && f.sp == kDolphin) ||
+                         (primeval() && f.sp == kIchthyosaurus) ||
+                         std::string_view(spec(f).key) == "seal";
+    if (!playful) return;
     const double own = f.id * 1.047;
     const Vec3 to{curio_.x + 210 * std::cos(t_ * 1.1 + own) - f.pos.x, curio_.y + 120 * std::sin(t_ * 1.1 + own) - f.pos.y, 0};
     const double d = to.len(), keen = smooth(0, 1.5, curious_) * smooth(2600, 1500, d);
@@ -3578,7 +4680,33 @@ class World {
   void guide(size_t i) {
     Fish& f = fish_[i];
     const auto& sp = spec(f);
+    if (sp.habit == Habit::BaitBall) { guideBaitBall(i); return; }
     Vec3 D = steer_[i] + heading(f) * 0.55;
+
+    // Periodic bait-ball raid: one suzuki or hiramasa cleaves right through baitBall_.center at cruise * 1.85.
+    if (baitBall_.active && baitBall_.raidLeft > 0 && baitBall_.raider == static_cast<int>(i)) {
+      const Vec3 target = baitBall_.passedCenter
+                              ? Vec3{clampd(baitBall_.center.x + baitBall_.raidDir.x * 360.0, 140.0, kWorldW - 140.0),
+                                     baitBall_.center.y + baitBall_.raidDir.y * 190.0,
+                                     clampd(baitBall_.center.z + baitBall_.raidDir.z * 0.16, sp.zLo, sp.zHi)}
+                              : baitBall_.center;
+      const Vec3 toBall{target.x - f.pos.x, target.y - f.pos.y, (target.z - f.pos.z) * (kDepthUnits * 0.7)};
+      const Vec3 dir = toBall.unit();
+      Vec3 attack{dir.x * 3.6, dir.y * 3.2, clampd((target.z - f.pos.z) * 5.0, -1.2, 1.2)};
+      const auto [lo, hi] = band(f.pos.x);
+      const double half = f.size * sp.height * 0.5;
+      if (f.pos.y < lo + half + 16) attack.y += 2.4;
+      if (f.pos.y > std::min(hi - half - 16, lowest(f, f.pos.x))) attack.y -= 2.4;
+      f.urge = f.cruise * 1.85;
+      f.agility = 2.1;
+      hunting_[i] = 1.0;
+      steer_[i] = steer_[i] * 0.25 + attack;
+      return;
+    } else if (baitBall_.active && ((predatorBits_ >> static_cast<unsigned>(f.sp)) & 1u) && !f.transit &&
+               game_.spooked != static_cast<int>(i)) {
+      f.urge = 0;
+      f.agility = 1.0;
+    }
 
     // Roaming goal shared by the group, with a personal station around it.
     const auto& g = groups_[static_cast<size_t>(f.group)];
@@ -3654,8 +4782,10 @@ class World {
 
     hunt(i, D);
     if (raising()) indulge(i, D);
-    else if (habitat_->abyss) play(i, D);
-    else if (primeval()) { play(i, D); scatter(i, D); }
+    else {
+      play(i, D);
+      if (primeval()) scatter(i, D);
+    }
 
     if (mermaid_.present && !settling_) escort(f, sp, D);
 
@@ -3715,7 +4845,7 @@ class World {
       const auto& p = pellets_[k];
       const double dx = p.x - mouth.x, dy = p.y - mouth.y;
       const double d = std::hypot(dx, dy);
-      const double liking = p.food < 0 ? 1.0 : kBreeds[static_cast<size_t>(f.sp)].taste[static_cast<size_t>(p.food)];
+      const double liking = (!raising() || p.food < 0) ? 1.0 : kBreeds[static_cast<size_t>(f.sp)].taste[static_cast<size_t>(p.food)];
       if (liking <= 0 || (sp.lane && p.y > lerp(band(p.x).first, band(p.x).second, sp.fracHi) + 50)) continue;
       if (f.chew <= 0 && d < 9 + f.size * 0.13) {  // gulp
         f.chew = uni(0.5, 1.1);
@@ -3777,7 +4907,7 @@ class World {
       int side = f.pos.z > mid + 0.06 ? -1 : f.pos.z < mid - 0.06 ? 1 : groups_[static_cast<size_t>(f.group)].turnBias;
       if (sp.count > 8) side = groups_[static_cast<size_t>(f.group)].turnBias;
       if (sp.mode == kRajiform) side = 1;  // mantas bank toward the glass and show their spread wings
-      f.turnLatch = std::cos(f.yaw) >= 0 ? side : -side;
+      f.turnLatch = sp.habit == Habit::BaitBall ? (baitBall_.swirlSign > 0 ? -1 : 1) : (std::cos(f.yaw) >= 0 ? side : -side);
     }
     if (std::abs(diff) < 1.5) f.turnLatch = 0;
     double rate = f.turnLatch ? f.turnLatch * maxTurn : clampd(diff * 2.3, -maxTurn, maxTurn);
@@ -3806,6 +4936,8 @@ class World {
     if (raising()) {
       if (f.sp == kPuffer) vWant *= lerp(0.40, 1.0, std::max(hunt, smooth(60, 380, f.goalDist))) * (1.0 - 0.72 * f.puff);
       vWant *= f.vigor;
+    } else if (puffable(f) && f.puff > 0) {
+      vWant *= 1.0 - 0.72 * f.puff;
     }
     const double bandHi = 1.0 + 0.16 * sp.burst, bandLo = 1.0 - 0.24 * sp.burst;
     if (f.bursting && f.speed > vWant * bandHi) f.bursting = false;
@@ -3857,7 +4989,7 @@ class World {
       if (f.pos.y < from + 12) f.vel.y += (from + 12 - f.pos.y) * 2.2;
       if (f.pos.y > to - 12) f.vel.y -= (f.pos.y - to + 12) * 2.2;
     }
-    if (f.puff > 0) f.vel.y -= 13 * f.puff;  // a ball full of water bobs upward, helplessly
+    if (puffable(f) && f.puff > 0) f.vel.y -= 13 * f.puff;  // a ball full of water bobs upward, helplessly
     f.vel.y = clampd(f.vel.y, -220, 220);
     f.pos.x += f.vel.x * kStep;
     f.pos.y += f.vel.y * kStep;
@@ -3888,6 +5020,12 @@ class World {
   std::vector<Vec3> steer_;
   std::vector<double> hunting_;
   std::vector<Acc> flockAcc_;
+  std::vector<double> flockDraw_;
+  std::vector<Vec3> flockHead_;
+  BaitBall baitBall_;
+  int baitSp_ = -1;
+  uint32_t predatorBits_ = 0;
+  uint32_t puffScareBits_ = 0;
   Tank tank_;
   bool saveDue_ = false;
   double saveTimer_ = 15;
@@ -4005,6 +5143,7 @@ bool publishMoments(Hub& hub) {
       case Moment::Kind::WaterChange: hub.outbox.push_back({sse("tank", momentJson(m, "water_change")), false}); break;
       case Moment::Kind::Prey: hub.outbox.push_back({sse("fishing", momentJson(m, "mosasaurus_prey")), false}); break;
       case Moment::Kind::Breach: hub.outbox.push_back({sse("fishing", momentJson(m, "mosasaurus_strike")), false}); break;
+      case Moment::Kind::BaitRaid: hub.outbox.push_back({sse("tank", momentJson(m, "bait_raid")), false}); break;
     }
   }
   return true;
@@ -4271,9 +5410,9 @@ class Server {
       } else if (act == "reset_raising") {
         w.resetRaising();
         care = true;
-      } else if (act == "puff") {  // the puffer nearest to the point, or all of them
-        if (!w.raising()) { status = "409 Conflict"; error = "no pufferfish in this habitat"; }
-        else { placed ? w.startleNearest(px, py) : w.startle(px, py, 1e9); care = true; }
+      } else if (act == "puff") {  // the puffer / harisenbon nearest to the point, or all of them
+        if (!w.hasPuffable()) { status = "409 Conflict"; error = "no pufferfish in this habitat"; }
+        else { placed ? w.startleNearest(px, py) : w.startle(px, py, 1e9); if (w.raising()) care = true; }
       } else if (act == "lighting") {
         if (w.setLighting(req->text("lighting"))) changed = true;
         else error = "unknown lighting";

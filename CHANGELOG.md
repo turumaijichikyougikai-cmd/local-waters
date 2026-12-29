@@ -2,6 +2,30 @@
 
 All notable changes to **Local Waters** are documented here.
 
+## [v4.0.0] — 12 3D Worlds, 69 Full-3D Species & 12 Scene-Reactive Hydrophone Soundscapes (2026-12-30)
+
+### Major Additions
+- **3 Brand-New Panoramic 3D Worlds (Total 12 Habitats & 36 AI Terrain Depth Maps)**:
+  - **`mangrove` (`紅樹林` — Iriomote Subtropical Mangrove Estuary)**: submerged prop-root cathedral with `barramundi`, `suzuki`, `chinu`, `bora`, `unagi`, `sardine`, `puffer`, `bera`, `crab`, and `cleaner_shrimp`.
+  - **`kelp` (`昆布森` — Towering Giant Kelp Forest)**: sunlit emerald-gold kelp canopy with `seal`, `mermaid`, `sardine` bait ball, `suzuki`, `benizake`, `sake`, `sakuramasu`, `nekozame`, `kasago`, `karei`, `harisenbon`, `iseebi`, `crab`, and `starfish`.
+  - **`trench` (`熱水` — 1,500m Hydrothermal Vent Trench)**: abyssal basalt black-smoker vents with `anglerfish`, `hotaruika`, `comb_jelly`, `crystal_jelly`, `sawshark`, `anago`, `ammonite`, vent `crab`, `cleaner_shrimp`, and `starfish`.
+  - **`night` (`夜の海` — Bioluminescent Nocturnal Sea)** & **`arctic` (`北極` — Sea-Ice Leads)** joining all 7 existing habitats with calibrated `Depth-Anything-V2-Large` depth maps (36 total `.png` maps).
+- **33 New Full-360° PBR 3D Species (Total 69 `.glb` Models)**:
+  - **Icons & Polar/Sharks**: `polar_bear` (`QUADRUPED` dog-paddle), `narwhal`, `seal`, `whale_shark`, `hammerhead`, `nekozame`, `sawshark`.
+  - **All-Star Salmonids**: `benizake`, `sakuramasu`, `sake`, `brown_trout`, `kawamasu`.
+  - **Eels, Pufferfish & Lionfish**: `utsubo`, `anago`, `unagi` (`ANGUILLIFORM` serpentine motion), `harisenbon` (tap/predator-triggered 3D spiky inflation), `minokasago`.
+  - **Japanese Coastal, Benthic & Bioluminescent Life**: `sardine` (3D toroidal swirling bait ball with predator cleave & `bait_raid` vacuole split), `hotaruika`, `crystal_jelly`, `comb_jelly` (rainbow ctenophore diffraction), `anglerfish`, `suzuki`, `chinu`, `bora`, `bera`, `kisu`, `hirame`, `karei`, `iseebi`, `cleaner_shrimp`, `crab`, `starfish`.
+- **12-Mode Hydrophone-Grade Acoustic Physics & 16Hz Live Scene-Reactive Engine (`web/audio.js`)**:
+  - 12 biome-matched soundscapes: `keiryu`, `shitsugen`, `mangrove`, `coral`, `kelp`, `churaumi`, `whale`, `primeval`, `ambient`, `trench`, `arctic`, `suikinkutsu`.
+  - Multi-tap early-reflection underwater convolver IR, asymmetric surf + blowhole sub-boom + cobble wash, hollow stone/root gurgle resonators, dispersive sea-ice fracture groans (`420Hz → 48Hz`), black-smoker geothermal jet & mantle tremor, blue-whale infrasonic pulses (`18–54Hz`), and biome birds/frogs (`カワセミ`/`タンチョウ`/`アカショウビン`/`カジカガエル`).
+  - **Live 16Hz `updateScene(scene, meta)` coupling**: giant creature hydrodynamic pass-by wake, sardine bait-ball murmuration & `bait_raid` scatter burst, polar-bear paw-stroke slosh sync, creature-anchored cetacean/seal vocalization panning, lighting-reactive reverb & biolum pings, `amazon` aeration/frenzy coupling, and fighting fishing-line tension hum.
+- **Expanded Dock, iOS & Quarry Tables**:
+  - 12 habitat pills + 12 soundscape pills in a 2-row macOS Liquid Glass dock verified `0px` overflow across `1080px–2056px`.
+  - `kQuarry` expanded to 62 entries across 9 fishable worlds; `ios/LocalWaters/` & `CodexPreview` updated to 12 habitats (`MARKETING_VERSION: 4.0.0`).
+- **Verification**:
+  - Standalone & `AQUARIUM_EMBEDDED` C++20 builds: 0 warnings.
+  - 69 `.glb` (`model/gltf-binary`), 36 depth `.png`, 12 habitats × 4 lightings (`gl.getError() === 0` 48/48), 12-mode `OfflineAudioContext` RMS/spectral test (0 NaNs, max peak `0.297`), Ego Lite + `cv-review` QA across showcase & dock renders.
+
 ## [v3.0.0] — True 3D Scale, 4× Depth Perspective & AI Terrain Occlusion (2026-12-29)
 
 ### Major Architecture Upgrades

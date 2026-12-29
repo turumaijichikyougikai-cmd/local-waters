@@ -13,7 +13,7 @@
   const GRID_U = 32;
   const GRID_V = 12;
   const TAU = Math.PI * 2;
-  const MODE = { CARANGIFORM: 0, RAJIFORM: 1, CHELONIAN: 2, GLIDER: 3, CEPHALOPOD: 4, CETACEAN: 5, PLESIOSAUR: 6, MERMAID: 7 };
+  const MODE = { CARANGIFORM: 0, RAJIFORM: 1, CHELONIAN: 2, GLIDER: 3, CEPHALOPOD: 4, CETACEAN: 5, PLESIOSAUR: 6, MERMAID: 7, FLATFISH: 8, BENTHIC: 9, MEDUSA: 10, ANGUILLIFORM: 11, QUADRUPED: 12 };
 
   // thick: half body width / length.  amp: head and tail sweep, waves along the body, envelope power.
   // pec: pectoral fin root u, v, radius, flutter.  gloss: wet-scale highlight.  beat: cruising tail-beat Hz.
@@ -72,7 +72,46 @@
     xiphactinus:   { mode: 0, thick: 0.090, amp: [0.008, 0.125, 5.4, 2.40], pec: [0.70, 0.78, 0.09, 0.018], gloss: 0.92, beat: 1.45, lap: 0.20 },
     // The mermaid kicks like a freediver with a monofin: slow, from the ribs down. amp: unused, sweep of the flukes,
     // wave number, envelope power, all measured from the ribs instead of the snout.
-    mermaid:       { mode: 7, thick: 0.070, amp: [0.000, 0.096, 4.7, 1.55], pec: [0, 0, 0.1, 0],          gloss: 0.50, beat: 0.48, lap: 0.20, bank: 0.42 },
+    mermaid:        { mode: 7, thick: 0.070, amp: [0.000, 0.096, 4.7, 1.55], pec: [0, 0, 0.1, 0],            gloss: 0.50, beat: 0.48, lap: 0.20, bank: 0.42 },
+    // Bait ball
+    sardine:        { mode: 0, thick: 0.082, amp: [0.010, 0.14, 5.4, 2.2],   pec: [0.70, 0.58, 0.10, 0.012], gloss: 1.05, glint: 2.2, beat: 2.4, bank: 0.30 },
+    // Bioluminescent night
+    hotaruika:      { mode: 4, thick: 0.068, amp: [0.000, 0.02, 3.2, 2.0],   pec: [0.54, 0.055, 0.022, 0],   gloss: 0.58, beat: 1.15, glow: 1.45 },
+    crystal_jelly:  { mode: 10, thick: 0.22, amp: [0, 0.05, 3.0, 1.5],       pec: [0, 0, 0, 0],              gloss: 0.72, beat: 0.44, glow: 1.80, vivid: 1.18 },
+    comb_jelly:     { mode: 10, thick: 0.28, amp: [0, 0.04, 2.6, 1.4],       pec: [0, 0, 0, 1],              gloss: 0.85, beat: 0.50, glow: 1.90, vivid: 1.25 },
+    anglerfish:     { mode: 0, thick: 0.16,  amp: [0.006, 0.10, 3.8, 2.4],   pec: [0.60, 0.55, 0.14, 0.04],  gloss: 0.34, beat: 0.65, glow: 0.60, vivid: 1.08 },
+    // Japanese coastal swimmers
+    suzuki:         { mode: 0, thick: 0.095, amp: [0.008, 0.125, 5.2, 2.4],  pec: [0.70, 0.58, 0.11, 0.020], gloss: 0.94, beat: 1.45, bank: 0.22 },
+    chinu:          { mode: 0, thick: 0.096, amp: [0.008, 0.115, 4.9, 2.3],  pec: [0.68, 0.60, 0.12, 0.028], gloss: 0.70, beat: 1.25, bank: 0.18 },
+    bora:           { mode: 0, thick: 0.094, amp: [0.010, 0.120, 5.2, 2.3],  pec: [0.70, 0.58, 0.10, 0.020], gloss: 0.82, beat: 1.60 },
+    bera:           { mode: 0, thick: 0.088, amp: [0.012, 0.130, 5.3, 2.0],  pec: [0.68, 0.60, 0.12, 0.036], gloss: 0.54, beat: 1.75, vivid: 1.18 },
+    kisu:           { mode: 0, thick: 0.082, amp: [0.012, 0.130, 5.6, 2.1],  pec: [0.70, 0.60, 0.10, 0.024], gloss: 0.78, beat: 1.85 },
+    // Flatfish (horizontal body lying flat in glTF XZ, dorsal up +Y, mouth +X)
+    hirame:         { mode: 8, perch: 0.16, thick: 0.065, amp: [0.005, 0.065, 5.0, 1.4], pec: [0, 0, 0.1, 0], gloss: 0.32, beat: 0.75, vivid: 1.02 },
+    karei:          { mode: 8, perch: 0.16, thick: 0.062, amp: [0.005, 0.060, 5.0, 1.4], pec: [0, 0, 0.1, 0], gloss: 0.30, beat: 0.72, vivid: 1.02 },
+    // Benthic crawlers (clinging/walking on rock ledges)
+    iseebi:         { mode: 9, perch: 0.18, thick: 0.14,  amp: [0, 0.02, 2.8, 1.6],      pec: [0.18, 0.08, 0, 0], gloss: 0.50, beat: 0.50, vivid: 1.12 },
+    cleaner_shrimp: { mode: 9, perch: 0.18, thick: 0.11,  amp: [0, 0.03, 3.2, 1.4],      pec: [0.15, 0.10, 0, 1], gloss: 0.62, beat: 1.15, vivid: 1.24 },
+    crab:           { mode: 9, perch: 0.18, thick: 0.16,  amp: [0, 0.01, 2.0, 1.2],      pec: [0.25, 0.02, 0, 2], gloss: 0.42, beat: 0.55, vivid: 1.08 },
+    starfish:       { mode: 9, perch: 0.18, thick: 0.09,  amp: [0, 0.005, 1.5, 1.2],     pec: [0, 0.01, 0, 3],    gloss: 0.24, beat: 0.18, vivid: 1.20 },
+    // Wave 2 — Arctic, sharks, eels, pufferfish, lionfish & salmonids
+    whale_shark:    { mode: 0, thick: 0.11,  amp: [0.004, 0.095, 3.8, 2.3], pec: [0.64, 0.72, 0.18, 0.015], gloss: 0.34, beat: 0.24, bank: 0.24, glow: 0.22, vivid: 1.04 },
+    narwhal:        { mode: 5, thick: 0.095, amp: [0.000, 0.088, 3.0, 2.8], pec: [0.56, 0.72, 0.12, 0.025], lift: 0.05, gloss: 0.48, beat: 0.55, glow: 0.16 },
+    polar_bear:     { mode: 12, thick: 0.15, amp: [0.000, 0.025, 2.4, 1.8], pec: [0, 0, 0, 0],              gloss: 0.22, beat: 0.48, glow: 0.30, vivid: 1.02 },
+    seal:           { mode: 0, thick: 0.125, amp: [0.008, 0.125, 4.0, 2.0], pec: [0.66, 0.74, 0.14, 0.025], gloss: 0.56, beat: 0.95, bank: 0.55, glow: 0.18 },
+    hammerhead:     { mode: 0, thick: 0.092, amp: [0.020, 0.125, 4.8, 2.2], pec: [0.66, 0.74, 0.14, 0.015], gloss: 0.52, beat: 0.85, bank: 0.34 },
+    nekozame:       { mode: 0, perch: 0.14, thick: 0.120, amp: [0.006, 0.115, 4.8, 2.2], pec: [0.64, 0.72, 0.16, 0.028], gloss: 0.28, beat: 0.80, vivid: 1.06 },
+    sawshark:       { mode: 0, perch: 0.10, thick: 0.085, amp: [0.000, 0.110, 4.8, 2.9], pec: [0.56, 0.72, 0.14, 0.018], gloss: 0.36, beat: 0.95 },
+    harisenbon:     { mode: 0, thick: 0.135, amp: [0.003, 0.075, 4.6, 2.6], pec: [0.60, 0.54, 0.14, 0.068], gloss: 0.34, beat: 1.45, vivid: 1.12, ball: 0.355 },
+    utsubo:         { mode: 11, perch: 0.12, thick: 0.072, amp: [0.012, 0.110, 8.2, 0.85], pec: [0, 0, 0, 0], gloss: 0.46, beat: 0.68, vivid: 1.10 },
+    anago:          { mode: 11, perch: 0.12, thick: 0.062, amp: [0.014, 0.118, 8.8, 0.80], pec: [0, 0, 0, 0], gloss: 0.56, beat: 1.05 },
+    unagi:          { mode: 11, perch: 0.12, thick: 0.064, amp: [0.014, 0.118, 8.8, 0.80], pec: [0, 0, 0, 0], gloss: 0.68, beat: 1.08, vivid: 1.06 },
+    minokasago:     { mode: 3, thick: 0.095, amp: [0.004, 0.075, 4.2, 2.2], pec: [0.62, 0.56, 0.16, 0.045], gloss: 0.38, beat: 0.62, vivid: 1.16, glow: 1.15 },
+    benizake:       { mode: 0, thick: 0.096, amp: [0.010, 0.130, 5.5, 2.2], pec: [0.70, 0.66, 0.10, 0.028], gloss: 0.62, beat: 1.25, vivid: 1.24, bank: 0.22 },
+    sakuramasu:     { mode: 0, thick: 0.095, amp: [0.010, 0.130, 5.6, 2.2], pec: [0.70, 0.66, 0.10, 0.028], gloss: 0.84, beat: 1.35, vivid: 1.12, bank: 0.26 },
+    sake:           { mode: 0, thick: 0.098, amp: [0.009, 0.128, 5.4, 2.2], pec: [0.70, 0.66, 0.10, 0.026], gloss: 0.58, beat: 1.15, vivid: 1.16, bank: 0.20 },
+    brown_trout:    { mode: 0, thick: 0.096, amp: [0.010, 0.130, 5.5, 2.2], pec: [0.70, 0.66, 0.10, 0.028], gloss: 0.56, beat: 1.30, vivid: 1.14, bank: 0.22 },
+    kawamasu:       { mode: 0, thick: 0.096, amp: [0.011, 0.132, 5.5, 2.1], pec: [0.70, 0.66, 0.10, 0.030], gloss: 0.54, beat: 1.35, vivid: 1.20, bank: 0.22 },
   };
 
   // Colours are display-space; the shaders square them into approximate linear light.
@@ -129,11 +168,50 @@
     moorish_idol:  { bump: 0.36, gloss: 0.38, vivid: 1.02 },
     emperor_angel: { bump: 0.40, gloss: 0.40, vivid: 1.04 },
     silver_jack:   { bump: 0.35, gloss: 0.92, vivid: 0.96, bank: 0.26 },
+    // Bait ball
+    sardine:        { bump: 0.30, gloss: 1.05, vivid: 0.98, bank: 0.30 },
+    // Bioluminescent night
+    hotaruika:      { bump: 0.28, gloss: 0.58, vivid: 1.08, glow: 1.45, glowKind: 1 },
+    crystal_jelly:  { bump: 0.22, gloss: 0.72, vivid: 1.18, glow: 1.80 },
+    comb_jelly:     { bump: 0.24, gloss: 0.85, vivid: 1.25, glow: 1.90 },
+    anglerfish:     { bump: 0.58, gloss: 0.34, vivid: 1.08, glow: 0.60, glowKind: 2 },
+    // Japanese coastal swimmers
+    suzuki:         { bump: 0.38, gloss: 0.94, vivid: 0.98, bank: 0.22 },
+    chinu:          { bump: 0.42, gloss: 0.70, vivid: 0.96, bank: 0.18 },
+    bora:           { bump: 0.36, gloss: 0.82, vivid: 0.96 },
+    bera:           { bump: 0.38, gloss: 0.54, vivid: 1.18 },
+    kisu:           { bump: 0.34, gloss: 0.78, vivid: 0.98 },
+    // Flatfish
+    hirame:         { bump: 0.55, gloss: 0.32, vivid: 1.02 },
+    karei:          { bump: 0.55, gloss: 0.30, vivid: 1.02 },
+    // Benthic crawlers
+    iseebi:         { bump: 0.62, gloss: 0.50, vivid: 1.12 },
+    cleaner_shrimp: { bump: 0.40, gloss: 0.62, vivid: 1.24 },
+    crab:           { bump: 0.64, gloss: 0.42, vivid: 1.08 },
+    starfish:       { bump: 0.68, gloss: 0.24, vivid: 1.20 },
+    // Wave 2 — Arctic, sharks, eels, pufferfish, lionfish & salmonids (all 17 in full 3D)
+    whale_shark:    { bump: 0.45, gloss: 0.34, bank: 0.24, glow: 0.22, vivid: 1.04 },
+    narwhal:        { fore: [0.02, 0.18, 0.11], bump: 0.40, gloss: 0.48, glow: 0.16 },
+    polar_bear:     { fore: [0.04, 0.28, 0.26], hind: [-0.48, -0.24, 0.20], bump: 0.50, gloss: 0.22, glow: 0.30, vivid: 1.02 },
+    seal:           { fore: [0.08, 0.26, 0.13], bump: 0.42, gloss: 0.56, bank: 0.55, glow: 0.18 },
+    hammerhead:     { bump: 0.42, gloss: 0.52, bank: 0.34 },
+    nekozame:       { bump: 0.58, gloss: 0.28, vivid: 1.06 },
+    sawshark:       { bump: 0.50, gloss: 0.36 },
+    harisenbon:     { fore: [0.08, 0.26, 0.11], bump: 0.62, gloss: 0.34, vivid: 1.12 },
+    utsubo:         { bump: 0.55, gloss: 0.46, vivid: 1.10 },
+    anago:          { bump: 0.42, gloss: 0.56 },
+    unagi:          { bump: 0.40, gloss: 0.68, vivid: 1.06 },
+    minokasago:     { bump: 0.55, gloss: 0.38, vivid: 1.16, glow: 1.15 },
+    benizake:       { bump: 0.42, gloss: 0.62, vivid: 1.24, bank: 0.22 },
+    sakuramasu:     { bump: 0.40, gloss: 0.84, vivid: 1.12, bank: 0.26 },
+    sake:           { bump: 0.44, gloss: 0.58, vivid: 1.16, bank: 0.20 },
+    brown_trout:    { bump: 0.42, gloss: 0.56, vivid: 1.14, bank: 0.22 },
+    kawamasu:       { bump: 0.42, gloss: 0.54, vivid: 1.20, bank: 0.22 },
   };
   const BODY_FLOATS = 11;    // per vertex of a 3D body: position, normal, uv, two flippers, thinness
   // Perspective: how large something at depth z (0.18 far .. 1.05 at the lens) is drawn. The server uses the same formula.
   const depthScale = z => lerp(0.34, 1.28, Math.min(1, Math.max(0, (z - 0.18) / 0.87)));
-  const DEPTH_SLABS = 128;   // each 3D body gets its own slice of the depth buffer, nearer ones in front
+  const DEPTH_SLABS = 256;   // each 3D body gets its own slice of the depth buffer, nearer ones in front
 
   const LIGHTING = {
     day: {
@@ -201,6 +279,46 @@
     biolum:    { scatter: [0.008, 0.082, 0.120], murk: 0.82 },
   };
 
+  // Bioluminescent night sea: deep luminous midnight indigo where jellyfish, firefly squid and sardine glints shine.
+  const NIGHT_LOOK = {
+    day:       { scatter: [0.008, 0.048, 0.115], sun: [0.34, 0.48, 0.72], ambient: [0.28, 0.44, 0.66], caustic: 0.25, ray: [0.024, 0.052, 0.088], bio: 0.95, murk: 0.78 },
+    sunset:    { scatter: [0.055, 0.062, 0.135], sun: [0.64, 0.52, 0.62], ambient: [0.46, 0.48, 0.66], caustic: 0.22, ray: [0.065, 0.052, 0.072], bio: 0.80, murk: 0.80 },
+    deepnight: { grade: [0.68, 0.76, 0.88], scatter: [0.005, 0.032, 0.092], sun: [0.26, 0.38, 0.58], ambient: [0.24, 0.38, 0.56], caustic: 0.16, ray: [0.016, 0.032, 0.060], bio: 0.95, murk: 0.84 },
+    biolum:    { grade: [0.78, 0.94, 1.10], sat: 1.18, scatter: [0.006, 0.052, 0.132], sun: [0.30, 0.50, 0.76], ambient: [0.34, 0.56, 0.80], caustic: 0.20, ray: [0.022, 0.062, 0.096], bio: 1.30, murk: 0.76 },
+  };
+
+  // Arctic pack ice sea: crisp glacial cyan-blue under pale polar light.
+  const ARCTIC_LOOK = {
+    day:       { scatter: [0.035, 0.310, 0.460], sun: [1.00, 1.02, 1.05], ambient: [0.80, 0.96, 1.06], ray: [0.150, 0.220, 0.260], caustic: 0.95, murk: 0.58 },
+    sunset:    { scatter: [0.210, 0.270, 0.390], ray: [0.210, 0.160, 0.140], caustic: 0.72, murk: 0.64 },
+    deepnight: { scatter: [0.012, 0.072, 0.180], murk: 0.76 },
+    biolum:    { scatter: [0.010, 0.080, 0.168], murk: 0.76 },
+  };
+
+  // Iriomote subtropical mangrove estuary: warm brackish jade-amber water under dappled canopy light.
+  const MANGROVE_LOOK = {
+    day:       { scatter: [0.095, 0.265, 0.195], sun: [1.05, 0.96, 0.78], ambient: [0.82, 0.91, 0.80], ray: [0.145, 0.165, 0.095], caustic: 1.05, murk: 0.68 },
+    sunset:    { scatter: [0.235, 0.205, 0.145], ray: [0.200, 0.135, 0.070], caustic: 0.82, murk: 0.72 },
+    deepnight: { scatter: [0.018, 0.068, 0.078], murk: 0.80 },
+    biolum:    { scatter: [0.014, 0.076, 0.082], bio: 0.90, murk: 0.78 },
+  };
+
+  // Towering giant kelp forest: crisp emerald-gold cold coastal Pacific water with cathedral sunbeams.
+  const KELP_LOOK = {
+    day:       { scatter: [0.042, 0.290, 0.295], sun: [1.04, 0.98, 0.82], ambient: [0.78, 0.94, 0.90], ray: [0.155, 0.195, 0.140], caustic: 1.05, murk: 0.62 },
+    sunset:    { scatter: [0.195, 0.220, 0.225], ray: [0.210, 0.145, 0.080], caustic: 0.80, murk: 0.68 },
+    deepnight: { scatter: [0.012, 0.072, 0.118], murk: 0.78 },
+    biolum:    { scatter: [0.010, 0.082, 0.116], bio: 0.95, murk: 0.76 },
+  };
+
+  // 1500m hydrothermal vent trench: obsidian-cobalt abyss with subtle warm geothermal scatter tint & vivid biolum.
+  const TRENCH_LOOK = {
+    day:       { scatter: [0.010, 0.032, 0.082], sun: [0.42, 0.36, 0.34], ambient: [0.28, 0.34, 0.48], caustic: 0.08, ray: [0.032, 0.022, 0.018], bio: 1.35, murk: 0.86 },
+    sunset:    { scatter: [0.032, 0.026, 0.068], sun: [0.68, 0.42, 0.26], ambient: [0.34, 0.30, 0.44], caustic: 0.06, ray: [0.055, 0.028, 0.016], bio: 1.30, murk: 0.86 },
+    deepnight: { grade: [0.76, 0.78, 0.88], scatter: [0.006, 0.020, 0.062], sun: [0.32, 0.26, 0.28], ambient: [0.22, 0.28, 0.42], caustic: 0.05, ray: [0.022, 0.016, 0.014], bio: 1.35, murk: 0.88 },
+    biolum:    { grade: [0.84, 0.94, 1.12], sat: 1.22, scatter: [0.007, 0.038, 0.105], sun: [0.36, 0.44, 0.62], ambient: [0.30, 0.48, 0.68], caustic: 0.08, ray: [0.026, 0.044, 0.066], bio: 1.50, murk: 0.82 },
+  };
+
   // Everything tied to the backdrop photo, in screen-local world units.
   // vents: where air escapes from the rocks.  surf: x, y, spread of the foam under breaking waves.
   // cave: x, y, radii of picard's cave, whose shade swallows whatever waits inside.
@@ -255,6 +373,36 @@
       vents: { spock: [[512, 1190], [905, 1330]], scotty: [[245, 1455], [1430, 1440]], picard: [[650, 1500], [760, 1105]] },
       surf: {}, cave: null, snow: 1.1, food: "krill", afloat: true,
     },
+    night: {
+      depthMap: { min: 0.38, near: 0.94, floor: 0.20 },
+      tank: "night", still: "webp", look: NIGHT_LOOK, horizon: { landscape: 0.66, portrait: 0.72 },
+      vents: { spock: [[520, 1400]], picard: [[720, 1480]] },
+      surf: {}, cave: null, snow: 1.45, food: "krill",
+    },
+    arctic: {
+      depthMap: { min: 0.38, near: 0.94, floor: 0.20 },
+      tank: "arctic", still: "webp", look: ARCTIC_LOOK, horizon: { landscape: 0.68, portrait: 0.72 },
+      vents: {}, surf: {}, cave: null, snow: 0.85, food: "krill",
+    },
+    mangrove: {
+      depthMap: { min: 0.38, near: 0.94, floor: 0.20 },
+      tank: "mangrove", still: "webp", look: MANGROVE_LOOK, horizon: { landscape: 0.62, portrait: 0.68 },
+      vents: { spock: [[480, 1340]], scotty: [[860, 1360]], picard: [[620, 1520]] },
+      surf: {}, cave: null, snow: 0.95, food: "krill",
+    },
+    kelp: {
+      depthMap: { min: 0.38, near: 0.94, floor: 0.20 },
+      tank: "kelp", still: "webp", look: KELP_LOOK, horizon: { landscape: 0.65, portrait: 0.70 },
+      vents: { spock: [[640, 1380]], scotty: [[920, 1350]], picard: [[540, 1580]] },
+      surf: {}, cave: null, snow: 1.05, food: "krill",
+    },
+    trench: {
+      depthMap: { min: 0.36, near: 0.94, floor: 0.20 },
+      tank: "trench", still: "webp", look: TRENCH_LOOK, horizon: { landscape: 0.68, portrait: 0.74 },
+      vents: { spock: [[420, 1390], [1080, 1410]], scotty: [[520, 1380], [1140, 1390]], picard: [[480, 1620], [880, 1540]] },
+      surf: {}, cave: null, snow: 1.55, food: "krill",
+      curtain: { screen: "picard", x0: 420, x1: 920, foot: 1640, top: 220 },
+    },
   };
 
   // How the water of each habitat moves. Speeds are world units / s and point away from picard's waterfall.
@@ -271,6 +419,11 @@
     amazon:  { waves: 34, drift: 13, cycle: 2.30, falls: [84, 30], refract: 0.75, shimmer: 0.46, foam: 0.7, weed: 8.5, weedHz: 0.17, bed: 11, web: 0.80, swell: 4, veins: 0, specks: 0, streaks: 0, froth: 0 },
     ocean:   { waves: 52, drift: 20, cycle: 2.80, falls: [0, 0], refract: 1.25, shimmer: 0.55, foam: 0.0, weed: 0.0, weedHz: 0.12, bed: 14, web: 0.00, swell: 26, veins: 0, specks: 0, streaks: 0, froth: 0 },
     cretaceous: { waves: 50, drift: 19, cycle: 2.70, falls: [0, 0], refract: 1.15, shimmer: 0.52, foam: 0.0, weed: 10.0, weedHz: 0.15, bed: 13, web: 0.70, swell: 15, veins: 0, specks: 0, streaks: 0, froth: 0 },
+    night:   { waves: 42, drift: 16, cycle: 2.6,  falls: [0, 0], refract: 1.0,  shimmer: 0.50, foam: 0.0, weed: 0.0,  weedHz: 0.14, bed: 10, web: 0.35, swell: 14, veins: 0, specks: 0, streaks: 0, froth: 0 },
+    arctic:   { waves: 42, drift: 14, cycle: 2.8,  falls: [0, 0], refract: 0.95, shimmer: 0.45, foam: 0.0, weed: 0.0,  weedHz: 0.14, bed: 12, web: 0.55, swell: 16, veins: 0, specks: 0, streaks: 0, froth: 0 },
+    mangrove: { waves: 34, drift: 18, cycle: 2.3,  falls: [0, 0], refract: 0.82, shimmer: 0.48, foam: 0.0, weed: 4.0,  weedHz: 0.20, bed: 18, web: 0.82, swell: 6,  veins: 0.25, specks: 90, streaks: 0, froth: 0 },
+    kelp:     { waves: 44, drift: 17, cycle: 2.7,  falls: [0, 0], refract: 1.05, shimmer: 0.54, foam: 0.0, weed: 10.5, weedHz: 0.16, bed: 15, web: 0.76, swell: 18, veins: 0, specks: 48, streaks: 0, froth: 0 },
+    trench:   { waves: 28, drift: 10, cycle: 3.1,  falls: [0, 0], refract: 0.85, shimmer: 0.24, foam: 0.0, weed: 0.0,  weedHz: 0.12, bed: 6,  web: 0.08, swell: 7,  veins: 0.45, specks: 110, streaks: 0, froth: 0 },
   };
 
   // Which parts of each photo move, outlined in image fractions as [weight, x, y, x, y, ...].
@@ -399,6 +552,60 @@
         [1, 0.50, 0.59, 0.51, 0.565, 0.55, 0.57, 0.56, 0.60, 0.53, 0.605], [0.8, 0.42, 0.52, 0.44, 0.50, 0.47, 0.475, 0.51, 0.475, 0.51, 0.50]],
       crinoids: [[0.40, 0.695, 0.665, 0.715, 0.648, 0.735, 0.662, 0.73, 0.677, 0.705, 0.677], [0.40, 0.90, 0.575, 0.925, 0.562, 0.942, 0.575, 0.935, 0.587, 0.91, 0.587]],
       bed: [[1, 0.36, 1, 0.42, 0.88, 0.43, 0.62, 0.45, 0.58, 0.43, 0.55, 0.45, 0.51, 0.51, 0.48, 0.50, 0.30, 0.57, 0.285, 0.58, 0.255, 0.70, 0.225, 0.80, 0.215, 0.86, 0.20, 0.88, 0.17, 0.94, 0.14, 1, 0.12, 1, 1]],
+    },
+    night_spock:  { far: 0.32, surface: [[0.85, 0, 0, 1, 0, 1, 0.32, 0, 0.32]] },
+    night_scotty: { far: 0.34, surface: [[0.85, 0, 0, 1, 0, 1, 0.34, 0, 0.34]] },
+    night_picard: { far: 0.28, surface: [[0.85, 0, 0, 1, 0, 1, 0.28, 0, 0.28]] },
+    arctic_spock:  { far: 0.22, surface: [[0.45, 0.18, 0, 0.86, 0, 0.86, 0.18, 0.18, 0.18]] },
+    arctic_scotty: { far: 0.24, surface: [[0.50, 0.14, 0, 0.86, 0, 0.86, 0.20, 0.14, 0.20]] },
+    arctic_picard: { far: 0.20, surface: [[0.45, 0.12, 0, 0.82, 0, 0.82, 0.16, 0.12, 0.16]] },
+    mangrove_spock: {
+      far: 0.24,
+      surface: [[0.75, 0, 0, 1, 0, 1, 0.22, 0, 0.24]],
+      weed: [[0.85, 0.05, 0.22, 0.92, 0.22, 0.92, 0.88, 0.05, 0.88]],
+      bed: [[1, 0, 0.80, 0.20, 0.78, 0.50, 0.76, 0.80, 0.78, 1, 0.80, 1, 1, 0, 1]],
+    },
+    mangrove_scotty: {
+      far: 0.30,
+      surface: [[0.80, 0, 0, 1, 0, 1, 0.30, 0, 0.30]],
+      weed: [[0.65, 0.02, 0.28, 0.35, 0.30, 0.35, 0.78, 0.02, 0.78], [0.75, 0.68, 0.28, 1, 0.28, 1, 0.82, 0.68, 0.82]],
+      bed: [[1, 0, 0.78, 0.25, 0.74, 0.55, 0.72, 0.85, 0.74, 1, 0.76, 1, 1, 0, 1]],
+    },
+    mangrove_picard: {
+      far: 0.26,
+      surface: [[0.75, 0, 0, 1, 0, 1, 0.24, 0, 0.26]],
+      weed: [[0.85, 0.12, 0.20, 0.92, 0.20, 0.92, 0.86, 0.12, 0.86]],
+      bed: [[1, 0, 0.82, 0.30, 0.78, 0.60, 0.76, 1, 0.78, 1, 1, 0, 1]],
+    },
+    kelp_spock: {
+      far: 0.24, kelp: true,
+      surface: [[0.75, 0, 0, 1, 0, 1, 0.22, 0, 0.24]],
+      weed: [[1, 0.0, 0.08, 0.36, 0.08, 0.36, 0.84, 0.0, 0.84], [1, 0.42, 0.08, 0.88, 0.08, 0.88, 0.80, 0.42, 0.80]],
+      bed: [[1, 0, 0.80, 0.25, 0.74, 0.52, 0.72, 0.80, 0.78, 1, 0.84, 1, 1, 0, 1]],
+    },
+    kelp_scotty: {
+      far: 0.26, kelp: true,
+      surface: [[0.70, 0.25, 0, 0.78, 0, 0.78, 0.22, 0.25, 0.22]],
+      weed: [[1, 0.0, 0.06, 0.34, 0.06, 0.34, 0.86, 0.0, 0.86], [1, 0.38, 0.10, 0.52, 0.10, 0.52, 0.84, 0.38, 0.84], [1, 0.62, 0.06, 1.0, 0.06, 1.0, 0.86, 0.62, 0.86]],
+      bed: [[1, 0, 0.84, 0.25, 0.80, 0.50, 0.82, 0.78, 0.78, 1, 0.82, 1, 1, 0, 1]],
+    },
+    kelp_picard: {
+      far: 0.22, kelp: true,
+      surface: [[0.65, 0.25, 0, 1.0, 0, 1.0, 0.22, 0.25, 0.22]],
+      weed: [[1, 0.34, 0.08, 0.62, 0.08, 0.62, 0.88, 0.34, 0.88]],
+      bed: [[1, 0, 0.76, 0.32, 0.82, 0.58, 0.86, 1.0, 0.82, 1.0, 1.0, 0, 1.0], [1, 0, 0, 0.34, 0, 0.24, 0.22, 0, 0.28]],
+    },
+    trench_spock: {
+      far: 0.52,
+      bed: [[1, 0, 0.70, 0.35, 0.68, 0.70, 0.74, 1, 0.72, 1, 1, 0, 1]],
+    },
+    trench_scotty: {
+      far: 0.50,
+      bed: [[1, 0, 0.64, 0.35, 0.60, 0.70, 0.62, 1, 0.64, 1, 1, 0, 1]],
+    },
+    trench_picard: {
+      far: 0.44,
+      bed: [[1, 0.56, 0, 1, 0, 1, 1, 0.48, 1, 0.56, 0.45]],
     },
   };
 
@@ -714,7 +921,7 @@
         float edge = smoothstep(0.45, 1.0, abs(v - 0.5) * 2.0);
         lat += edge * mantle * uPec.z * sin(15.0 * s - 3.0 * uPhase);
         up += edge * mantle * uPec.z * 0.30 * sin(15.0 * s - 3.0 * uPhase + 1.2);
-      } else if ((uSwimMode > 4.5 && uSwimMode < 5.5) || uSwimMode > 6.5) {
+      } else if ((uSwimMode > 4.5 && uSwimMode < 5.5) || (uSwimMode > 6.5 && uSwimMode < 7.5)) {
         // Flippers steer: they sweep slowly at the shoulder, half a beat behind the tail.
         vec2 d = vec2(aMesh.x - uPec.x, (v - uPec.y) * aspect);
         float blade = smoothstep(0.55, 0.95, v) * smoothstep(uPec.z, 0.0, abs(d.x)) * uPec.w;
@@ -726,7 +933,7 @@
         float edge = abs(v - 0.5) * 2.0;
         float soft = smoothstep(0.55, 1.0, edge) * smoothstep(0.15, 0.75, s);
         lat += soft * 0.022 * sin(7.0 * s - uPhase - 0.9) * gain;
-        if (uSwimMode > 2.5) {
+        if (uSwimMode > 2.5 && uSwimMode < 3.5) {
           // Trailing dorsal banner: light, late and loose.
           float banner = smoothstep(0.34, 0.02, v) * smoothstep(0.34, 1.0, s);
           lat += banner * 0.085 * sin(6.0 * s - uPhase - 1.3);
@@ -761,7 +968,7 @@
 
       vec3 p, f, u, o;
       float ds = (s - PIVOT) / 12.0;
-      if ((uSwimMode > 4.5 && uSwimMode < 5.5) || uSwimMode > 6.5) {
+      if ((uSwimMode > 4.5 && uSwimMode < 5.5) || (uSwimMode > 6.5 && uSwimMode < 7.5)) {
         // Vertical stroke plus a sideways lean into the turn, walked along the spine in three dimensions.
         vec3 joint = vec3(0.0);
         for (int i = 0; i < 12; i++) {
@@ -1041,18 +1248,74 @@
                    + vec3(-sin(b), 0.0, cos(b)) * p.z;
     }
 
+    // Anguilliform (eels): serpentine full-body S-wave smoothly gated behind the head so jaws stay steady.
+    float eelSpine(float s, float gain) {
+      float head = smoothstep(0.08, 0.22, s);
+      float e = pow(max(s, 1e-4), uAmp.w);
+      float A = (uAmp.x + uAmp.y * e) * gain * head;
+      float dA = uAmp.y * uAmp.w * e / max(s, 0.05) * gain * head;
+      float w = uAmp.z * s - uPhase;
+      float slope = dA * sin(w) + A * uAmp.z * cos(w);
+      float back = max(0.0, s - PIVOT) / (1.0 - PIVOT);
+      float front = max(0.0, PIVOT - s) / PIVOT;
+      return -atan(slope) - uBend * (1.15 * pow(back + 1e-5, 1.25) - 0.18 * front);
+    }
+
     vec3 swim(vec3 p) {
-      if (uSwimMode > 6.5) return mermaid(p);
+      if (uSwimMode > 6.5 && uSwimMode < 7.5) return mermaid(p);
+      // Medusa (crystal jelly / comb jelly): bell sits at +Y, tentacles hang down -Y; rotates about dome axis.
+      if (uSwimMode > 9.5 && uSwimMode < 10.5) {
+        float bell = smoothstep(-0.08, 0.44, p.y);
+        float pulse = sin(uPhase);
+        p.xz *= 1.0 - 0.19 * pulse * bell;
+        p.y += 0.038 * pulse * bell;
+        float tent = smoothstep(0.06, -0.48, p.y);
+        p.x += tent * tent * 0.042 * sin(6.5 * tent - uPhase + p.z * 9.0);
+        p.z += tent * tent * 0.038 * cos(5.8 * tent - uPhase + p.x * 8.0);
+        return p;
+      }
+      // Benthic crawlers (spiny lobster, cleaner shrimp, crab, starfish): solidly grounded with subtle micro-motion.
+      if (uSwimMode > 8.5 && uSwimMode < 9.5) {
+        if (uPec.w < 1.5) {
+          float ant = smoothstep(uPec.x, 0.48, p.x) * smoothstep(-0.02, 0.18, p.y);
+          p.z += ant * uPec.y * sin(uPhase + p.x * 6.0);
+          p.y += ant * uPec.y * 0.45 * cos(uPhase * 1.1 + p.z * 8.0);
+          float tailTip = smoothstep(-0.22, -0.48, p.x);
+          p.y += tailTip * 0.012 * sin(uPhase * 0.8 + p.x * 5.0);
+          float legs = smoothstep(-0.04, -0.22, p.y);
+          p.x += legs * 0.010 * sin(uPhase * 2.4 + p.x * 18.0 + (p.z > 0.0 ? 0.0 : 3.14159));
+          p.y += legs * 0.006 * cos(uPhase * 2.4 + p.x * 18.0);
+        } else if (uPec.w < 2.5) {
+          float outer = smoothstep(0.18, 0.48, length(p.xz));
+          p.y += outer * uPec.y * 0.65 * sin(uPhase * 1.8 + p.x * 10.0 + p.z * 9.0);
+          p.z += outer * uPec.y * 0.45 * cos(uPhase * 1.4 + p.x * 8.0);
+        } else {
+          p.y += uPec.y * 0.35 * sin(uPhase) * smoothstep(-0.05, 0.08, p.y);
+        }
+        return p - vec3(0.5 - PIVOT, 0.0, 0.0);
+      }
       float left = p.z < 0.0 ? 1.0 : 0.0, mirror = 1.0 - 2.0 * left;
       float gain = mix(0.30, 1.0, clamp(uSpeedNorm, 0.0, 1.0)) + 0.30 * max(0.0, uSpeedNorm - 1.0);
       gain *= 1.0 + 0.55 * uFrenzy;
       float g = mix(0.45, 1.0, clamp(uSpeedNorm, 0.0, 1.2));
+      // Flatfish (hirame / karei): horizontal body in XZ (+Y dorsal up, +X mouth), vertical wave + fin fringe ripple.
+      if (uSwimMode > 7.5 && uSwimMode < 8.5) {
+        float s = 0.5 - p.x;
+        float w = pow(max(s, 1e-4), 1.35) * g;
+        p.y += (0.015 + 0.058 * w) * sin(5.2 * s - uPhase);
+        float fringe = smoothstep(0.14, 0.34, abs(p.z));
+        p.y += fringe * 0.022 * g * sin(9.0 * s - uPhase * 1.15 - abs(p.z) * 4.0);
+        p.z += -uBend * 0.32 * max(0.0, s - PIVOT) * max(0.0, s - PIVOT);
+        return p - vec3(0.5 - PIVOT, 0.0, 0.0);
+      }
       bool rajiform = uSwimMode > 0.5 && uSwimMode < 1.5;
       bool chelonian = uSwimMode > 1.5 && uSwimMode < 2.5;
       bool glider = uSwimMode > 2.5 && uSwimMode < 3.5;
       bool cephalopod = uSwimMode > 3.5 && uSwimMode < 4.5;
       bool cetacean = uSwimMode > 4.5 && uSwimMode < 5.5;
       bool plesiosaur = uSwimMode > 5.5 && uSwimMode < 6.5;
+      bool anguilliform = uSwimMode > 10.5 && uSwimMode < 11.5;
+      bool quadruped = uSwimMode > 11.5 && uSwimMode < 12.5;
       float fore = aLimb.x, hind = aLimb.y;
 
       // Rajiform (Manta ray): wide horizontal wings roll outward from midline and backward along the chord.
@@ -1136,7 +1399,12 @@
         p = wing(p, uRoot[0], fore, 0.17 * gain * sin(ph), 0.12 * gain * cos(ph), 0.12 * gain * cos(ph) - uBend * mirror * 0.35);
         // The fluke tips give way to the water.
         p.y += smoothstep(-0.40, -0.48, p.x) * p.z * p.z * 1.3 * gain * cos(uAmp.z - uPhase);
-      } else {
+      } else if (quadruped) {
+        // Polar bear: alternating left/right front-paw underwater dog-paddle + streamlined hind-leg kick.
+        float ph = uPhase + 3.14159 * left;
+        p = wing(p, uRoot[0], fore, -0.10 + 0.48 * g * sin(ph), 0.28 * g * cos(ph), 0.30 * g * cos(ph));
+        p = wing(p, uRoot[1], hind, 0.14 * g * sin(ph + 1.5), 0.08 * g * cos(ph + 1.5), 0.14 * g * cos(ph + 1.5));
+      } else if (!anguilliform) {
         // Paddles feather in turn, left against right, and are pressed to the body in a charge.
         float ph = uPhase + 3.14159 * left, tuck = 0.45 * uFrenzy;
         p = wing(p, uRoot[0], fore, 0.20 * g * sin(ph - 0.5 * fore), tuck + 0.13 * g * cos(ph), 0.24 * g * cos(ph) - uBend * mirror * 0.45);
@@ -1144,6 +1412,13 @@
       }
       p.z *= mirror;
 
+      if (quadruped) {
+        // Steady torso with gentle breathing bob and slight neck turn into uBend.
+        float head = smoothstep(0.24, 0.46, p.x);
+        p.xz = vec2(0.26, 0.0) + turn(p.xz - vec2(0.26, 0.0), uBend * 0.65 * head);
+        p.y += 0.008 * sin(uPhase * 0.5) - 0.006 * g * sin(uPhase - 0.4);
+        return p - vec3(0.5 - PIVOT, 0.0, 0.0);
+      }
       if (chelonian) {
         // The neck looks into the turn and nods against the stroke.
         float neck = smoothstep(0.25, 0.44, p.x);
@@ -1163,16 +1438,20 @@
 
       // Hang every cross-section on the bent spine. A flipper is carried whole by the section of its root.
       float s = 0.5 - p.x;
-      s = mix(s, 0.5 - uRoot[0].x, smoothstep(0.0, 0.4, fore));
-      s = mix(s, 0.5 - uRoot[1].x, smoothstep(0.0, 0.4, hind));
+      if (!anguilliform) {
+        s = mix(s, 0.5 - uRoot[0].x, smoothstep(0.0, 0.4, fore));
+        s = mix(s, 0.5 - uRoot[1].x, smoothstep(0.0, 0.4, hind));
+      }
       float along = p.x - (0.5 - s), ds = (s - PIVOT) / 12.0;
       vec3 joint = vec3(0.0);
       for (int i = 0; i < 12; i++) {
         float q = PIVOT + (float(i) + 0.5) * ds;
-        float a = cetacean ? heave(q, gain) : 0.0, b = cetacean ? -uBend * (q - PIVOT) : spine(q, gain);
+        float a = cetacean ? heave(q, gain) : 0.0;
+        float b = cetacean ? -uBend * (q - PIVOT) : anguilliform ? eelSpine(q, gain) : spine(q, gain);
         joint -= vec3(cos(a) * cos(b), sin(a), cos(a) * sin(b)) * ds;
       }
-      float a = cetacean ? heave(s, gain) : 0.0, b = cetacean ? -uBend * (s - PIVOT) : spine(s, gain);
+      float a = cetacean ? heave(s, gain) : 0.0;
+      float b = cetacean ? -uBend * (s - PIVOT) : anguilliform ? eelSpine(s, gain) : spine(s, gain);
       return joint + vec3(cos(a) * cos(b), sin(a), cos(a) * sin(b)) * along
                    + vec3(-sin(a) * cos(b), cos(a), -sin(a) * sin(b)) * p.y
                    + vec3(-sin(b), 0.0, cos(b)) * p.z;
@@ -1215,6 +1494,8 @@
     uniform float uMermaid, uFade;      // 1 for the mermaid; how much of her is here
     uniform vec3 uPos, uSun, uAmbient;
     uniform float uCaustic, uBio, uGloss, uGround, uSat, uTilt, uBumpiness, uGlow;
+    uniform float uSwimMode, uPhase, uGlowKind;
+    uniform vec4 uPec;
     uniform vec4 uSway, uWebShift;
 
     // Tangent-space relief without stored tangents: the frame comes from screen derivatives.
@@ -1381,8 +1662,9 @@
       // Silver scales are small mirrors: a flank that banks toward the light throws the bright surface back.
       float mirror = max(dot(reflect(-V, N), L), 0.0);
       float silver = smoothstep(0.35, 0.90, uGloss) * smoothstep(0.02, 0.30, dot(albedo, vec3(0.33)));
-      c += sun * mix(vec3(0.90, 0.98, 1.0), skin * 2.0, 0.35) * (pow(mirror, 12.0) * 0.20 + pow(mirror, 48.0) * 0.34 * (0.5 + web)) * silver * ao;
-      float graze = pow(1.0 - clamp(max(dot(N, V), body), 0.0, 1.0), 5.0);
+      c += sun * mix(vec3(0.90, 0.98, 1.0), skin * 2.0, 0.35) * (pow(mirror, 12.0) * 0.20 + pow(mirror, 48.0) * 0.34 * (0.5 + web)) * silver * max(1.0, uGloss) * ao;
+      float rimward = 1.0 - max(clamp(dot(N, V), 0.0, 1.0), body);
+      float graze = pow(rimward, 5.0);
       c += (water * 1.3 + ambient * 0.06 * sky) * graze * mix(0.10, 0.45, smooth_) * ao;
 
       // Downwelling light grazing the dorsal contour.
@@ -1403,6 +1685,50 @@
         vec3 hue = 0.5 + 0.5 * cos(5.0 * body + 2.4 * N.y + 7.0 * vPlace.x - uSway.w + vec3(2.6, 0.6, 5.9));
         c += hue * vec3(0.11, 0.50, 0.70) * film * uBio * mix(0.30, 0.14, far);
       }
+
+      // Self-luminous photophores (hotaruika = 1, anglerfish = 2), igniting regardless of ambient darkness.
+      if (uGlowKind > 0.5 && uGlowKind < 1.5) {
+        float blueDom = smoothstep(albedo.r * 1.05, albedo.r * 1.35 + 0.02, albedo.b) * smoothstep(0.03, 0.08, albedo.b);
+        float dotMask = (albedo.b > albedo.r * 1.15 && albedo.b > 0.04) ? max(blueDom, 0.60) : blueDom * 0.35;
+        float pulse = 0.68 + 0.32 * sin(uPhase * 1.8 + vPlace.x * 14.0 + vBody.y * 12.0);
+        float boost = (0.95 + 0.55 * uBio) * mix(1.0, 0.58, far);
+        c += vec3(0.08, 0.72, 1.0) * dotMask * (0.85 + 1.45 * albedo.b) * pulse * boost;
+        c += vec3(0.04, 0.42, 0.85) * pow(rimward, 2.2) * (0.18 + 0.25 * uBio) * pulse * mix(1.0, 0.55, far);
+      } else if (uGlowKind > 1.5) {
+        float lureZone = smoothstep(0.32, 0.14, vPlace.x);
+        float bulbTex = (vPlace.x < 0.28 && max(albedo.g, albedo.b) > 0.06 && albedo.b > albedo.r * 0.8) ? 1.0 : 0.0;
+        float bulbSoft = smoothstep(0.04, 0.14, max(albedo.g, albedo.b)) * smoothstep(albedo.r * 0.7, albedo.r * 1.0 + 0.02, albedo.b);
+        float esca = lureZone * max(bulbTex, bulbSoft);
+        float flicker = 0.78 + 0.22 * sin(uPhase * 2.2 + uSway.w * 2.0);
+        vec3 escaHue = mix(vec3(0.18, 0.92, 0.98), vec3(1.0, 0.82, 0.38), smoothstep(0.12, 0.45, albedo.r + albedo.g * 0.5));
+        float boost = (1.10 + 0.55 * uBio) * mix(1.0, 0.62, far);
+        c += escaHue * esca * (1.20 + 1.60 * max(albedo.g, albedo.b)) * flicker * boost;
+        float jawBounce = smoothstep(0.42, 0.10, vPlace.x) * (1.0 - esca) * smoothstep(-0.2, 0.6, N.x + N.y * 0.6);
+        c += vec3(0.06, 0.48, 0.64) * (albedo * 0.8 + 0.05) * jawBounce * 0.42 * flicker * boost;
+      }
+
+      // Medusa bioluminescence & gelatinous translucency (crystal jelly & rainbow comb jelly).
+      if (uSwimMode > 9.5 && uSwimMode < 10.5) {
+        float medStrength = 0.68 + 0.52 * uBio;
+        float fres = pow(rimward, 1.4);
+        if (uPec.w > 0.5) {
+          vec3 rainbow = 0.5 + 0.5 * cos(22.0 * vPlace.y - uPhase * 3.0 + vec3(0.0, 2.094, 4.189) + abs(vBody.x) * 8.0);
+          float rib = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(abs(vBody.x) * 32.0 + abs(vBody.z) * 32.0), 3.0);
+          float dome = smoothstep(-0.35, 0.35, vBody.y);
+          c += rainbow * (0.28 * rib * dome + 0.48 * fres) * medStrength * mix(1.0, 0.55, far);
+          c += vec3(0.08, 0.46, 0.98) * fres * (0.55 + 0.45 * medStrength) * mix(1.0, 0.55, far);
+        } else {
+          float canopy = smoothstep(-0.18, 0.38, vBody.y);
+          float radial = 0.5 + 0.5 * sin(atan(vBody.z, vBody.x + 1e-5) * 12.0 + uPhase * 0.6);
+          vec3 jellyHue = mix(vec3(0.04, 0.72, 0.90), vec3(0.32, 0.98, 0.85), 0.35 + 0.45 * radial * canopy + 0.20 * sin(uPhase));
+          c += jellyHue * (0.24 * canopy * (0.5 + 0.5 * radial) + 0.62 * fres) * medStrength * mix(1.0, 0.55, far);
+        }
+        c *= 1.0 - 0.42 * rock.y;
+        float alpha = clamp(0.70 + 0.30 * rimward, 0.68, 1.0) * (1.0 - rock.x);
+        OUT = vec4(disp(c) * alpha, alpha);
+        return;
+      }
+
       c *= 1.0 - 0.42 * rock.y;
       OUT = vec4(disp(c), 1.0) * (1.0 - rock.x);
     }
@@ -2511,6 +2837,7 @@
       if (HABITATS[this.habitat].abyss) this._wake(t, scene.fish);
       if (this.habitat === "cretaceous") this._chase(t, scene.fish);
       this._mermaidWake(t, scene.fish);
+      this._bearWake(t, scene.fish);
       this._particles(this._stir(t, rig, scene.bursts || []));
       this._particles(this._surge(t, scene.tank));
       this._screenPass(this.programs.air);
@@ -2685,7 +3012,7 @@
     // Where an animal is, which way it faces and how it is swimming: the same for a photograph and a 3D body.
     _pose(u, f, spec) {
       const gl = this.gl;
-      const bank = spec.mode === MODE.RAJIFORM ? 0.42 : spec.mode === MODE.CHELONIAN ? 0.30 : spec.mode === MODE.CETACEAN ? 0.34 : spec.bank || 0.10;
+      const bank = spec.mode === MODE.RAJIFORM ? 0.42 : spec.mode === MODE.CHELONIAN ? 0.30 : spec.mode === MODE.CETACEAN ? 0.34 : (spec.mode === MODE.BENTHIC || spec.mode === MODE.MEDUSA) ? 0.02 : spec.mode === MODE.QUADRUPED ? 0.16 : spec.bank || 0.10;
       const g = this.gyro, free = f.held || f.id < 0 ? 0 : 1;      // whatever is tied to the line stays with it
       const [px, py] = free ? this._parallax(f.z) : [0, 0];
       gl.uniform3f(u.uPos, f.x + px, f.y + py, ReefRenderer.drawnLength(f));
@@ -2740,6 +3067,7 @@
         gl.uniform1f(u.uGloss, spec.gloss);
         gl.uniform1f(u.uBumpiness, spec.bump ?? 0.85);
         gl.uniform1f(u.uGlow, spec.glow ?? 1);
+        gl.uniform1f(u.uGlowKind, spec.glowKind || 0);
         gl.uniform1f(u.uSat, this.look.sat * (spec.vivid || 1));
         gl.uniform2f(u.uPuff, 0, spec.ball || 0.3);
         gl.uniform3fv(u.uRoot, model.roots);
@@ -2748,9 +3076,9 @@
           this._pose(u, f, spec);
           if (spec.mode === MODE.MERMAID) gl.uniform1f(u.uFade, 1 - (f.puff || 0));      // she comes and goes softly
           if (spec.ball) gl.uniform2f(u.uPuff, f.puff || 0, spec.ball);
-          if (spec.glint) gl.uniform1f(u.uGloss, spec.gloss * (1 + spec.glint * (f.frenzy || 0) * (0.5 + 0.5 * Math.sin(this.time * 9 + f.id * 2.4))));
+          if (spec.glint && !spec.ball) gl.uniform1f(u.uGloss, spec.gloss * (1 + spec.glint * (f.frenzy || 0) * (0.5 + 0.5 * Math.sin(this.time * 9 + f.id * 2.4))));
           gl.depthRange(1 - (slab + 1) / DEPTH_SLABS, 1 - slab / DEPTH_SLABS);
-          if (spec.mode === MODE.MERMAID && f.puff > 0) {      // half dissolved: only her outermost skin may show
+          if ((spec.mode === MODE.MERMAID && f.puff > 0) || spec.mode === MODE.MEDUSA) {      // translucent: only outermost skin may show
             gl.colorMask(false, false, false, false);
             gl.drawElements(gl.TRIANGLES, model.count, model.indexType, 0);
             gl.colorMask(true, true, true, true);
@@ -2936,6 +3264,25 @@
         if (this.plume.length < 1200) this.plume.push({
           x: m.x + (fx * cy - z * sy) * len, y: m.y - (x * sp + y * cp - depth * tilt) * len, seed: n % 997, t0: n * LATTICE,
           z: m.z, r: (0.6 + 1.2 * h(4) ** 2.4) * depthScale(m.z), life: 1.5 + 2.1 * h(5), down: 10 * (h(6) - 0.5) - 14 * Math.cos(waves - beat), vx: -cy * 10 + 12 * (h(7) - 0.5),
+        });
+      }
+    }
+
+    // Soft streams of fine bubbles trail off a swimming polar bear's paddling paws and fur.
+    _bearWake(t, fish) {
+      const bear = fish.find(f => f.sp === "polar_bear");
+      if (!bear || this.plumeClock === null || t < this.plumeClock || t - this.plumeClock > 1) return;
+      const len = ReefRenderer.drawnLength(bear), c = Math.cos(bear.yaw), LATTICE = 1 / 45;
+      for (let n = Math.floor(this.plumeClock / LATTICE) + 1, end = Math.floor(t / LATTICE); n <= end; n++) {
+        const h = k => hash((n % 99991) * 2.53 + k * 14.1);
+        if (h(0) > 0.45 + 0.35 * Math.min(1, bear.effort)) continue;
+        const frontPaw = h(1) < 0.65;
+        const u = frontPaw ? 0.08 + 0.16 * h(2) : -0.38 + 0.14 * h(2);
+        const v = frontPaw ? 0.12 + 0.07 * h(3) : 0.10 + 0.06 * h(3);
+        if (this.plume.length < 1200) this.plume.push({
+          x: bear.x + c * u * len, y: bear.y + v * len, seed: n % 997, t0: n * LATTICE,
+          z: bear.z, r: (0.7 + 1.3 * h(4) ** 2.2) * depthScale(bear.z), life: 1.6 + 2.2 * h(5),
+          down: 10 + 18 * h(6), vx: -c * (18 + 24 * h(7)),
         });
       }
     }

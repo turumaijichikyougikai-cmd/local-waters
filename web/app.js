@@ -136,11 +136,11 @@
     mark("light", meta.lighting);
     mark("habitat", meta.habitat);
     mark("sound", meta.sound);
-    btnFeed.textContent = meta.flow ? "虫流し" : meta.lure || meta.habitat === "ocean" || meta.habitat === "cretaceous" ? "撒き餌" : "餌やり";
+    btnFeed.textContent = meta.flow ? "虫流し" : meta.habitat === "amazon" ? "餌やり" : "撒き餌";
     btnCast.textContent = meta.lure === "aoriika" ? "イカ投入" : "フライ投入";
     btnCast.title = CAST_TITLES[meta.lure] || "この海では釣りをしません";
-    btnCast.hidden = meta.habitat === "cretaceous";     // nobody fishes there: the mosasaur does
-    btnHunt.hidden = !btnCast.hidden;
+    btnCast.hidden = !meta.lure;     // hide cast button on non-angled habitats
+    btnHunt.hidden = meta.habitat !== "cretaceous";
     showCast();
     btnMermaid.classList.toggle("active", !!meta.mermaid);
     btnMermaid.setAttribute("aria-pressed", String(!!meta.mermaid));
@@ -246,6 +246,8 @@
     else if (ev.kind === "water_change") audio.triggerWaterChange();
     else if (ev.kind === "puff") audio.triggerPuff(wx);
     else if (ev.kind === "gulp") audio.triggerDrop(wx);
+    else if (ev.kind === "bait_raid") audio.triggerBaitRaid(wx);
+    else if (ev.kind === "struggle") audio.triggerFightStruggle(wx);
     else if (ev.kind === "mosasaurus_strike") audio.triggerMosasaurusStrike(wx);
     else if (ev.kind === "mosasaurus_prey" && ev.big) audio.triggerRigSplash(wx);
   }
@@ -407,6 +409,10 @@
     return p0 * (2 * k3 - 3 * k2 + 1) + v0 * h * (k3 - 2 * k2 + k) + p1 * (3 * k2 - 2 * k3) + v1 * h * (k3 - k2);
   };
 
+  const LEVEL_SPECIES = new Set(["ammonite", "crystal_jelly", "comb_jelly", "starfish", "crab", "iseebi", "cleaner_shrimp"]);
+  const FLAT_SPECIES = new Set(["hirame", "karei"]);
+  const EEL_SPECIES = new Set(["utsubo", "anago", "unagi"]);
+
   function sceneAt(t, dt) {
     const scene = { time: t, dt, fish: [], foods: [], ripples: [], bursts: [], rig: null, tank: null, game: null };
     if (!meta || !snapshots.length) return scene;
@@ -452,18 +458,27 @@
       if (facing > 0.3) {
         const own = vx - meta.flow * 0.8;        // through the water, not over the ground
         const climb = Math.atan2(-vy, Math.max(meta.flow ? 40 : 24, Math.abs(own) / facing));
-        // A hooked fish is stood on its tail by the line; a mosasaur surges up steeply; an ammonite hangs level.
+        // A hooked fish is stood on its tail by the line; a mosasaur surges up steeply; medusae/benthic stay level; flatfish stay flat.
         const limit = id === kid && A.game?.st === "LANDED" ? 0.16      // held up level, to be looked at
-          : (id === kid && frenzy) || c.sp === "mosasaurus" ? 1.25 : c.sp === "ammonite" ? 0.10 : 0.75;
+          : (id === kid && frenzy) || c.sp === "mosasaurus" ? 1.25
+          : LEVEL_SPECIES.has(c.sp) ? 0.10
+          : FLAT_SPECIES.has(c.sp) ? 0.20
+          : c.sp === "polar_bear" ? 0.24
+          : EEL_SPECIES.has(c.sp) ? 0.55 : 0.75;
         m.pitch += (Math.max(-limit, Math.min(limit, climb)) * 0.9 - m.pitch) * (1 - Math.exp(-dt / 0.14));
       }
-      m.frenzy += ((id === kid ? frenzy : c.sp === "piranha" ? wild : c.sp === "mosasaurus" ? RAGE[A.hunt?.st] || 0 : 0) - m.frenzy) * (1 - Math.exp(-dt / 0.18));
+      const puff = mix(a[9] || 0, b[9] || 0, k);
+      const wantFrenzy = id === kid ? frenzy
+        : c.sp === "piranha" ? wild
+        : c.sp === "mosasaurus" ? RAGE[A.hunt?.st] || 0
+        : c.sp === "sardine" ? puff : 0;
+      m.frenzy += (wantFrenzy - m.frenzy) * (1 - Math.exp(-dt / 0.18));
       // Once a fish that wants the lure has come forward, no rock hides it any more.
       m.clear += ((id === kid && a[3] > 0.80 ? 0.4 : 0) - m.clear) * (1 - Math.exp(-dt / 0.25));
       scene.fish.push({
         id, sp: c.sp, size: c.sz, x, y, z: mix(a[3], b[3], k),
         phase, bend: mix(a[7], b[7], k), yaw, pitch: m.pitch, effort: m.effort, frenzy: m.frenzy,
-        puff: mix(a[9] || 0, b[9] || 0, k), clear: m.clear,
+        puff, clear: m.clear,
       });
     }
     for (const [id, p] of A.f) {
@@ -514,6 +529,7 @@
     if (snapshots[snapshots.length - 1]?.game) for (const key of ["aoriika", "streamer_fly"]) renderer.ensureSprite(key);   // the player's tackle where nobody else fishes
     renderer.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2));
     const scene = sceneAt(clock.time(dt), dt);
+    if (meta) audio.updateScene(scene, meta);
     if (IOS && meta) aimCamera(scene, dt);
     scene.bursts = dueMoments(scene.time);
     renderer.draw(scene);
@@ -696,11 +712,14 @@
     else send({ action: "feed", ...at });
     if (audio.enabled) audio.triggerDrop(at.wx);
   }
-  // A tap on a puffer frightens it; everywhere else it drops food.
+  // A tap on any puffer or harisenbon frightens it; everywhere else it drops food.
   function touch(sx, sy) {
-    if (meta?.habitat === "amazon" && snapshots.length) {
+    if (snapshots.length) {
       const { wx, wy } = toWorld(sx, sy);
-      const hit = sceneAt(clock.time(0), 0.001).fish.find(f => f.sp === "puffer" && Math.hypot(f.x - wx, (f.y - wy) * 1.4) < f.size * 0.75);
+      const hit = sceneAt(clock.time(0), 0.001).fish.find(f =>
+        (f.sp === "puffer" || f.sp === "harisenbon")
+        && Math.hypot(f.x - wx, (f.y - wy) * 1.4) < f.size * 0.75
+      );
       if (hit) return send({ type: "puff", x: hit.x, y: hit.y });
     }
     feed(sx, sy);
@@ -715,7 +734,7 @@
   function forwardTap(e) {
     if (!meta || !e.isPrimary) return;
     const { wx, wy } = toWorld(e.clientX, e.clientY), v = meta.screens[SCREEN];
-    const puffer = meta.habitat === "amazon" && !!snapshots.length && sceneAt(clock.time(0), 0.001).fish.find(f => f.sp === "puffer" && Math.hypot(f.x - wx, (f.y - wy) * 1.4) < Math.max(70, f.size * 0.75));
+    const puffer = !!snapshots.length && sceneAt(clock.time(0), 0.001).fish.find(f => (f.sp === "puffer" || f.sp === "harisenbon") && Math.hypot(f.x - wx, (f.y - wy) * 1.4) < Math.max(70, f.size * 0.75));
     tell({ type: "canvas_tap", nx: (wx - v.x) / v.w, ny: (wy - v.y) / v.h, wx: puffer ? puffer.x : wx, wy: puffer ? puffer.y : wy, puffer: !!puffer });
   }
   $("stage").addEventListener("pointerdown", e => { if (IOS) forwardTap(e); else touch(e.clientX, e.clientY); });

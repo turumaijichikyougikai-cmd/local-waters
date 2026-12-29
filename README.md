@@ -1,71 +1,62 @@
-# Local Waters v3.0 — みんなで地元の水中世界を作ろう（実寸スケール × 真の3D遠近法 × AI地形遮蔽）
+# Local Waters v4.0 — みんなで地元の水中世界を作ろう（12の世界 × 全69種フル3D × 生シーン連動ハイドロフォン音響）
 
-**あなたの Mac（1台〜3台連結）や iPhone を、全36種フル360° 3Dモデルが実寸スケールと本物の遠近感で岩・珊瑚アーチ・洞窟の奥まで泳ぎ抜ける水中リアルワールドに変えるオープンソース・プロジェクト。**
+**あなたの Mac（1台〜3台連結）や iPhone を、全69種フル360° PBR 3Dモデルと12の水中環境・12モードのハイドロフォン級・生シーン連動サラウンド音響が織りなす水中リアルワールドに変えるオープンソース・プロジェクト。**
 
-![iPhone 3D Fishing Game — Cast, Bite, Tension Fight, Trophy Catch & Catch Encyclopedia](docs/images/v21_iphone_fishing.jpg)
+![Local Waters v4.0 — Giant Kelp Forest with 3D Mermaid, Salmon & 12-World Liquid Glass Controller](docs/images/v40_dock_12.jpg)
 
-依存ライブラリ一切なしの **C++20 サーバー（60Hz 物理・群泳・水質・釣り）** と **ネイティブ WebGL2 3D GLB レンダラー（GPU 脊椎・翼・4ヒレ変形＋水中光学＋透過ヒレシェーダー）**、さらに **3台物理サラウンド音響** と **上部 macOS Liquid Glass コントローラー** を搭載。
+依存ライブラリ一切なしの **C++20 サーバー（60Hz 物理・イワシ玉渦・水質・釣り）** と **ネイティブ WebGL2 3D GLB レンダラー（全69種 GPU 骨格変形＋36背景 AI 地形深度マップ遮蔽＋透過ヒレ・発光シェーダー）**、さらに **12モード生シーン連動ハイドロフォン音響** と **上部 macOS Liquid Glass コントローラー** を搭載。
 
-> **Open-source community project (MIT):** Build and share full-3D underwater worlds from your own local rivers, rocky shores, coral reefs, tropical biotopes, and prehistoric seas — running on a single Mac or synchronized seamlessly across multiple Macs over LAN at up to 120fps.
+> **Open-source community project (MIT):** Build and share full-3D underwater worlds from your own local rivers, mangrove estuaries, rocky shores, kelp forests, coral reefs, nocturnal seas, hydrothermal vents, polar ice leads, and prehistoric oceans — running on a single Mac or synchronized seamlessly across multiple Macs over LAN at up to 120fps.
 
-![All-3D Hero Front Turns — Kue, Manta, Squid, Sea Turtle, Itou, Ammonite, Moorish Idol, Clownfish](docs/images/v2_turntable_heroes.jpg)
-![3D Giants — Orca, Mosasaurus, Archelon Front Turns](docs/images/v2_turntable_giants.jpg)
-
----
-
-## v3.0.0 の大進化 — 真の水中リアルワールド（Scale × Perspective × Terrain Occlusion）
-
-- **全21背景の AI 3D 地形深度マップ遮蔽（`web/assets/depth/`）**: `Depth-Anything-V2-Large` で全7水辺×3画面の岩・珊瑚アーチ・倒木・洞窟壁・水草の深度マップを生成し、WebGL2 フラグメントシェーダーでピクセル単位の前後判定＋ソフトエッジ遮蔽を実装。魚・ウミガメ・人魚姫・クエが **珊瑚アーチの穴をくぐり抜け、苔岩や洞窟壁の裏側へ回り込んで現れる** 本物の立体空間を実現しました。
-  ![3D Mermaid swimming through the coral arch with real terrain occlusion](docs/images/v30_reef_occlusion.jpg)
-- **実寸スケールの物理統一**: 水辺ごとの現実画角（白亜紀 22m / 大洋 26m / 珊瑚礁 7.5m / 荒磯 6.5m / 渓流 5m）に合わせて体長を再設計。**モササウルス 16m vs 人魚姫 2.2m（約5.8倍）**、**シロナガスクジラ 27m vs 人魚姫 2.2m（約8.5倍）** の圧巻の映画スケール比を再現。
-  ![Real-world scale — 16m Mosasaurus towering over 2.2m Mermaid](docs/images/v30_cretaceous_scale.jpg)
-  ![Real-world scale — 27m Blue Whale, 8m Orca and 2.2m Mermaid](docs/images/v30_ocean_scale.jpg)
-- **約3.8倍の真の3D遠近法＆視差速度＆深海青霧**: 奥行き `z` に応じて `0.34×〜1.28×` の透視縮小・距離連動の Beer-Lambert 水中色吸収・遠景の水平線収束・遠景ほどゆっくり泳ぐ視差速度を統合（Retina DPR 2 で GPU 中央値 **1.3〜1.7ms**、`gl.getError() === 0`）。
-  ![Depth perspective from z=0.28 far misty to z=0.96 near lens](docs/images/v30_depth_perspective.jpg)
-
-## v2.2.0 / v2.0.0 の主な進化
-
-- **映画バイオメカニクス準拠・最高精度 3D 人魚姫（`mermaid.glb`・34,966ポリゴン・2K PBR）**: 『アバター：ウェイ・オブ・ウォーター』＆実写版『リトル・マーメイド』のフリーダイバー・モノフィン波動を再現したドルフィンキック進行波、水平クジラ型尾びれのハイドロフォイルしなり、両腕の無重力バレエ、浮遊ヘア波動、皮膚サブサーフェス散乱×真珠虹色ウロコ2層シェーダー。上部 Liquid Glass バーの **`人魚` ボタン / `N` キー** で全7水辺どこでも出し入れ可能（約1.3秒フェード、`ocean` / `reef` は初期 ON）。
-  ![3D Mermaid swimming with Blue Whale and Dolphins](docs/images/v22_mermaid_ocean.jpg)
-  ![3D Mermaid 5-angle Front Turn Turntable](docs/images/v22_mermaid_turntable.jpg)
-- **全36遊泳種をフル360° PBR 3Dモデル（`.glb`）化**: 正面ターン（`yaw ≈ ±90°`）でも紙のように潰れず、奥行きバッファによる自然な立体前後関係・透過ヒレ光沢・コースティクス投影を ~2.5ms/frame で描画。
-- **系統別の GPU 骨格変形シェーダー**: 硬骨魚（脊椎波動）／マンタ（翼波動）／ウミガメ＆アーケロン（表面距離ヒレ分離＋水中飛行）／首長竜（4ヒレ飛行＋長頸うねり）／クジラ＆シャチ（上下尾びれ波動）／アオリイカ＆アンモナイト（外套膜ジェット＋3D触手）／フグ（クリックで3D球体膨張）。
-- **7つの水辺フィールド**（熱帯魚水質育成・大洋巨鯨・白亜紀の海を追加）。
-- **3台物理空間サラウンド音響**: 左・中央・右縦モニターそれぞれが役割別音響＋世界X座標距離減衰で鳴動。
-- **上部 macOS Liquid Glass コントローラー**: 画面上端配置で macOS Dock と完全非干渉。
+![Iriomote Mangrove Estuary — 3D Barramundi, Chinu, Bora, Puffer & Mangrove Crabs](docs/images/v40_mangrove_roots.jpg)
+![Giant Kelp Forest Cathedral — 3D Mermaid Princess, Salmon, Seals & Sardines](docs/images/v40_kelp_forest.jpg)
 
 ---
 
-## 収録フィールド（7 Built-in 3D Habitats）
+## v4.0.0 の大進化 — 12の3D水中世界 × 全69種 × 12モード生シーン連動ハイドロフォン音響
 
-### 1. 月山・新潟源流 — ブナ原生林の雪代渓流 & ドライフライ (`genryu`)
-![Gassan-Niigata Headwater Stream](docs/images/genryu_panorama.jpg)
-- 3D イワナ・ヤマメ・ニジマス・カジカ（上流定位・流れる水面と滝の白泡・ドライフライのライズ演出）
+- **全12フィールド＆36背景 AI 3D 地形深度マップ（`web/assets/depth/`）**: 既存9水辺に加え、新たに **西表島・紅樹林マングローブ汽水域（`mangrove`）**、**巨大ケルプ海中林（`kelp`）**、**深海1,500m 熱水噴出孔（`trench`）** を追加。`Depth-Anything-V2-Large` で全36枚の深度マップを校正し、気根・巨木ケルプ・珊瑚アーチ・黒煙突の裏側まで3D生物が回り込む本物の空間遮蔽を実現。
+  ![Arctic Sea Ice — 3D Polar Bear, Narwhals, Spotted Seals & Sardines](docs/images/v40_arctic_ice.jpg)
+  ![1500m Deep Hydrothermal Vent Trench — Comb Jellies, Crystal Jellies, Anglerfish & Sawsharks](docs/images/v40_trench_vents.jpg)
+- **全69種フル360° PBR 3Dモデル（`web/assets/models/*.glb`）**:
+  - **北極・巨鯨・サメ類**: ホッキョクグマ（犬かき四足波動）、イッカク、ゴマフアザラシ、ジンベエザメ、アカシュモクザメ、ネコザメ、ノコギリザメ。
+  - **サケ・マス完全揃い踏み**: ベニザケ、シロザケ、サクラマス、カワマス、ブラウントラウト（既存のイワナ・ヤマメ・ニジマス・アメマス・イトウに合流）。
+  - **発光生物＆イワシ玉（3Dトロイダル渦）**: オワンクラゲ、カブトクラゲ（櫛板回折レインボー）、ホタルイカ、チョウチンアンコウ、捕食者突入で空洞割れ＆銀鱗フラッシュする68匹イワシ玉。
+  - **日本の沿岸・底生＆キャラ強種**: スズキ、チヌ、ボラ、ベラ、シロギス、ヒラメ、マコガレイ、イセエビ、アカシマシラヒゲエビ、イワガニ/ノコギリガザミ、ヒトデ、ウツボ、マアナゴ、ニホンウナギ、ハナミノカサゴ、ハリセンボン（クリック＆接近で3D棘膨張）。
+  ![Bioluminescent Night Sea — Comb Jellies, Crystal Jellies, Anglerfish, Mermaid & Sawshark](docs/images/v40_night_baitball.jpg)
+  ![Pelagic Ocean — 27m Blue Whale, Orcas, Hammerheads & 2.2m Mermaid](docs/images/v40_ocean_whaleshark.jpg)
+  ![Coral Reef — 3D Mermaid, Manta, Sea Turtles, Lionfish & Inflated Harisenbon](docs/images/v40_reef_harisenbon.jpg)
+- **12モード生シーン連動ハイドロフォン音響（`web/audio.js`）**:
+  - **12の生息地別・物理合成サウンド**: `渓流` / `湿原` / `紅樹` / `荒磯` / `昆布` / `珊瑚` / `巨鯨` / `太古` / `夜海` / `熱水` / `流氷` / `水琴`。
+  - **物理音響モデリング**: マルチタップ初期反射付き水中コンボルバー、非対称砕波＋岩窟ブローホール低鳴＋小石引き波、石窟/気根のゴボゴボ共鳴、分散型流氷うなり（`420Hz → 48Hz`）、ブラックスモーカー熱水噴流＆地殻低鳴、シロナガス超低周波パルス（`18–54Hz`）、タンチョウ/カワセミ/アカショウビン遠鳴き。
+  - **16Hz 生シーン連動テレメトリ**: 巨体の通過ウェイブ（画面近接・尾ビレ周期・パン連動）、イワシ玉の銀鱗フラッター＆捕食突入ショックウェーブ（`bait_raid`）、ホッキョクグマ掻水シンクロ、実座標のクジラ/シャチ/イルカ/イッカク/アザラシ定位、照明（昼/夕凪/深海/発光）ごとの音響フィルタ＆発光結晶ピン、熱帯水槽のエアON/OFF・ピラニア狂乱連動、釣りファイト中の糸鳴り共振。
+- **上部 macOS Liquid Glass コントローラー（12水辺＋12音響）**: `1080px–2056px` の全幅で2段・はみ出し `0px` を実測検証済み（48通り WebGL2 `gl.getError() === 0`、12音モード `OfflineAudioContext` RMS・NaN 0）。
 
-### 2. 北海道・釧路湿原 — 倒木とバイカモの清流 & 幻のイトウ (`kushiro`)
-![Hokkaido Kushiro Marshland](docs/images/kushiro_panorama.jpg)
-- 3D 巨大イトウ・アメマス・ニジマス・ヤマメ・カジカ（バイカモの揺れ・ストリーマー追尾ファイト）
+## v3.0.0 〜 v2.0.0 の主な基盤
 
-### 3. 日本の荒磯・石垣場 — 黒潮の磯 & クエ×生きイカ泳がせ釣り (`iso`)
-![Japanese Rocky Shore & 3D Kue](docs/images/v2_iso_picard.jpg)
-- 3D 巨大クエ・イシダイ・イシガキダイ・グレ群・ヒラマサ・カサゴ・アオリイカ（生きアオリイカ投入→岩穴からクエ急襲）
+- **実寸スケールの物理統一**: モササウルス16m vs 人魚姫2.2m（約5.8倍）、シロナガスクジラ27m vs 人魚姫2.2m（約8.5倍）。
+- **約3.8倍の真の3D遠近法＆視差速度＆深海青霧**: `z ∈ [0.22, 1.02]` の透視縮小・距離連動 Beer-Lambert 色吸収。
+- **映画バイオメカニクス準拠・最高精度 3D 人魚姫（`mermaid.glb`・34,966ポリゴン）**: 上部バーの **`人魚` / `N` キー** で全12水辺に出し入れ可能。
+- **iPhone ネイティブ3D釣りゲーム（`ios/LocalWaters/`）**: `AQUARIUM_EMBEDDED` C++20 エンジン内蔵＋Codex Cloud Live Preview（12水辺型定義対応）。
 
-### 4. 南国サンゴ礁 — 3Dマンタ・アオウミガメ・熱帯魚 (`reef`)
-![3D Coral Reef with Mantas and Sea Turtle](docs/images/v2_reef_3d.jpg)
-- 3D マンタ・アオウミガメ・ナンヨウハギ・カクレクマノミ・ツノダシ・タテジマキンチャクダイ・ギンガメアジ群
+---
 
-### 5. アマゾン水草・熱帯魚育成水槽 (`amazon`)
-![3D Tropical Fish Raising Tank](docs/images/v2_amazon_3d.jpg)
-- 3D アジアアロワナ・ピラルクー・ピラニア群・バラマンディ・フグ
-- 永続化される水質シミュレーション（水温 / pH / 亜硝酸 NO₂ / 溶存酸素 O₂ / 透明度 / 濾過状態）、4種の餌やり、水換えバブルサージ、ピラニア捕食狂乱、フグのクリック膨張、育成カルテ（`K` キー）
+## 収録フィールド（12 Built-in 3D Habitats）
 
-### 6. 大洋巨鯨 — 3Dシロナガスクジラ・オルカ・バンドウイルカ (`ocean`)
-![3D Pelagic Ocean Blue Whale](docs/images/v2_ocean_3d.jpg)
-- 3D シロナガスクジラ・シャチ（オルカ）・バンドウイルカが陽光カーテンの中を上下尾びれ波動で回遊
-
-### 7. 白亜紀の海 — 3Dモササウルス・アーケロン・首長竜 (`cretaceous`)
-![3D Cretaceous Prehistoric Sea](docs/images/v2_cretaceous_3d.jpg)
-- 3D モササウルス・アーケロン・エラスモサウルス・クロノサウルス・イクチオサウルス・アンモナイト・シファクティヌス（`I` キーでモササウルス水面急襲）
+| キー | 名称 | 主な3D生物・特徴 | 既定サウンド |
+| --- | --- | --- | --- |
+| `genryu` | 源流 | イワナ・ヤマメ・ニジマス・カワマス・サクラマス・ブラウントラウト・ウナギ・カジカ／ドライフライ | `keiryu`（渓流） |
+| `kushiro` | 釧路 | 巨大イトウ・ベニザケ・シロザケ・アメマス・サクラマス・ブラウントラウト・ウナギ／ストリーマー | `shitsugen`（湿原） |
+| `mangrove` | 紅樹林 | アカメ（バラマンディ）・ヒラスズキ・チヌ・ボラ・オオウナギ・汽水イワシ群・オキナワフグ・ノコギリガザミ・テナガエビ | `mangrove`（紅樹） |
+| `iso` | 荒磯 | クエ×生きイカ泳がせ釣り・スズキ・チヌ・ボラ・ヒラメ・マコガレイ・ベラ・シロギス・イセエビ・イワガニ・ヒトデ・ウツボ・アナゴ・ネコザメ・ノコギリザメ・ハリセンボン・ミノカサゴ（全24種） | `coral`（荒磯） |
+| `kelp` | 昆布森 | ゴマフアザラシ・人魚姫・マイワシ玉・スズキ・ベニザケ・シロザケ・サクラマス・ネコザメ・カサゴ・マコガレイ・ハリセンボン・イセエビ・カニ・ヒトデ | `kelp`（昆布） |
+| `reef` | 珊瑚 | マンタ・アオウミガメ・人魚姫・ジンベエザメ・アカシュモクザメ・ハリセンボン・ハナミノカサゴ・ウツボ・アカシマシラヒゲエビ・ヒトデ・熱帯魚群 | `churaumi`（珊瑚） |
+| `amazon` | 熱帯 | 水質育成シム（アロワナ・ピラルク・ピラニア群・バラマンディ・ミドリフグ・育成カルテ `K` キー） | `churaumi`（珊瑚） |
+| `ocean` | 巨鯨 | シロナガスクジラ・ジンベエザメ・シャチ・アカシュモクザメ・バンドウイルカ・人魚姫・ギンガメアジ | `whale`（巨鯨） |
+| `cretaceous` | 白亜紀 | モササウルス急襲（`I` キー）・エラスモサウルス・クロノサウルス・アルケロン・イクチオサウルス・アンモナイト・シファクティヌス | `primeval`（太古） |
+| `night` | 夜の海 | 68匹マイワシ玉・ホタルイカ・オワンクラゲ・カブトクラゲ・チョウチンアンコウ・スズキ・ヒラメ・イセエビ・ノコギリザメ・マアナゴ・ミノカサゴ・人魚姫 | `ambient`（夜海） |
+| `trench` | 熱水 | 深海1500mブラックスモーカー・チョウチンアンコウ・深海発光イカ・クシクラゲ・オワンクラゲ・ノコギリザメ・シンカイアナゴ・熱水蟹・噴出孔エビ・深海ヒトデ | `trench`（熱水） |
+| `arctic` | 北極 | ホッキョクグマ・イッカク・ゴマフアザラシ・北極イワシ群（海氷下シーリング光） | `arctic`（流氷） |
 
 ---
 
@@ -116,12 +107,12 @@ open LocalWaters.xcodeproj
 
 | 操作 / キー | 機能 |
 | --- | --- |
-| **画面クリック / `F`** | 撒き餌（熱帯育成ではフグをクリックで3D膨張）— 隣の Mac の魚まで集まります |
-| **`I` キー** | フライ投入（源流・釧路）／生きイカ投入（荒磯）／モササウルス急襲（白亜紀） |
+| **画面クリック / `F`** | 撒き餌（`puffer` / `harisenbon` はクリックで3D膨張）— 隣の Mac の魚まで集まります |
+| **`I` キー** | フライ投入（源流・釧路・紅樹林）／生きイカ投入（荒磯）／モササウルス急襲（白亜紀） |
 | **`K` キー** | 育成カルテ開閉（熱帯魚育成モードの水質・水温ヒーター・水換え・成長記録） |
-| **水辺切替** | `源流` / `釧路` / `荒磯` / `珊瑚` / `熱帯育成` / `大洋巨鯨` / `白亜紀` を全機一斉切替 |
-| **照明切替** | `陽光` / `夕凪` / `深海` / `発光` |
-| **6種の空間サウンド** | `渓流` / `珊瑚波` / `美ら海` / `深海鯨` / `水琴窟` / `癒音`（3ch 物理サラウンド合成） |
+| **12水辺切替** | `源流` / `釧路` / `紅樹林` / `荒磯` / `昆布森` / `珊瑚` / `熱帯` / `巨鯨` / `白亜紀` / `夜の海` / `熱水` / `北極` |
+| **照明切替** | `陽光` / `夕凪` / `深海` / `発光`（音場フィルタと発光生物演出もリアルタイム連動） |
+| **12種の生シーン連動サウンド** | `渓流` / `湿原` / `紅樹` / `荒磯` / `昆布` / `珊瑚` / `巨鯨` / `太古` / `夜海` / `熱水` / `流氷` / `水琴` |
 | **`M`** | この Mac の音を入 / 切 |
 | **`固定` / `Esc`** | 最前面ピン留めトグル / 終了 |
 
@@ -129,10 +120,11 @@ open LocalWaters.xcodeproj
 
 ## 技術アーキテクチャ（Architecture）
 
-- **`src/aquarium_server.cpp`** — 依存ゼロの C++20 サーバー（60Hz 3D Boids・水流定位・釣り＆水質育成ステートマシン・30Hz SSE 同期・`model/gltf-binary` 配信、CPU 約 0.5% / RAM 約 15MB）
-- **`web/renderer.js`** — 依存ゼロ WebGL2 バイナリ glTF 2.0 (`.glb`) パーサー＋全35種 3D GPU 骨格変形・表面距離ヒレ分離・頂点厚み透過光・水中コースティクス＆水流シェーダー・同種バッチ描画（~2ms/frame）
-- **`web/audio.js`** — Web Audio API 100% プロシージャル合成による 6 モード環境音＋3台役割別サラウンド＆世界座標距離減衰
-- **`web/assets/models/*.glb`** — 全35種フル360° PBR 3D モデル（正規化済み非圧縮 glTF 2.0）
+- **`src/aquarium_server.cpp`** — 依存ゼロの C++20 サーバー（12生息地・69種・62釣魚テーブル・60Hz 3D Boids＆イワシ玉トロイダル渦＆捕食突入 `bait_raid`・底生クロール＆ヒラメ伏撃・ハリセンボン自動膨張・30Hz SSE 同期）
+- **`web/renderer.js`** — 依存ゼロ WebGL2 バイナリ glTF 2.0 (`.glb`) パーサー＋全69種 3D GPU 骨格変形（`FLATFISH`/`BENTHIC`/`MEDUSA`/`ANGUILLIFORM`/`QUADRUPED` 対応）・36背景 AI 地形深度マップ遮蔽・発光＆櫛板回折シェーダー
+- **`web/audio.js`** — Web Audio API 100% プロシージャル合成による **12モード・ハイドロフォン級音響エンジン**＋16Hz 生シーン連動テレメトリ（巨体ウェイブ・イワシ玉揺れ・糸鳴り・流氷うなり・熱水噴流・実座標定位）
+- **`web/assets/models/*.glb`** — 全69種フル360° PBR 3D モデル（正規化済み glTF 2.0）
+- **`web/assets/depth/*.png`** — 全36背景 AI 地形深度マップ（`Depth-Anything-V2-Large`）
 - **`macos/AquariumApp.swift`** — ボーダーレス全画面 `WKWebView` ビューア
 - **`tools/`** — 透過魚抽出＆3画面水中背景 LAB 色合わせツール
 
