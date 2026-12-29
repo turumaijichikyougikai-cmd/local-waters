@@ -8,7 +8,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "4.0.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
     CLANG_CXX_LANGUAGE_STANDARD: c++20
     CLANG_CXX_LIBRARY: libc++
     CLANG_ENABLE_OBJC_ARC: YES
@@ -39,7 +39,7 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: Local Waters
+        CFBundleDisplayName: 地元水槽
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: ja
