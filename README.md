@@ -1,6 +1,6 @@
-# Local Waters v2.2 — みんなで地元の水中世界を作ろう（macOS 3画面連結 + iPhone 3D釣りゲーム）
+# Local Waters v3.0 — みんなで地元の水中世界を作ろう（実寸スケール × 真の3D遠近法 × AI地形遮蔽）
 
-**あなたの Mac（1台〜3台連結）や iPhone を、全36種フル360° 3Dモデル（実在生物型3D人魚姫を含む）のリアルタイム水中世界＆本格釣りゲームに変えるオープンソース・プロジェクト。**
+**あなたの Mac（1台〜3台連結）や iPhone を、全36種フル360° 3Dモデルが実寸スケールと本物の遠近感で岩・珊瑚アーチ・洞窟の奥まで泳ぎ抜ける水中リアルワールドに変えるオープンソース・プロジェクト。**
 
 ![iPhone 3D Fishing Game — Cast, Bite, Tension Fight, Trophy Catch & Catch Encyclopedia](docs/images/v21_iphone_fishing.jpg)
 
@@ -12,6 +12,16 @@
 ![3D Giants — Orca, Mosasaurus, Archelon Front Turns](docs/images/v2_turntable_giants.jpg)
 
 ---
+
+## v3.0.0 の大進化 — 真の水中リアルワールド（Scale × Perspective × Terrain Occlusion）
+
+- **全21背景の AI 3D 地形深度マップ遮蔽（`web/assets/depth/`）**: `Depth-Anything-V2-Large` で全7水辺×3画面の岩・珊瑚アーチ・倒木・洞窟壁・水草の深度マップを生成し、WebGL2 フラグメントシェーダーでピクセル単位の前後判定＋ソフトエッジ遮蔽を実装。魚・ウミガメ・人魚姫・クエが **珊瑚アーチの穴をくぐり抜け、苔岩や洞窟壁の裏側へ回り込んで現れる** 本物の立体空間を実現しました。
+  ![3D Mermaid swimming through the coral arch with real terrain occlusion](docs/images/v30_reef_occlusion.jpg)
+- **実寸スケールの物理統一**: 水辺ごとの現実画角（白亜紀 22m / 大洋 26m / 珊瑚礁 7.5m / 荒磯 6.5m / 渓流 5m）に合わせて体長を再設計。**モササウルス 16m vs 人魚姫 2.2m（約5.8倍）**、**シロナガスクジラ 27m vs 人魚姫 2.2m（約8.5倍）** の圧巻の映画スケール比を再現。
+  ![Real-world scale — 16m Mosasaurus towering over 2.2m Mermaid](docs/images/v30_cretaceous_scale.jpg)
+  ![Real-world scale — 27m Blue Whale, 8m Orca and 2.2m Mermaid](docs/images/v30_ocean_scale.jpg)
+- **約3.8倍の真の3D遠近法＆視差速度＆深海青霧**: 奥行き `z` に応じて `0.34×〜1.28×` の透視縮小・距離連動の Beer-Lambert 水中色吸収・遠景の水平線収束・遠景ほどゆっくり泳ぐ視差速度を統合（Retina DPR 2 で GPU 中央値 **1.3〜1.7ms**、`gl.getError() === 0`）。
+  ![Depth perspective from z=0.28 far misty to z=0.96 near lens](docs/images/v30_depth_perspective.jpg)
 
 ## v2.2.0 / v2.0.0 の主な進化
 

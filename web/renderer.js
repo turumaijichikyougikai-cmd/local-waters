@@ -17,6 +17,7 @@
 
   // thick: half body width / length.  amp: head and tail sweep, waves along the body, envelope power.
   // pec: pectoral fin root u, v, radius, flutter.  gloss: wet-scale highlight.  beat: cruising tail-beat Hz.
+  // perch: lies on the rocks, so the stone it rests on is allowed to be this much nearer without hiding it.
   const SPECIES = {
     manta:         { mode: 1, thick: 0.050, amp: [0.000, 0.05, 3.2, 2.6], pec: [0, 0, 0.1, 0],            gloss: 0.30, beat: 0.25 },
     sea_turtle:    { mode: 2, thick: 0.150, amp: [0.000, 0.00, 1.0, 1.0], pec: [0, 0, 0.1, 0],            gloss: 0.22, beat: 0.35 },
@@ -31,7 +32,7 @@
     ishigakidai:   { mode: 0, thick: 0.086, amp: [0.008, 0.11, 4.9, 2.3], pec: [0.68, 0.64, 0.12, 0.036], gloss: 0.38, beat: 1.15 },
     gure:          { mode: 0, thick: 0.098, amp: [0.011, 0.12, 5.1, 2.1], pec: [0.72, 0.58, 0.12, 0.030], gloss: 0.26, beat: 2.00 },
     hiramasa:      { mode: 0, thick: 0.092, amp: [0.008, 0.13, 5.8, 3.0], pec: [0.72, 0.56, 0.08, 0.010], gloss: 0.95, beat: 1.90 },
-    kasago:        { mode: 0, thick: 0.125, amp: [0.004, 0.06, 4.6, 2.6], pec: [0.62, 0.62, 0.15, 0.065], gloss: 0.14, beat: 0.95 },
+    kasago:        { mode: 0, perch: 0.12, thick: 0.125, amp: [0.004, 0.06, 4.6, 2.6], pec: [0.62, 0.62, 0.15, 0.065], gloss: 0.14, beat: 0.95 },
     // pec for the squid: where the arms begin (from the mantle tip), arm sway, fin ripple, unused
     aoriika:       { mode: 4, thick: 0.062, amp: [0.000, 0.02, 3.0, 2.0], pec: [0.56, 0.055, 0.020, 0],   gloss: 0.62, beat: 0.80 },
     // Mountain stream and marshland river
@@ -40,7 +41,7 @@
     rainbow_trout: { mode: 0, thick: 0.098, amp: [0.010, 0.13, 5.5, 2.2], pec: [0.71, 0.66, 0.10, 0.026], gloss: 0.66, beat: 1.70 },
     amemasu:       { mode: 0, thick: 0.098, amp: [0.012, 0.13, 5.4, 2.1], pec: [0.70, 0.66, 0.10, 0.034], gloss: 0.48, beat: 1.20 },
     itou:          { mode: 0, thick: 0.092, amp: [0.008, 0.12, 5.8, 2.3], pec: [0.75, 0.66, 0.08, 0.026], gloss: 0.42, beat: 0.50 },
-    kajika:        { mode: 0, thick: 0.130, amp: [0.004, 0.06, 4.6, 2.5], pec: [0.62, 0.62, 0.16, 0.070], gloss: 0.12, beat: 0.95 },
+    kajika:        { mode: 0, perch: 0.12, thick: 0.130, amp: [0.004, 0.06, 4.6, 2.5], pec: [0.62, 0.62, 0.16, 0.070], gloss: 0.12, beat: 0.95 },
     // Flies. The streamer borrows the squid's rig: feathers trail from the head and breathe.
     dry_fly:       { mode: 0, thick: 0.060, amp: [0.000, 0.00, 1.0, 1.0], pec: [0, 0, 0.1, 0],            gloss: 0.20, beat: 1.00 },
     streamer_fly:  { mode: 4, thick: 0.045, amp: [0.000, 0.03, 4.0, 1.6], pec: [0.30, 0.060, 0.014, 0],   gloss: 0.34, beat: 1.00 },
@@ -130,6 +131,8 @@
     silver_jack:   { bump: 0.35, gloss: 0.92, vivid: 0.96, bank: 0.26 },
   };
   const BODY_FLOATS = 11;    // per vertex of a 3D body: position, normal, uv, two flippers, thinness
+  // Perspective: how large something at depth z (0.18 far .. 1.05 at the lens) is drawn. The server uses the same formula.
+  const depthScale = z => lerp(0.34, 1.28, Math.min(1, Math.max(0, (z - 0.18) / 0.87)));
   const DEPTH_SLABS = 128;   // each 3D body gets its own slice of the depth buffer, nearer ones in front
 
   const LIGHTING = {
@@ -206,39 +209,48 @@
   // still: file type of the photo.  abyss: no bottom to receive shadows or return light.
   // afloat: the bottom lies too far below its giants for their shadows to reach it.
   // curtain: x range, foot and top of the wall of air bubbles.
+  // depthMap: how assets/depth/<tank>_<screen>.png (0 open water .. 1 nearest rock) translates into the depth z of the
+  // animals: everything below floor is open water, floor lies at z = min, the nearest foreground at z = near.
   const HABITATS = {
     reef: {
+      depthMap: { min: 0.30, near: 0.94, floor: 0.20 },
       tank: "tank", look: {}, horizon: { landscape: 0.655, portrait: 0.705 },
       vents: { spock: [[330, 1180], [640, 1330]], scotty: [[450, 1290], [1010, 1310]], picard: [[560, 1440], [980, 1640]] },
       surf: {}, cave: null, snow: 1, food: "pellet",
     },
     genryu: {
+      depthMap: { min: 0.38, near: 0.94, floor: 0.20 },
       tank: "genryu", look: GENRYU_LOOK, horizon: { landscape: 0.555, portrait: 0.625 },
       vents: { picard: [[850, 1040], [960, 1000]] },
       surf: { spock: [[330, 900, 150]], picard: [[960, 560, 190], [930, 850, 140]] },
       surface: { spock: 640, scotty: 560, picard: 200 }, cave: null, snow: 0.40, food: "insect",
     },
     kushiro: {
+      depthMap: { min: 0.38, near: 0.94, floor: 0.20 },
       tank: "kushiro", look: KUSHIRO_LOOK, horizon: { landscape: 0.545, portrait: 0.600 },
       vents: { scotty: [[930, 1190]] },
       surf: {}, surface: { spock: 560, scotty: 555, picard: 190 }, cave: null, snow: 0.75, food: "insect",
     },
     iso: {
+      depthMap: { min: 0.42, near: 0.94, floor: 0.20 },
       tank: "iso", look: ISO_LOOK, horizon: { landscape: 0.690, portrait: 0.720 },
       vents: { spock: [[770, 1390], [1130, 1420]], scotty: [[840, 1250], [1250, 1300]], picard: [[430, 1580], [1010, 1560]] },
       surf: { spock: [[450, 800, 150]], picard: [[860, 260, 130], [710, 510, 110]] },
       cave: ["picard", 815, 1405, 270, 215], snow: 1, food: "krill",
     },
     amazon: {
+      depthMap: { min: 0.38, near: 0.94, floor: 0.20 },
       tank: "amazon", still: "jpg", look: AMAZON_LOOK, horizon: { landscape: 0.640, portrait: 0.685 },
       vents: {}, surf: { picard: [[800, 330, 150]] }, cave: null, snow: 0.35, food: "pellet",
       curtain: { screen: "picard", x0: 150, x1: 560, foot: 1590, top: 130 },
     },
     ocean: {
+      depthMap: null,
       tank: "ocean", still: "jpg", look: OCEAN_LOOK, horizon: { landscape: 2, portrait: 2 },
       vents: {}, surf: {}, cave: null, snow: 1.25, food: "krill", abyss: true,
     },
     cretaceous: {
+      depthMap: { min: 0.36, near: 0.94, floor: 0.20 },
       tank: "cretaceous", still: "webp", look: CRETACEOUS_LOOK, horizon: { landscape: 0.610, portrait: 0.720 },
       vents: { spock: [[512, 1190], [905, 1330]], scotty: [[245, 1455], [1430, 1440]], picard: [[650, 1500], [760, 1105]] },
       surf: {}, cave: null, snow: 1.1, food: "krill", afloat: true,
@@ -795,6 +807,28 @@
     }
   `;
 
+  // What stands between the viewer and an animal: rock, coral, driftwood and plants of the photo, from its depth map.
+  const TERRAIN = `
+    uniform sampler2D uTerrainDepth, uMask;
+    uniform vec4 uDepthCal;    // depth of the farthest and of the nearest terrain, where the map begins to count, 1 = has a map
+    uniform float uClear;      // 1: always this side of everything (whatever is on the line)
+
+    float terrainAt(vec2 uv, float bias) {
+      // The mirrored water surface looks solid to the depth estimate; the mask of the surface takes it out again.
+      // Its soft lower fringe (below 0.14) reaches over the tops of boulders and must not wear them away.
+      float solid = texture2D(uTerrainDepth, uv, bias).r * (1.0 - smoothstep(0.14, 0.30, texture2D(uMask, uv).r));
+      return solid > uDepthCal.z ? mix(uDepthCal.x, uDepthCal.y, smoothstep(uDepthCal.z, 0.95, solid)) : 0.0;
+    }
+    // x: how much of something at depth z is hidden here.  y: how deep it sits in the shade of a rock close by.
+    vec2 hidden(vec2 world, float z) {
+      if (uDepthCal.w < 0.5) return vec2(0.0);
+      vec2 uv = clamp((world - uView.xy) / uView.zw, 0.001, 0.999) * uCover.xy + uCover.zw;
+      z += uClear;
+      // Narrow, or an animal brushing along a rock would turn to glass; the outline of a rock is soft in the map itself.
+      return vec2(smoothstep(z - 0.005, z + 0.011, terrainAt(uv, 0.0)), smoothstep(z - 0.07, z + 0.10, terrainAt(uv, 3.6)));
+    }
+  `;
+
   // The water around an animal and between it and the viewer, shared by the photographs and the 3D bodies.
   const WATER_COLUMN = `
     uniform sampler2D uTank;
@@ -811,10 +845,13 @@
     }
     vec3 submerge(vec3 c, vec3 water, float far, vec2 world) {
       // Beer-Lambert absorption (red dies first), then in-scattered water light.
-      vec3 scatter = mix(lin(uScatter), water, 0.62);
-      float path = (0.10 + far * 0.95) * uMurk;
+      // The far blue has a colour of its own, whatever stands beside the animal in the picture.
+      vec3 scatter = mix(lin(uScatter), water, 0.62 - 0.34 * far);
+      // Clear water still swallows the far end of the view, so murk counts for less there than up close.
+      float murk = mix(uMurk, 1.0, 0.32);
+      float path = (0.05 + far * 2.10) * murk;
       c *= exp(-vec3(1.05, 0.30, 0.15) * path);
-      float fog = 1.0 - exp(-(0.03 + far * 0.62) * uMurk);
+      float fog = 1.0 - exp(-(0.015 + 1.55 * pow(far, 1.40)) * murk);
       c = mix(c, scatter, fog);
       if (uTurbid.a > 0.0) {
         float haze = uTurbid.a * (0.34 + 0.42 * far);
@@ -830,7 +867,7 @@
     }
   `;
 
-  const FISH_FS = COMMON + CAUSTIC + WATER_COLUMN + `
+  const FISH_FS = COMMON + CAUSTIC + WATER_COLUMN + TERRAIN + `
     varying vec2 vUv;
     varying vec2 vTex;
     varying vec2 vWorld;
@@ -842,7 +879,9 @@
     uniform vec4 uSway, uWebShift;
 
     void main() {
-      float far = clamp((1.05 - uDepth) / 0.60, 0.0, 1.0);
+      float far = clamp((1.02 - uDepth) / 0.82, 0.0, 1.0);
+      vec2 rock = hidden(vWorld, uDepth);
+      if (rock.x > 0.985) discard;
       // Distance softens the photo slightly: scattering blurs, and a crisp edge reads as a sticker.
       vec4 skin = texture2D(uSkin, vTex, far * 1.15 - 0.45);
       if (skin.a < 0.012) discard;
@@ -898,7 +937,8 @@
         c += glow * line * (0.25 + 0.75 * run * run) * uBio * mix(0.62, 0.35, far);
       }
 
-      float alpha = skin.a * mix(0.86, 1.0, smoothstep(0.02, 0.22, body)) * uOpacity;
+      c *= 1.0 - 0.42 * rock.y;
+      float alpha = skin.a * mix(0.86, 1.0, smoothstep(0.02, 0.22, body)) * uOpacity * (1.0 - rock.x);
       OUT = vec4(disp(c) * alpha, alpha);
     }
   `;
@@ -1164,7 +1204,7 @@
     }
   `;
 
-  const BODY_FS = COMMON + CAUSTIC + WATER_COLUMN + `
+  const BODY_FS = COMMON + CAUSTIC + WATER_COLUMN + TERRAIN + `
     varying vec2 vTex;
     varying vec2 vWorld;
     varying vec3 vNormal, vBody;
@@ -1192,7 +1232,7 @@
     }
 
     // Two creatures in one: a woman's skin and hair, and below the waist the tail of something that has always lived here.
-    void princess(float far) {
+    void princess(float far, vec2 rock) {
       vec3 photo = lin(texture2D(uSkin, vTex, far * 0.8 - 0.45).rgb), orm = texture2D(uOrm, vTex).rgb;
       float s = vPlace.x, lum = dot(photo, vec3(0.30, 0.55, 0.15));
       float arm = smoothstep(0.0, 0.05, vLimb.x);
@@ -1269,7 +1309,7 @@
 
       // The water takes red first. Eyes that have adapted to it give a familiar face some of that back.
       c = mix(c, c * vec3(1.30, 1.06, 0.96), flesh * (0.5 + 0.5 * far));
-      c = submerge(c, water, far * mix(0.80, 0.70, flesh), vWorld);
+      c = submerge(c, water, far * mix(0.96, 0.88, flesh), vWorld);
 
       if (uBio > 0.0) {
         c *= 1.0 - (0.30 + 0.28 * scales) * uBio;
@@ -1283,14 +1323,18 @@
         c += (hue * (lace * (0.45 + 0.75 * run * run) + gown * 0.95) + cyan * halo) * slow * uBio * mix(1.0, 0.6, far);
         c += flesh * (albedo * vec3(0.30, 0.42, 0.44) * (0.35 + 0.65 * facing) * 0.55 + cyan * 0.20 * pow(rimward, 2.6)) * uBio;      // her own glow lights her face
       }
-      float alpha = uFade * (1.0 - 0.26 * gauze * (1.0 - rimward));
+      c *= 1.0 - 0.42 * rock.y;
+      float alpha = uFade * (1.0 - 0.26 * gauze * (1.0 - rimward)) * (1.0 - rock.x);
       OUT = vec4(disp(mix(water, c, 0.35 + 0.65 * uFade)) * alpha, alpha);
     }
 
     void main() {
       // A giant seen end-on reaches deep into the water: its far end is veiled more than its near end.
-      float far = clamp((1.05 - uDepth) / 0.60 - vBody.z * uPos.z / 2600.0, 0.0, 1.0);
-      if (uMermaid > 0.5) { princess(far); return; }
+      float far = clamp((1.02 - uDepth) / 0.82 - vBody.z * uPos.z / 2600.0, 0.0, 1.0);
+      // Likewise its near end may already be in front of a rock that still hides the rest.
+      vec2 rock = hidden(vWorld, uDepth + vBody.z * uPos.z / 2200.0);
+      if (rock.x > 0.985) discard;
+      if (uMermaid > 0.5) { princess(far, rock); return; }
       vec3 albedo = lin(texture2D(uSkin, vTex, far * 1.15 - 0.45).rgb);
       vec3 orm = texture2D(uOrm, vTex).rgb;
       float ao = mix(0.35, 1.0, orm.r), rough = clamp(orm.g, 0.12, 0.95);
@@ -1359,7 +1403,8 @@
         vec3 hue = 0.5 + 0.5 * cos(5.0 * body + 2.4 * N.y + 7.0 * vPlace.x - uSway.w + vec3(2.6, 0.6, 5.9));
         c += hue * vec3(0.11, 0.50, 0.70) * film * uBio * mix(0.30, 0.14, far);
       }
-      OUT = vec4(disp(c), 1.0);
+      c *= 1.0 - 0.42 * rock.y;
+      OUT = vec4(disp(c), 1.0) * (1.0 - rock.x);
     }
   `;
 
@@ -1386,6 +1431,7 @@
     varying vec4 vInfo;
     uniform sampler2D uTank;
     uniform vec4 uCover;
+  ` + TERRAIN + `
     uniform vec3 uGrade, uSun, uAmbient;
     uniform float uBio;
     vec3 tank(vec2 world, float bias) {
@@ -1395,7 +1441,11 @@
     void main() {
       float r2 = dot(vCorner, vCorner);
       if (r2 > 1.0) discard;
-      float r = sqrt(r2);
+      float r = sqrt(r2), rock = 0.0;
+      // Shadows and bubbles know their depth. A shadow lies on the ground, which is as deep as its owner.
+      if ((vInfo.x > 2.5 && vInfo.x < 3.5) || (vInfo.x > 0.5 && vInfo.x < 1.5) || (vInfo.x > 6.5 && vInfo.x < 7.5))
+        rock = hidden(vWorld, vInfo.w + (vInfo.x > 2.5 && vInfo.x < 3.5 ? 0.07 : 0.0)).x;
+      if (rock > 0.985) discard;
       vec3 grade = lin(uGrade);
       if (vInfo.x < 0.5) {                     // marine snow
         float soft = exp(-r2 * 3.2) - 0.04;
@@ -1521,6 +1571,7 @@
         float a = (exp(-r2 * 3.0) - 0.05) * vInfo.y * sand;
         OUT = vec4(vec3(0.004, 0.055, 0.090) * a, max(0.0, a));
       }
+      OUT *= 1.0 - rock;
     }
   `;
 
@@ -1638,7 +1689,7 @@
   }
 
   // Tileable field of ripples. R, G: slope.  B: clotted froth.  A: height.
-  const SAMPLERS = new Set(["uTank", "uSkin", "uRelief", "uMask", "uWave", "uOrm", "uBump"]);
+  const SAMPLERS = new Set(["uTank", "uSkin", "uRelief", "uMask", "uWave", "uOrm", "uBump", "uTerrainDepth"]);
   const WAVE_SIZE = 256;
   function waveField() {
     const n = WAVE_SIZE, size = n * n;
@@ -2004,7 +2055,7 @@
       this.meshHeadLast = order(true);
       this.meshTailLast = order(false);
       this.indexCount = GRID_U * GRID_V * 6;
-      this.tankTexture = this.maskTexture = null;
+      this.tankTexture = this.maskTexture = this.terrainTexture = null;
       this.waveTexture = this._dataTexture(waveField(), WAVE_SIZE, WAVE_SIZE, gl.REPEAT);
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND);
@@ -2084,6 +2135,10 @@
       return t;
     }
 
+    static depthMap(habitat, screen) {
+      const h = HABITATS[habitat] || HABITATS.genryu;
+      return h.depthMap ? `assets/depth/${h.tank}_${screen}.png` : null;
+    }
     static still(habitat, screen) {
       const h = HABITATS[habitat] || HABITATS.genryu;
       return `assets/${h.tank}_${screen}.${h.still || "webp"}`;
@@ -2098,9 +2153,15 @@
       this.tankKey = key;
       this.pendingTank = true;
       try {
-        const img = await loadImage(ReefRenderer.still(key, screen));
-        if (this.tankKey !== key) return;      // switched again meanwhile
+        // Photo and depth map change places together; without a map everything simply swims in front of the photo.
+        const map = ReefRenderer.depthMap(key, screen);
+        const [img, terrain] = await Promise.all([
+          loadImage(ReefRenderer.still(key, screen)),
+          map ? loadImage(map).catch(err => { console.warn(err.message); return null; }) : null,
+        ]);
+        if (this.tankKey !== key || this.screen !== screen) return;      // switched again meanwhile
         this.tankImage = img;
+        this.terrainImage = terrain;
         this.habitat = key;
         this.plume.length = 0;
         this._aim(!this.tankTexture);
@@ -2118,6 +2179,9 @@
       if (this.maskTexture) this.gl.deleteTexture(this.maskTexture);
       const mask = sceneryMask(this.tankImage, SCENERY[`${this.habitat}_${this.screen}`]);
       this.maskTexture = this._dataTexture(mask.data, mask.width, mask.height, this.gl.CLAMP_TO_EDGE);
+      if (this.terrainTexture) this.gl.deleteTexture(this.terrainTexture);
+      this.terrainTexture = this.terrainImage ? this._texture(this.terrainImage, false)
+        : this._dataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, this.gl.CLAMP_TO_EDGE);
     }
 
     // Loads assets/fish/<key>.png once; a missing sprite is retried so it can be dropped in live.
@@ -2359,10 +2423,14 @@
       }
     }
 
-    // Height at which the sand lies under a fish of the given depth.
+    // Height at which the photo shows the sand at the given depth. The server sends it for depth 0.3, 0.4 .. 1.0.
     _sandY(x, depth) {
+      const s = this.screens?.find(q => x >= q.x && x < q.x + q.w), rows = s?.ground;
+      if (rows) {
+        const u = Math.min(rows.length - 1, Math.max(0, (depth - 0.3) * 10)), i = Math.min(rows.length - 2, Math.floor(u));
+        return lerp(rows[i], rows[i + 1], u - i);
+      }
       const k = Math.min(1, Math.max(0, (depth - 0.45) / 0.6));
-      const s = this.screens?.find(q => x >= q.x && x < q.x + q.w);
       return s?.orient === "portrait" ? lerp(1430, 1880, k) : lerp(1220, 1515, k);
     }
 
@@ -2411,8 +2479,11 @@
         uCave: this.cave, uVeil: this.veil,
         ...this._water(t),
         uTurbid: [...TURBID, this.haze],
-        uTank: 0, uSkin: 1, uRelief: 2, uMask: 3, uWave: 4, uOrm: 2, uBump: 5,
+        uTank: 0, uSkin: 1, uRelief: 2, uMask: 3, uWave: 4, uOrm: 2, uBump: 5, uTerrainDepth: 6,
+        uDepthCal: this._terrain(), uClear: 0,
       };
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, this.terrainTexture);
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, this.maskTexture);
       gl.activeTexture(gl.TEXTURE4);
@@ -2443,6 +2514,11 @@
       this._particles(this._stir(t, rig, scene.bursts || []));
       this._particles(this._surge(t, scene.tank));
       this._screenPass(this.programs.air);
+    }
+
+    _terrain() {
+      const d = HABITATS[this.habitat].depthMap;
+      return d && this.terrainImage ? [d.min, d.near, d.floor, 1] : [0, 0, 1, 0];
     }
 
     // Given as a share of the monitor's height, wanted as a share of the view's.
@@ -2528,7 +2604,7 @@
       this._release(prog);
     }
 
-    static drawnLength(f) { return f.size * lerp(0.96, 1.22, Math.min(1, Math.max(0, (f.z - 0.45) / 0.6))); }
+    static drawnLength(f) { return f.size * depthScale(f.z); }
 
     _visible(x, y, r) {
       const v = this.view;
@@ -2624,6 +2700,7 @@
       const eye = Math.max(-0.16, Math.min(0.16, (f.y - 1000) / 4200));
       gl.uniform1f(u.uTilt, (spec.mode === MODE.RAJIFORM ? 0.40 : 0.10 + eye) + g.y * free);
       gl.uniform1f(u.uDepth, f.z);
+      gl.uniform1f(u.uClear, f.id < 0 || f.held ? 1 : Math.max(f.clear || 0, spec.perch || 0));
       const gap = this._sandY(f.x, f.z) - f.y;
       gl.uniform1f(u.uGround, HABITATS[this.habitat].abyss ? 0 : Math.exp(-Math.max(0, gap) / 230));
     }
@@ -2714,9 +2791,11 @@
         const len = ReefRenderer.drawnLength(f);
         const sand = this._sandY(f.x, f.z);
         const gap = Math.max(0, sand - f.y);
-        const strength = 0.95 * Math.exp(-gap / 210);
+        // Seen from afar the same gap is higher, and the water between veils the shadow.
+        const near = Math.min(1, Math.max(0, (f.z - 0.32) / 0.28)), scale = depthScale(f.z);
+        const strength = 0.95 * Math.exp(-gap / (210 * scale)) * near * near * (3 - 2 * near);
         if (strength < 0.03) continue;
-        const spread = 1 + gap / 600;
+        const spread = 1 + gap / (600 * scale);
         const rx = len * (0.16 + 0.44 * Math.abs(Math.cos(f.yaw))) * spread;
         if (this._visible(f.x, sand, rx)) out.push(f.x + gap * 0.10, sand, rx, len * 0.115 * spread, 3, strength / spread, 0, f.z);
       }
@@ -2757,7 +2836,7 @@
           const x = vent.x + (hash(seed + 3.3) - 0.5) * 34 + wob * Math.sin(age * (4.6 - r * 0.22) + seed) + rise * 0.02
             + this.flow * 1.1 * (age - 0.6 * (1 - Math.exp(-age / 0.6)));
           const fade = Math.min(1, age * 4) * Math.min(1, (life - age) * 2.5);
-          add(x, vent.y - rise, r * (1 + rise / 2600), 1, fade, seed, 0.9);
+          add(x, vent.y - rise, r * (1 + rise / 2600), 1, fade, seed, 1.1);
         }
       });
 
@@ -2770,7 +2849,7 @@
           const plunge = 1 - Math.exp(-k * 5);
           const x = s.x + (a - 0.5) * 2 * s.r + 14 * Math.sin(t * 0.8 + seed) * k + this.flow * 1.3 * cycle * k * k;
           const y = s.y - s.r * 0.55 + plunge * (0.35 + b) * s.r * 1.3 - k * k * 80;
-          add(x, y, 1.0 + 1.9 * hash(seed + 8.8), 7, 0.36 * Math.min(1, k * 8) * (1 - k), seed, 0.6);
+          add(x, y, 1.0 + 1.9 * hash(seed + 8.8), 7, 0.36 * Math.min(1, k * 8) * (1 - k), seed, 1.1);
         }
       });
 
@@ -2823,7 +2902,7 @@
         if (a > life) continue;
         const x = x0 + 60 * Math.sin(a * 1.7 + x0 * 0.004) * a * 0.6 + (3 + r) * Math.sin(a * (8 - r * 0.5) + i);
         if (!this._visible(x, y, r)) continue;
-        out.push(x, y, r, r * (r > 4 ? 0.86 : 1), r > 2.8 ? 1 : 7, Math.min(1, a * 5) * Math.min(1, (life - a) * 1.4) * (r > 2.8 ? 0.95 : 0.6), i, 0.9);
+        out.push(x, y, r, r * (r > 4 ? 0.86 : 1), r > 2.8 ? 1 : 7, Math.min(1, a * 5) * Math.min(1, (life - a) * 1.4) * (r > 2.8 ? 0.95 : 0.6), i, 1.1);
       }
       return out;
     }
@@ -2836,7 +2915,7 @@
       for (let n = Math.floor(this.plumeClock / LATTICE) + 1, end = Math.floor(t / LATTICE); n <= end; n++) {
         const h = k => hash((n % 99991) * 1.71 + k * 13.3), tail = h(0) < 0.6;
         const u = tail ? -0.50 - 0.05 * h(1) : 0.10 + 0.14 * h(1), v = tail ? 0.075 + 0.05 * h(2) : 0.10 + 0.03 * h(2);
-        if (this.plume.length < 1200) this.plume.push({ x: whale.x + c * u * len, y: whale.y + v * len, seed: n % 997, t0: n * LATTICE, r: 0.9 + 1.5 * h(3) ** 2, life: 2.2 + 2.6 * h(4), down: 16 * h(5), vx: c * 34 });
+        if (this.plume.length < 1200) this.plume.push({ x: whale.x + c * u * len, y: whale.y + v * len, seed: n % 997, t0: n * LATTICE, r: (0.9 + 1.5 * h(3) ** 2) * depthScale(whale.z), life: 2.2 + 2.6 * h(4), down: 16 * h(5), vx: c * 34, z: whale.z });
       }
     }
 
@@ -2856,7 +2935,7 @@
         const tilt = 0.10 + Math.max(-0.16, Math.min(0.16, (m.y - 1000) / 4200)), depth = fx * sy + z * cy;
         if (this.plume.length < 1200) this.plume.push({
           x: m.x + (fx * cy - z * sy) * len, y: m.y - (x * sp + y * cp - depth * tilt) * len, seed: n % 997, t0: n * LATTICE,
-          r: 0.6 + 1.2 * h(4) ** 2.4, life: 1.5 + 2.1 * h(5), down: 10 * (h(6) - 0.5) - 14 * Math.cos(waves - beat), vx: -cy * 10 + 12 * (h(7) - 0.5),
+          z: m.z, r: (0.6 + 1.2 * h(4) ** 2.4) * depthScale(m.z), life: 1.5 + 2.1 * h(5), down: 10 * (h(6) - 0.5) - 14 * Math.cos(waves - beat), vx: -cy * 10 + 12 * (h(7) - 0.5),
         });
       }
     }
@@ -2872,7 +2951,7 @@
         if (rage < 0.1 && h(9) < 0.65) continue;
         const u = h(0) < 0.55 ? -0.46 - 0.10 * h(1) : h(0) < 0.8 ? 0.02 + 0.14 * h(1) : 0.30 + 0.12 * h(1), off = (h(2) - 0.42) * (0.10 + 0.05 * rage);
         if (this.plume.length < 1200) this.plume.push({ x: m.x + (fx * u - fy * off) * len, y: m.y + (fy * u + Math.abs(fx) * off) * len, seed: n % 997 + i, t0: n * LATTICE,
-          r: 0.9 + (1.5 + 3.6 * rage) * h(3) ** 2, life: 1.6 + 2.0 * h(4), down: 16 * h(5) + 60 * rage * (h(6) - 0.4), vx: Math.cos(m.yaw) * (34 + 60 * rage * h(7)) });
+          z: m.z, r: (0.9 + (1.5 + 3.6 * rage) * h(3) ** 2) * depthScale(m.z), life: 1.6 + 2.0 * h(4), down: 16 * h(5) + 60 * rage * (h(6) - 0.4), vx: Math.cos(m.yaw) * (34 + 60 * rage * h(7)) });
       }
     }
 
@@ -3100,7 +3179,7 @@
         const y = p.y + p.down * ease - rise;
         const r = p.r * (1 + age * 0.10), fade = Math.min(1, age * 14) * Math.min(1, (p.life - age) * 2.2);
         if (!this._visible(x, y, r) || y < this.surfaceAt(x) - 4) continue;
-        out.push(x, y, r, r * (p.r > 3 ? 0.86 : 1), p.r > 3.6 && p.seed % 3 ? 1 : 7, fade * (p.r > 3 ? 0.80 : 0.66), p.seed, 0.9);
+        out.push(x, y, r, r * (p.r > 3 ? 0.86 : 1), p.r > 3.6 && p.seed % 3 ? 1 : 7, fade * (p.r > 3 ? 0.80 : 0.66), p.seed, p.z ?? 1.1);
       }
       return out;
     }

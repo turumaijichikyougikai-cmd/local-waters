@@ -441,7 +441,7 @@
       const vx = mix(a[4], b[4], k), vy = mix(a[5], b[5], k);
 
       let m = motion.get(id);
-      if (!m) motion.set(id, m = { effort: 1, pitch: 0, frenzy: 0 });
+      if (!m) motion.set(id, m = { effort: 1, pitch: 0, frenzy: 0, clear: 0 });
       if (h > 0) {
         // Beat frequency relative to the species' cruise tells how hard the fish is working.
         const hz = Math.max(0, dPhase) / TAU / h;
@@ -458,10 +458,12 @@
         m.pitch += (Math.max(-limit, Math.min(limit, climb)) * 0.9 - m.pitch) * (1 - Math.exp(-dt / 0.14));
       }
       m.frenzy += ((id === kid ? frenzy : c.sp === "piranha" ? wild : c.sp === "mosasaurus" ? RAGE[A.hunt?.st] || 0 : 0) - m.frenzy) * (1 - Math.exp(-dt / 0.18));
+      // Once a fish that wants the lure has come forward, no rock hides it any more.
+      m.clear += ((id === kid && a[3] > 0.80 ? 0.4 : 0) - m.clear) * (1 - Math.exp(-dt / 0.25));
       scene.fish.push({
         id, sp: c.sp, size: c.sz, x, y, z: mix(a[3], b[3], k),
         phase, bend: mix(a[7], b[7], k), yaw, pitch: m.pitch, effort: m.effort, frenzy: m.frenzy,
-        puff: mix(a[9] || 0, b[9] || 0, k),
+        puff: mix(a[9] || 0, b[9] || 0, k), clear: m.clear,
       });
     }
     for (const [id, p] of A.f) {

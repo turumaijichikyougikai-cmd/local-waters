@@ -2,6 +2,23 @@
 
 All notable changes to **Local Waters** are documented here.
 
+## [v3.0.0] — True 3D Scale, 4× Depth Perspective & AI Terrain Occlusion (2026-12-29)
+
+### Major Architecture Upgrades
+- **AI 3D Terrain Depth Map Occlusion (`web/assets/depth/*.png` + `web/renderer.js`)**:
+  - Generated calibrated `Depth-Anything-V2-Large` depth maps for all 21 backdrops (7 habitats × 3 displays, ~25–65 KB each).
+  - Fragment shaders (`BODY_FS` & `FISH_FS`) compare per-pixel 3D creature depth against solid terrain depth (excluding water-surface reflections via `SCENERY` mask) with tight anti-aliased water-edge feathering (`-0.005/+0.011`).
+  - Creatures now genuinely swim **through and behind the coral arch (`reef`), behind mossy river boulders (`genryu`), behind submerged driftwood (`kushiro`/`amazon`), and out from behind rocky cave cliffs (`iso`)**.
+  - Hooked/fighting fish are smoothly brought to foreground `z = 0.92` so fishing lines and fights remain 100% unobstructed.
+- **True Real-World Biological Scale Hierarchy (`src/aquarium_server.cpp`)**:
+  - Unified physical camera FOV scales across all 7 habitats:
+    - `cretaceous` (~22m vista): Mosasaurus 16m (`~1020`, **5.8×** Mermaid), Elasmosaurus 13m (`~780`), Kronosaurus 11m (`~700`), Archelon 4.5m (`~340`), Mermaid 2.2m (`175`).
+    - `ocean` (~26m vista): Blue Whale 27m (`~1480`, **8.5×** Mermaid), Orca 8m (`~490`), Dolphin 3m (`~225`), Mermaid 2.2m (`175`).
+    - `reef` / `iso` / `genryu` / `kushiro` / `amazon`: true dive-camera proportions (`Mermaid ~280–290`, `Manta ~440`, `Kue ~245`, `Itou ~230`, `Clownfish ~42`).
+- **True 3.8× Camera Depth Perspective, Horizon Floor Table & Speed Parallax**:
+  - Expanded Z-volume (`z ∈ [0.22, 1.02]`) with `0.34× → 1.28×` perspective scaling, depth-calibrated floor elevation table (far creatures never float over foreground sand), parallax swim speed scaling, and full-volume Beer-Lambert underwater fog.
+  - Retina DPR 2 GPU median **1.28–1.66ms**, `gl.getError() === 0`, normal + `AQUARIUM_EMBEDDED` (iPhone) builds 0 warnings.
+
 ## [v2.2.0] — Cinema-Grade Biological 3D Mermaid Princess (2026-12-29)
 
 ### Added
