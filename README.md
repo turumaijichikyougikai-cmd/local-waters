@@ -1,12 +1,33 @@
-# Local Waters v4.1 — みんなで地元の水中世界を作ろう（フル3Dポリゴン空間パイロット「昆布森」× 12の世界 × 全69種フル3D）
+# Local Waters v5.0 — 釣り人の目が見た水辺と世界の名門水族館（20世界 × 10完全3Dワールド × 78種フル3D）
 
-**あなたの Mac（1台〜3台連結）や iPhone を、全69種フル360° PBR 3Dモデルと12の水中環境・12モードのハイドロフォン級・生シーン連動サラウンド音響が織りなす水中リアルワールドに変えるオープンソース・プロジェクト。**
+**あなたの Mac（1台〜3台連結）や iPhone を、世界の名門水族館6館・極地氷海・黒潮沖磯を含む全20の水中世界と78種フル360° PBR 3Dモデル、7つの日本本格釣法＆7部位ハリ掛かり物理、老成変化、14モード生シーン連動サラウンド音響が織りなす「現実と瓜二つのインタラクティブな水中世界再現ツール」に変えるオープンソース・プロジェクト。**
 
-![Local Waters v4.1 — 100% Pure Full-3D Polygon Giant Kelp Forest across 3 Synchronized Macs](docs/images/v41_kelp3d_wall.jpg)
+![Local Waters v5.0 — Churaumi Kuroshio Tank (3D Whale Shark, Mermaid, Bluefin Tuna, Sea Turtles & Eagle Rays)](docs/images/v50_churaumi.jpg)
 
-依存ライブラリ一切なしの **C++20 サーバー（60Hz 物理・イワシ玉渦・水質・釣り）** と **ネイティブ WebGL2 3D ワールド＆GLB レンダラー（統一3D視錐台＋実影マップ＋全69種 GPU 骨格変形）**、さらに **12モード生シーン連動ハイドロフォン音響** と **上部 macOS Liquid Glass コントローラー** を搭載。
+依存ライブラリ一切なしの **C++20 サーバー（60Hz 物理・潮汐/サラシ・7部位ハリ掛かり物理・給餌ショー・育成永続化）** と **ネイティブ WebGL2 統一3D視錐台＆GLB レンダラー（10完全3Dワールド＋2048²実影マップ＋顎開き捕食・老成シェーダー・5層底生接地）**、さらに **14モード生シーン連動ハイドロフォン音響** と **1行 macOS Liquid Glass コマンドバー＆生きもの図鑑・ライブ接写カメラ** を搭載。
 
-> **Open-source community project (MIT):** Build and share full-3D underwater worlds from your own local rivers, mangrove estuaries, rocky shores, kelp forests, coral reefs, nocturnal seas, hydrothermal vents, polar ice leads, and prehistoric oceans — running on a single Mac or synchronized seamlessly across multiple Macs over LAN at up to 120fps.
+> **Open-source community project (MIT):** Build and share full-3D underwater worlds from your own local rivers, mangrove estuaries, rocky shores, kelp forests, world-class aquariums, polar ice seas, hydrothermal vents, and prehistoric oceans — running on a single Mac or synchronized seamlessly across multiple Macs over LAN at up to 120fps.
+
+## v5.0.0 の大進化 — 20世界（10完全3D）× 78種 × 7釣法 × 7部位ハリ掛かり × 図鑑＆接写カメラ
+
+![Sunken Atlantis 3D Temple with Fluted Columns, Mermaid & Mantas](docs/images/v50_atlantis.jpg)
+![Hakkeijima 3D Aqua Tube Escalator, Belugas, Sardine Illusion & Emperor Penguin](docs/images/v50_hakkeijima.jpg)
+![Antarctic Tabular Iceberg Arch, Orcas & Underwater-Flying Emperor Penguins](docs/images/v50_antarctic.jpg)
+![Kaiyukan 9m Central Pinnacle with 3D Mola Sunfish & Whale Shark](docs/images/v50_kaiyukan.jpg)
+![Single-Line Liquid Glass Dock, Aquarium Popover & Live Species Encyclopedia](docs/images/v50_guide_ui.jpg)
+
+- **10の純粋フル3Dポリゴン空間（`world3d: true`、2D背景写真ゼロ）**:
+  - **日本の名門水族館4館**: `churaumi`（美ら海「黒潮の海」）、`hakkeijima`（八景島アクアチューブ＋96匹イワシ群）、`kasai`（葛西 2,200t ドーナツ回遊水槽＋クロマグロ38匹）、`kaiyukan`（海遊館 9m中央岩塔＋マンボウ）。
+  - **世界の圧倒的アクアリウム2館**: `georgia`（ジョージア Ocean Voyager S字水中トンネル）、`atlantis`（ドバイ 沈没神殿フルーティング列柱＆2048²実影）。
+  - **極地氷海・黒潮沖磯・海中林4海域**: `antarctic`（南氷洋 卓状氷山＆青氷アーチ大聖堂）、`arctic`（北極海 海氷リード＆流氷キール）、`okiai`（黒潮沖磯 柱状節理ドロップオフ＆サラシ）、`kelp`（昆布森）。
+- **新規9種を加えた全78種フル360° PBR 3Dモデル**: クロマグロ (`bluefin_tuna`)、ブリ (`buri`)、カンパチ (`kanpachi`)、マアジ (`aji`)、コウテイペンギン (`emperor_penguin` 水中飛翔＋羽毛気泡)、シロイルカ (`beluga`)、マンボウ (`mola`)、マダラトビエイ (`eagle_ray`)、ダテハゼ (`haze`)。
+- **7つの本格日本釣法＆7部位ハリ掛かり物理**:
+  - 釣法：`活きアジ泳がせ`（青物接近で前アタリ逃走→ドラグ激走）、`磯フカセ円錐ウキ`（ウキ消し込み）、`ショアジギング`（フォールバイト）、`活きイカ泳がせ`、`石鯛ウニ底物`（コツコツ前アタリ→舞い込み）、`ドライフライ`、`ストリーマー`。
+  - 掛かり位置：`カンヌキ` / `上顎` / `丸呑み`（歯切れ注意）/ `口先皮一枚` / `下顎薄皮` / `背スレ` / `尾スレ`（`HOOK_OUT` バラシ物理）。
+  - 捕食開口シェーダー (`uJaw`) ＋ ライブ `3.2×` 接写カメラ（`#macro-cam`）で捕食・掛かり位置・ホールド耐久をリアルタイム追跡。
+- **老成・出世魚の個体変化（`uAge` / `uMorphKind`）**: `サンバソウ → イシダイ → 銀ワサ（クチグロ）`、`イシガキダイ → クチジロ`、`コアラ → クエ → 大クエ`、`イナダ → ワラサ → 大ブリ`、`シオ → カンパチ → 大カンパチ`、`セイゴ → フッコ → ランカー`、`カイズ → チヌ → 年無し`、`メジ → クロマグロ → 大間級ホンマグロ`、サケ属 `銀毛 → 婚姻色・鼻曲がり`。
+- **潮汐・サラシ・自然捕食＆5層底生接地＆フグ驚き限定**: 潮汐4フェーズと `サラシ` が魚群活性を連動制御。底生魚は静止＆ホップAIと 3D 地形法線スナップ＋腹AOで浮きゼロ。フグ・ハリセンボンは通常遊泳時は細身のまま、タップや至近の突進時のみ膨張（25秒クールダウン）。
+- **14モード音響＆1行 Liquid Glass UI・生きもの図鑑**: `aquarium` と `antarctic`（ウェッデルアザラシ FM 鳴き声＆氷山うなり）を追加し、`arctic` にシロイルカのさえずりを追加。`1080–2056px` と `390px` で横溢れ `0px` の1行コマンドバー、`給餌ショー`、生きもの図鑑（`G` キー）を実装。
 
 ## v4.1.0 の突破 — 100% フル3Dポリゴン世界パイロット（`kelp` / 昆布森）
 

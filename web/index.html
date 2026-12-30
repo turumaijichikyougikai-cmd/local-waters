@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="style.css" />
   <style>
     /* The iPhone app (?ios=1) brings its own controls. */
-    html.ios #dock, html.ios #drawer, html.ios #caption { display: none !important; }
+    html.ios #dock, html.ios #drawer, html.ios #guide, html.ios #macro-cam, html.ios .popover, html.ios #caption { display: none !important; }
     html.ios, html.ios body { touch-action: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
   </style>
 </head>
@@ -19,106 +19,199 @@
 
   <p id="caption" class="caption" role="status"></p>
 
-  <nav id="dock" class="hidden" aria-label="水槽の操作">
-    <div class="dock-row" role="group" aria-label="水辺と釣り">
-      <span class="dock-group">
-        <span id="screen-badge" class="title-tag">艦隊大水槽</span>
-        <span id="sync-dot" class="sync-dot" role="status" aria-label="同期待ち" title="3台同期状態"></span>
-        <span id="engine-badge" class="engine-badge">C++20 · 60Hz</span>
-      </span>
+  <figure id="macro-cam" class="glass" aria-label="接写カメラ" inert>
+    <div class="lens">
+      <canvas id="macro-view" width="576" height="416" aria-hidden="true"></canvas>
+      <svg class="reticle" viewBox="0 0 288 208" aria-hidden="true">
+        <path d="M120 80v-8h8M160 72h8v8M168 128v8h-8M128 136h-8v-8" />
+        <path d="M144 98v4M144 106v4M138 104h4M146 104h4" />
+      </svg>
+      <button id="macro-close" type="button" aria-label="接写カメラを閉じる">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg>
+      </button>
+    </div>
+    <figcaption>
+      <span id="macro-label"></span>
+      <span id="macro-hold" class="hold" role="meter" aria-label="ホールド耐久" aria-valuemin="0" aria-valuemax="100" hidden><span>ホールド耐久</span><i><i></i></i><output></output></span>
+    </figcaption>
+  </figure>
 
-      <div class="dock-group" role="group" aria-label="水辺の種類">
-        <button class="seg" data-habitat="genryu" type="button" aria-pressed="false" title="ブナの森の源流とドライフライ">源流</button>
-        <button class="seg" data-habitat="kushiro" type="button" aria-pressed="false" title="湿原の川とイトウ">釧路</button>
-        <button class="seg" data-habitat="mangrove" type="button" aria-pressed="false" title="西表島マングローブ汽水域のアカメ・チヌ・カニ">紅樹林</button>
-        <button class="seg" data-habitat="iso" type="button" aria-pressed="false" title="日本の磯とクエの泳がせ釣り">荒磯</button>
-        <button class="seg" data-habitat="kelp" type="button" aria-pressed="false" title="巨大ケルプ海中林のアザラシ・サケ・イセエビ">昆布森</button>
-        <button class="seg" data-habitat="reef" type="button" aria-pressed="false" title="南国の珊瑚礁">珊瑚</button>
-        <button class="seg" data-habitat="amazon" type="button" aria-pressed="false" title="アロワナ・ピラルク・フグを育てる熱帯魚水槽">熱帯</button>
-        <button class="seg" data-habitat="ocean" type="button" aria-pressed="false" title="シロナガスクジラとシャチとイルカの大洋">巨鯨</button>
-        <button class="seg" data-habitat="cretaceous" type="button" aria-pressed="false" title="モササウルスと首長竜とアンモナイトの白亜紀の海">白亜紀</button>
-        <button class="seg" data-habitat="night" type="button" aria-pressed="false" title="発光クラゲ・ホタルイカ・イワシ玉・チョウチンアンコウの夜の海">夜の海</button>
-        <button class="seg" data-habitat="trench" type="button" aria-pressed="false" title="深海1500m熱水噴出孔とブラックスモーカー">熱水</button>
-        <button class="seg" data-habitat="arctic" type="button" aria-pressed="false" title="ホッキョクグマ・イッカク・アザラシの北極氷海">北極</button>
-      </div>
-
-      <div class="dock-group" role="group" aria-label="照明">
-        <button class="seg" data-light="day" type="button" aria-pressed="false">陽光</button>
-        <button class="seg" data-light="sunset" type="button" aria-pressed="false">夕凪</button>
-        <button class="seg" data-light="deepnight" type="button" aria-pressed="false">深海</button>
-        <button class="seg" data-light="biolum" type="button" aria-pressed="false">発光</button>
-      </div>
-
-      <div class="dock-group">
-        <button id="btn-care" class="icon-btn" type="button" aria-keyshortcuts="K" aria-controls="drawer" aria-expanded="false" title="水質と一匹ごとの成長を見る (K)" hidden>育成カルテ</button>
-        <button id="btn-cast" class="icon-btn" type="button" aria-keyshortcuts="I" title="ドライフライを流してライズを誘う (I)" disabled>フライ投入</button>
-        <button id="btn-hunt" class="icon-btn" type="button" aria-keyshortcuts="I" title="モササウルスが水面の獲物を襲う (I)" hidden>モササウルス急襲</button>
-        <button id="btn-mermaid" class="icon-btn" type="button" aria-pressed="false" aria-keyshortcuts="N" title="人魚姫を呼ぶ・見送る (N)。全機に反映">人魚</button>
-        <button id="btn-feed" class="icon-btn" type="button" aria-keyshortcuts="F" title="餌をまく (F)。水中をクリックした場所にもまけます">虫流し</button>
-      </div>
+  <nav id="dock" class="glass hidden" aria-label="水槽の操作">
+    <div class="masthead">
+      <h1 id="screen-badge" class="brand">艦隊大水槽</h1>
+      <span id="world-title" class="world"></span>
+      <span id="sync-dot" class="sync-dot" role="status" aria-label="同期待ち" title="3台の同期"></span>
+      <button id="tide-pill" class="tide" type="button" data-pop="pop-fishing" aria-expanded="false" hidden><i aria-hidden="true"><i></i></i><span></span></button>
     </div>
 
-    <div class="dock-row" role="group" aria-label="音響と表示">
-      <div class="dock-group" role="group" aria-label="音の風景（全機に反映）">
-        <button class="seg" data-sound="keiryu" type="button" aria-pressed="false" title="澄んだせせらぎ・石窟ゴボゴボ・カジカガエル・カワセミ">渓流</button>
-        <button class="seg" data-sound="shitsugen" type="button" aria-pressed="false" title="泥炭川の緩流・葦の風・タンチョウ遠鳴き・ライズ">湿原</button>
-        <button class="seg" data-sound="mangrove" type="button" aria-pressed="false" title="汽水潮汐・気根ラップ音・アカショウビン">紅樹</button>
-        <button class="seg" data-sound="coral" type="button" aria-pressed="false" title="非対称砕波・岩窟低鳴・小石引き波・スナップシュリンプ">荒磯</button>
-        <button class="seg" data-sound="kelp" type="button" aria-pressed="false" title="太平洋のうねり・昆布のきしみ・アザラシ">昆布</button>
-        <button class="seg" data-sound="churaumi" type="button" aria-pressed="false" title="大水槽の水流・立体気泡・ブダイの珊瑚かじり音">珊瑚</button>
-        <button class="seg" data-sound="whale" type="button" aria-pressed="false" title="ザトウクジラの歌・シロナガス超低周波・イルカとシャチ">巨鯨</button>
-        <button class="seg" data-sound="primeval" type="button" aria-pressed="false" title="テティス海うねり・海生爬虫類パルス・海底遠雷">太古</button>
-        <button class="seg" data-sound="ambient" type="button" aria-pressed="false" title="夜の海の癒音和音・発光パルス・イワシ玉の揺れ">夜海</button>
-        <button class="seg" data-sound="trench" type="button" aria-pressed="false" title="ブラックスモーカー噴流・地殻低鳴・探査ピン">熱水</button>
-        <button class="seg" data-sound="arctic" type="button" aria-pressed="false" title="分散型流氷うなり・砕氷音・イッカクのクリック列">流氷</button>
-        <button class="seg" data-sound="suikinkutsu" type="button" aria-pressed="false" title="土中甕の水琴窟・二連三連の水滴残響">水琴</button>
-      </div>
+    <div class="menus" role="group" aria-label="水槽を選ぶ・整える">
+      <button class="menu" type="button" data-pop="pop-waters" aria-controls="pop-waters" aria-expanded="false" aria-haspopup="dialog">水辺・海</button>
+      <button class="menu" type="button" data-pop="pop-aquariums" aria-controls="pop-aquariums" aria-expanded="false" aria-haspopup="dialog">水族館</button>
+      <button class="menu" type="button" data-pop="pop-fishing" aria-controls="pop-fishing" aria-expanded="false" aria-haspopup="dialog">釣法・潮</button>
+      <button class="menu" type="button" data-pop="pop-ambience" aria-controls="pop-ambience" aria-expanded="false" aria-haspopup="dialog">光・音響</button>
+    </div>
 
-      <div class="dock-group">
-        <label class="volume"><span>音量</span><input id="volume" type="range" min="0.1" max="1" step="0.01" value="0.72" /></label>
-        <button id="btn-audio" class="icon-btn" type="button" aria-pressed="false" aria-keyshortcuts="M" title="このMacの音 (M)">音・切</button>
-      </div>
-
-      <div class="dock-group">
-        <button id="btn-order" class="icon-btn" type="button" title="3台の左右の並び順を切り替えます（全機に反映）">並順</button>
-        <button id="btn-pin" class="icon-btn" type="button" aria-pressed="false" title="最前面に固定">固定</button>
-        <button id="btn-quit" class="icon-btn subtle" type="button" aria-keyshortcuts="Escape" title="終了 (Esc)">閉じる</button>
-      </div>
+    <div class="tools">
+      <button id="btn-cast" class="cta" type="button" aria-keyshortcuts="I" disabled hidden>仕掛け投入</button>
+      <button id="btn-hunt" class="cta" type="button" aria-keyshortcuts="I" title="モササウルスが水面の獲物を襲う (I)" hidden>モササウルス急襲</button>
+      <button id="btn-show" class="cta" type="button" aria-keyshortcuts="I" title="水槽じゅうの魚が集まる給餌ショーを始める (I)" hidden>給餌ショー</button>
+      <button id="btn-feed" class="cta" type="button" aria-keyshortcuts="F" title="餌をまく (F)。水中をクリックした場所にもまけます">餌やり</button>
+      <button id="btn-guide" class="tool" type="button" aria-keyshortcuts="G" aria-controls="guide" aria-expanded="false" title="この水辺の解説と生きもの図鑑 (G)">図鑑</button>
+      <button id="btn-care" class="tool" type="button" aria-keyshortcuts="K" aria-controls="drawer" aria-expanded="false" title="水質と一匹ごとの成長を見る (K)" hidden>育成カルテ</button>
+      <button id="btn-audio" class="tool" type="button" aria-pressed="false" aria-keyshortcuts="M" title="このMacの音 (M)">音</button>
+      <button id="btn-quit" class="tool quiet" type="button" aria-keyshortcuts="Escape" title="終了 (Esc)">閉じる</button>
     </div>
   </nav>
 
-  <aside id="drawer" class="drawer" aria-label="育成カルテ" inert>
+  <section id="pop-waters" class="popover glass" role="dialog" aria-label="水辺・海を選ぶ" inert>
+    <div class="columns">
+      <div role="group" aria-labelledby="g-inland">
+        <h2 id="g-inland">渓流・汽水・内水面</h2>
+        <button class="place" data-habitat="genryu" type="button" aria-pressed="false"><b>源流</b><span>ブナの森の渓谷</span></button>
+        <button class="place" data-habitat="kushiro" type="button" aria-pressed="false"><b>釧路</b><span>湿原を流れるイトウの川</span></button>
+        <button class="place" data-habitat="mangrove" type="button" aria-pressed="false"><b>紅樹林</b><span>西表島の汽水域</span></button>
+        <button class="place" data-habitat="amazon" type="button" aria-pressed="false"><b>熱帯</b><span>育てる水草水槽</span></button>
+      </div>
+      <div role="group" aria-labelledby="g-coast">
+        <h2 id="g-coast">沿岸・沖磯・海中林</h2>
+        <button class="place" data-habitat="iso" type="button" aria-pressed="false"><b>荒磯</b><span>クエが潜む岩の海</span></button>
+        <button class="place" data-habitat="okiai" type="button" aria-pressed="false"><b>沖磯</b><span>黒潮が洗う離れ岩</span></button>
+        <button class="place" data-habitat="kelp" type="button" aria-pressed="false"><b>昆布森</b><span>巨大海藻の林</span></button>
+        <button class="place" data-habitat="reef" type="button" aria-pressed="false"><b>珊瑚</b><span>南国のサンゴ礁</span></button>
+      </div>
+      <div role="group" aria-labelledby="g-ocean">
+        <h2 id="g-ocean">外洋・極地・深海・太古</h2>
+        <button class="place" data-habitat="ocean" type="button" aria-pressed="false"><b>巨鯨</b><span>シロナガスクジラの大洋</span></button>
+        <button class="place" data-habitat="night" type="button" aria-pressed="false"><b>夜の海</b><span>発光するクラゲとイカ</span></button>
+        <button class="place" data-habitat="arctic" type="button" aria-pressed="false"><b>北極海</b><span>流氷の下の白いクジラ</span></button>
+        <button class="place" data-habitat="antarctic" type="button" aria-pressed="false"><b>南氷洋</b><span>皇帝ペンギンの潜る海</span></button>
+        <button class="place" data-habitat="trench" type="button" aria-pressed="false"><b>熱水</b><span>深海1500mの噴出孔</span></button>
+        <button class="place" data-habitat="cretaceous" type="button" aria-pressed="false"><b>白亜紀</b><span>海竜が支配した海</span></button>
+      </div>
+    </div>
+  </section>
+
+  <section id="pop-aquariums" class="popover glass" role="dialog" aria-label="水族館を選ぶ" inert>
+    <div class="columns two">
+      <button class="place" data-habitat="churaumi" type="button" aria-pressed="false"><b>美ら海</b><span>沖縄・黒潮の海</span></button>
+      <button class="place" data-habitat="hakkeijima" type="button" aria-pressed="false"><b>八景島</b><span>横浜・イワシの大群</span></button>
+      <button class="place" data-habitat="kasai" type="button" aria-pressed="false"><b>葛西</b><span>東京・クロマグロの回遊</span></button>
+      <button class="place" data-habitat="kaiyukan" type="button" aria-pressed="false"><b>海遊館</b><span>大阪・太平洋水槽</span></button>
+      <button class="place" data-habitat="georgia" type="button" aria-pressed="false"><b>ジョージア</b><span>アトランタ・外洋の大窓</span></button>
+      <button class="place" data-habitat="atlantis" type="button" aria-pressed="false"><b>アトランティス</b><span>ドバイ・沈んだ都の遺跡</span></button>
+    </div>
+    <div class="foot">
+      <p id="show-note">魚たちが一斉に水面へ集まります。</p>
+      <button id="btn-show-pop" class="line-btn" data-show type="button">給餌ショー</button>
+    </div>
+  </section>
+
+  <section id="pop-fishing" class="popover glass" role="dialog" aria-label="釣法と潮を選ぶ" inert>
+    <h2 id="g-lure">釣法</h2>
+    <div class="columns two" role="group" aria-labelledby="g-lure">
+      <button class="place" data-lure="aoriika" type="button" aria-pressed="false"><b>活きイカ泳がせ</b><span>アオリイカで大型のクエ</span></button>
+      <button class="place" data-lure="live_aji" type="button" aria-pressed="false"><b>活きアジ泳がせ</b><span>鼻掛けのアジで青物・ヒラメ</span></button>
+      <button class="place" data-lure="fukase" type="button" aria-pressed="false"><b>フカセ釣り</b><span>円錐ウキとオキアミでグレ・チヌ</span></button>
+      <button class="place" data-lure="metal_jig" type="button" aria-pressed="false"><b>メタルジギング</b><span>しゃくりでブリ・カンパチ</span></button>
+      <button class="place" data-lure="ishidai_rig" type="button" aria-pressed="false"><b>石鯛の底物</b><span>ワイヤーとガンガゼの餌</span></button>
+      <button class="place" data-lure="dry_fly" type="button" aria-pressed="false"><b>ドライフライ</b><span>水面のライズを待つ</span></button>
+      <button class="place" data-lure="streamer_fly" type="button" aria-pressed="false"><b>ストリーマー</b><span>小魚の毛鉤でイトウ</span></button>
+    </div>
+    <div class="row">
+      <h2 id="g-tide">潮</h2>
+      <div class="segments" role="group" aria-labelledby="g-tide">
+        <button data-tide="rising_fast" type="button" aria-pressed="false">上げ潮</button>
+        <button data-tide="high_slack" type="button" aria-pressed="false">満潮</button>
+        <button data-tide="falling_fast" type="button" aria-pressed="false">下げ潮</button>
+        <button data-tide="low_slack" type="button" aria-pressed="false">干潮</button>
+      </div>
+    </div>
+    <div class="foot">
+      <p id="hook-readout">まだ掛けた魚はいません。</p>
+      <button class="line-btn" data-scatter type="button" title="餌をまいて魚を寄せる (F)">撒き餌</button>
+    </div>
+  </section>
+
+  <section id="pop-ambience" class="popover glass" role="dialog" aria-label="光と音を整える" inert>
+    <div class="row">
+      <h2 id="g-light">光</h2>
+      <div class="segments" role="group" aria-labelledby="g-light">
+        <button data-light="day" type="button" aria-pressed="false">陽光</button>
+        <button data-light="sunset" type="button" aria-pressed="false">夕凪</button>
+        <button data-light="deepnight" type="button" aria-pressed="false">深海</button>
+        <button data-light="biolum" type="button" aria-pressed="false">発光</button>
+      </div>
+    </div>
+    <h2 id="g-sound">音の風景</h2>
+    <div class="sounds" role="group" aria-labelledby="g-sound">
+      <button data-sound="keiryu" type="button" aria-pressed="false" title="せせらぎ、カジカガエル、カワセミ">渓流</button>
+      <button data-sound="shitsugen" type="button" aria-pressed="false" title="葦の風、タンチョウの遠鳴き">湿原</button>
+      <button data-sound="mangrove" type="button" aria-pressed="false" title="気根を打つ潮、アカショウビン">紅樹林</button>
+      <button data-sound="coral" type="button" aria-pressed="false" title="砕ける波、テッポウエビ">荒磯</button>
+      <button data-sound="kelp" type="button" aria-pressed="false" title="うねりと昆布のきしみ、アザラシ">昆布</button>
+      <button data-sound="churaumi" type="button" aria-pressed="false" title="気泡とブダイがサンゴをかじる音">珊瑚</button>
+      <button data-sound="aquarium" type="button" aria-pressed="false" title="アクリル越しに響く大水槽">水族館</button>
+      <button data-sound="whale" type="button" aria-pressed="false" title="ザトウクジラの歌、イルカとシャチ">巨鯨</button>
+      <button data-sound="primeval" type="button" aria-pressed="false" title="テティス海のうねりと海底の遠雷">太古</button>
+      <button data-sound="ambient" type="button" aria-pressed="false" title="ガラスの和音と発光の鼓動">夜の海</button>
+      <button data-sound="trench" type="button" aria-pressed="false" title="ブラックスモーカーと地殻の低鳴り">熱水</button>
+      <button data-sound="arctic" type="button" aria-pressed="false" title="流氷のうなり、シロイルカのさえずり">流氷</button>
+      <button data-sound="antarctic" type="button" aria-pressed="false" title="ウェッデルアザラシと氷山のうなり">南氷洋</button>
+      <button data-sound="suikinkutsu" type="button" aria-pressed="false" title="土の中の甕に落ちる水滴">水琴窟</button>
+    </div>
+    <label class="volume"><span>音量</span><input id="volume" type="range" min="0.1" max="1" step="0.01" value="0.72" /></label>
+    <div class="foot">
+      <button id="btn-order" class="line-btn" type="button" title="3台の左右の並び順を切り替えます（全機に反映）">並順</button>
+      <button id="btn-mermaid" class="line-btn" type="button" aria-pressed="false" aria-keyshortcuts="N" title="人魚姫を呼ぶ・見送る (N)。全機に反映">人魚</button>
+      <button id="btn-pin" class="line-btn" type="button" aria-pressed="false" title="最前面に固定">固定</button>
+    </div>
+  </section>
+
+  <aside id="guide" class="sheet glass" aria-labelledby="guide-title" inert>
     <header>
-      <h2>育成カルテ</h2>
+      <h2 id="guide-title"></h2>
+      <button id="guide-close" class="tool" type="button" title="閉じる (Esc)">閉じる</button>
+    </header>
+    <p id="guide-note"></p>
+    <ul id="guide-list" aria-label="いま泳いでいる生きもの"></ul>
+  </aside>
+
+  <aside id="drawer" class="sheet glass drawer" aria-labelledby="drawer-title" inert>
+    <header>
+      <h2 id="drawer-title">育成カルテ</h2>
       <span id="day-count" class="day"></span>
       <span id="tank-status" class="status" role="status"></span>
-      <button id="drawer-close" class="icon-btn" type="button" aria-label="育成カルテを閉じる" title="閉じる (Esc)">閉じる</button>
+      <button id="drawer-close" class="tool" type="button" aria-label="育成カルテを閉じる" title="閉じる (Esc)">閉じる</button>
     </header>
 
     <section aria-label="水質">
       <div class="meters">
-        <div class="meter" data-meter="temp_c"><span class="label">水温</span><span class="value"><output>–</output><small>°C</small></span><span id="heater-value" class="heater-value"></span><span class="heater"><button type="button" data-heat="-0.5" aria-label="ヒーターを0.5度下げる">−</button><button type="button" data-heat="0.5" aria-label="ヒーターを0.5度上げる">＋</button></span><i class="scale"><i></i></i></div>
-        <div class="meter" data-meter="ph"><span class="label">pH</span><span class="value"><output>–</output><small></small></span><i class="scale"><i></i></i></div>
-        <div class="meter" data-meter="no2"><span class="label">亜硝酸 NO₂</span><span class="value"><output>–</output><small>ppm</small></span><i class="scale"><i></i></i></div>
-        <div class="meter" data-meter="o2"><span class="label">溶存酸素 O₂</span><span class="value"><output>–</output><small>%</small></span><i class="scale"><i></i></i></div>
-        <div class="meter" data-meter="clarity"><span class="label">透明度</span><span class="value"><output>–</output><small>%</small></span><i class="scale"><i></i></i></div>
-        <div class="meter" data-meter="filter_health"><span class="label">濾過</span><span class="value"><output>–</output><small>%</small></span><i class="scale"><i></i></i></div>
+        <div class="meter" data-meter="temp_c"><span class="label">水温</span><span class="value"><output>…</output><small>°C</small></span><span id="heater-value" class="heater-value"></span><span class="heater"><button type="button" data-heat="-0.5" aria-label="ヒーターを0.5度下げる">−</button><button type="button" data-heat="0.5" aria-label="ヒーターを0.5度上げる">＋</button></span><i class="scale"><i></i></i></div>
+        <div class="meter" data-meter="ph"><span class="label">pH</span><span class="value"><output>…</output><small></small></span><i class="scale"><i></i></i></div>
+        <div class="meter" data-meter="no2"><span class="label">亜硝酸 NO₂</span><span class="value"><output>…</output><small>ppm</small></span><i class="scale"><i></i></i></div>
+        <div class="meter" data-meter="o2"><span class="label">溶存酸素 O₂</span><span class="value"><output>…</output><small>%</small></span><i class="scale"><i></i></i></div>
+        <div class="meter" data-meter="clarity"><span class="label">透明度</span><span class="value"><output>…</output><small>%</small></span><i class="scale"><i></i></i></div>
+        <div class="meter" data-meter="filter_health"><span class="label">濾過</span><span class="value"><output>…</output><small>%</small></span><i class="scale"><i></i></i></div>
       </div>
     </section>
 
     <section aria-label="世話" class="care">
       <div class="care-row" role="group" aria-label="餌やり">
         <span class="label">餌やり</span>
-        <button class="seg" data-food="pellet" type="button" aria-pressed="false">人工飼料</button>
-        <button class="seg" data-food="krill" type="button" aria-pressed="false">赤虫・オキアミ</button>
-        <button class="seg" data-food="live_fish" type="button" aria-pressed="false">生き餌</button>
-        <button class="seg" data-food="squid" type="button" aria-pressed="false">イカ切り身</button>
+        <div class="segments">
+          <button data-food="pellet" type="button" aria-pressed="false">人工飼料</button>
+          <button data-food="krill" type="button" aria-pressed="false">赤虫・オキアミ</button>
+          <button data-food="live_fish" type="button" aria-pressed="false">生き餌</button>
+          <button data-food="squid" type="button" aria-pressed="false">イカ切り身</button>
+        </div>
       </div>
       <div class="care-row" role="group" aria-label="手入れ">
         <span class="label">手入れ</span>
-        <button class="seg" data-care="water_change" type="button">水換え 35%</button>
-        <button class="seg" data-care="clean_filter" type="button">濾過掃除</button>
-        <button id="btn-air" class="seg" data-care="toggle_aeration" type="button" aria-pressed="true">エア ON</button>
+        <div class="segments">
+          <button data-care="water_change" type="button">水換え 35%</button>
+          <button data-care="clean_filter" type="button">濾過掃除</button>
+          <button id="btn-air" data-care="toggle_aeration" type="button" aria-pressed="true">エア ON</button>
+        </div>
       </div>
     </section>
 

@@ -2,6 +2,34 @@
 
 All notable changes to **Local Waters** are documented here.
 
+## [v5.0.0] — World Aquariums, Polar 3D Seas & Master Angler Engine (2026-12-30)
+
+### Major Additions
+- **20 Underwater Worlds Including 10 Pure Full-3D Polygon Worlds (`web/world3d.js`, zero 2D photo backdrop)**:
+  - **Japan Aquariums**: `churaumi` (Okinawa Kuroshio tank), `hakkeijima` (curved 3D glass Aqua Tube escalator + 96-fish sardine illusion), `kasai` (2,200t donut stadium ring + 38 bluefin tuna), `kaiyukan` (9m central volcanic rock pinnacle + mola sunfish).
+  - **World Aquariums**: `georgia` (24,000t Ocean Voyager S-curved tunnel), `atlantis` (sunken fluted Doric temple colonnade, fallen drums & amphitheater casting 2048×2048 3D shadows).
+  - **Wild & Polar 3D Seas**: `antarctic` (tabular iceberg arches), `arctic` (upgraded from 2D photo to 3D sea-ice pack ceiling & leads), `okiai` (columnar basalt Kuroshio drop-off & `サラシ` whitewater), `kelp` (giant kelp forest).
+  - New seamless PBR maps in `web/assets/env/`: `ice_albedo.webp`, `ice_nr.png`, `ruin_albedo.webp`, `ruin_nr.png`.
+- **9 New Full-360° PBR 3D Species (Total 78 `.glb` Models)**:
+  - `bluefin_tuna`, `buri`, `kanpachi`, `aji`, `emperor_penguin` (underwater wing-flight + plumage bubble trails), `beluga`, `mola`, `eagle_ray`, `haze`.
+- **7 Authentic Japanese Fishing Methods & 7-Spot Anatomical Hook Physics (`src/aquarium_server.cpp`, `web/renderer.js`)**:
+  - `aoriika`, `dry_fly`, `streamer_fly`, `live_aji` (live bait panic `前アタリ` & drag-screaming runs), `fukase` (surface conical float plunge), `metal_jig` (one-pitch jerk & fall bites), `ishidai_rig` (bottom urchin taps & full rod bend).
+  - 7 anatomical hook spots (`kannuki`, `upper_jaw`, `swallow`, `lip_tip`, `lower_jaw`, `foul_dorsal`, `foul_tail`) with distinct slip/tear/abrade/pull physics and new `HOOK_OUT` terminal state.
+  - Mouth-engulfment 3D jaw hinge & gill flare (`uJaw`), subtle cavitation streamlines, and live 60fps `3.2×` macro camera PiP (`#macro-cam`).
+- **Ontogenetic Aging, Tide/`サラシ` Ecology, 5-Layer Benthic Grounding & Puffer Startle-Only Fix**:
+  - Multi-generation cohorts with GPU aging shader (`uAge`, `uMorphKind`): `サンバソウ → イシダイ → 銀ワサ（クチグロ）`, `イシガキダイ → クチジロ`, 출世魚 stages for `buri`/`kanpachi`/`suzuki`/`chinu`/`bluefin_tuna`/`kue`, and salmonid `銀毛 → 婚姻色・鼻曲がり`.
+  - Continuous 4-phase tide cycle (`rising_fast`, `high_slack`, `falling_fast`, `low_slack`), wave-set `サラシ` surges, and natural predation bursts (zero permanent deletion).
+  - Benthic perch-and-hop AI + `groundContactAt` slope-normal snapping + ventral AO + speed-gated cycloid leg stepping + contact footprints & silt puffs.
+  - Fixed perpetual puffer/harisenbon inflation (startle-only on explicit tap/ripple/strike with 25s cooldown).
+- **14 Soundscapes, Synchronized Feeding Show & Redesigned Single-Line Liquid Glass UI**:
+  - Added `aquarium` and `antarctic` soundscapes (Weddell seal FM calls, iceberg groan, penguin dives), enriched `arctic` with beluga whistles, plus suction-strike, drag-scream, hook-slip & feeding-show foley.
+  - Redesigned single-line Liquid Glass command bar (`#dock`, 0px overflow across `1080–2056px` and `390px`), 4 popovers (`水辺・海`, `水族館`, `釣法・潮`, `光・音響`), synchronized `feeding_show`, and live encyclopedia (`#guide`, `G` key).
+  - Updated `ios/LocalWaters/Sources/GameTypes.swift` & `CodexPreview` for all 20 habitats.
+- **Verification**:
+  - Standalone & `AQUARIUM_EMBEDDED` C++20 builds: 0 warnings.
+  - HTTP/SSE tests: 2,246/2,246; fast-forward simulation: ~1.23M checks 0 failures; `tests/fishing_game_test.mjs`: 6/6 pass.
+  - Ego Lite WebGL2 QA: 78/78 `.glb` HTTP 200, 20/20 habitats `gl.getError() === 0`, `cv-review --mode ui`: 0 warnings.
+
 ## [v4.1.0] — Pure Full-3D Polygon World Pilot (`kelp` / 昆布森) (2026-12-30)
 
 ### Major Architecture Upgrade

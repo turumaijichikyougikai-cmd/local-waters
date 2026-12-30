@@ -1,26 +1,71 @@
 import Foundation
 
+/// The 20 waters of the simulation: 14 in nature, then 6 great aquariums. Raw values are the keys of the server.
 enum Habitat: String, CaseIterable, Identifiable {
-    case iso, genryu, kushiro, mangrove, kelp, reef, cretaceous, night, trench, arctic, amazon, ocean
+    case genryu, kushiro, mangrove, amazon
+    case iso, okiai, kelp, reef
+    case ocean, night, arctic, antarctic, trench, cretaceous
+    case churaumi, hakkeijima, kasai, kaiyukan, georgia, atlantis
 
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .iso: "荒磯"
         case .genryu: "源流"
         case .kushiro: "釧路"
         case .mangrove: "紅樹林"
+        case .amazon: "熱帯"
+        case .iso: "荒磯"
+        case .okiai: "沖磯"
         case .kelp: "昆布森"
         case .reef: "珊瑚"
-        case .cretaceous: "白亜紀"
-        case .night: "夜の海"
-        case .trench: "熱水"
-        case .arctic: "北極"
-        case .amazon: "熱帯"
         case .ocean: "巨鯨"
+        case .night: "夜の海"
+        case .arctic: "北極海"
+        case .antarctic: "南氷洋"
+        case .trench: "熱水"
+        case .cretaceous: "白亜紀"
+        case .churaumi: "美ら海"
+        case .hakkeijima: "八景島"
+        case .kasai: "葛西"
+        case .kaiyukan: "海遊館"
+        case .georgia: "ジョージア"
+        case .atlantis: "アトランティス"
         }
     }
-    var isFishable: Bool { self != .amazon && self != .ocean && self != .arctic }
+    /// SF Symbol shown beside the title.
+    var symbol: String {
+        switch self {
+        case .genryu: "mountain.2.fill"
+        case .kushiro: "wind"
+        case .mangrove: "tree.fill"
+        case .amazon: "leaf.fill"
+        case .iso: "water.waves"
+        case .okiai: "triangle.fill"
+        case .kelp: "laurel.leading"
+        case .reef: "fish.fill"
+        case .ocean: "globe.asia.australia.fill"
+        case .night: "moon.stars.fill"
+        case .arctic: "snowflake"
+        case .antarctic: "thermometer.snowflake"
+        case .trench: "flame.fill"
+        case .cretaceous: "fossil.shell.fill"
+        case .churaumi: "sun.max.fill"
+        case .hakkeijima: "circle.hexagongrid.fill"
+        case .kasai: "arrow.triangle.2.circlepath"
+        case .kaiyukan: "building.2.fill"
+        case .georgia: "rectangle.inset.filled"
+        case .atlantis: "building.columns.fill"
+        }
+    }
+    var isAquarium: Bool {
+        switch self {
+        case .churaumi, .hakkeijima, .kasai, .kaiyukan, .georgia, .atlantis: true
+        default: false
+        }
+    }
+    /// Built entirely of polygons: the page never shows a photograph behind the animals.
+    var isWorld3D: Bool { isAquarium || [.kelp, .okiai, .arctic, .antarctic].contains(self) }
+    var isFishable: Bool { !isAquarium && ![.amazon, .ocean, .arctic, .antarctic].contains(self) }
     var tackle: String {
         switch self {
         case .iso: "活きアオリイカ"
@@ -28,11 +73,12 @@ enum Habitat: String, CaseIterable, Identifiable {
         case .kushiro: "ストリーマー"
         case .mangrove: "汽水ストリーマー"
         case .kelp: "ケルプジグ"
+        case .okiai: "活きアジ"
         case .reef: "ルアー"
         case .cretaceous: "太古のルアー"
         case .night: "夜光ルアー"
         case .trench: "深海ジグ"
-        case .amazon, .ocean, .arctic: ""
+        case .amazon, .ocean, .arctic, .antarctic, .churaumi, .hakkeijima, .kasai, .kaiyukan, .georgia, .atlantis: ""
         }
     }
     /// What can be caught here, in the order of the encyclopedia.
@@ -61,13 +107,18 @@ enum Habitat: String, CaseIterable, Identifiable {
         case .kelp: [.init("suzuki", "スズキ"), .init("sake", "シロザケ"), .init("benizake", "ベニザケ"),
                      .init("sakuramasu", "サクラマス"), .init("kasago", "カサゴ"), .init("karei", "マコガレイ"),
                      .init("nekozame", "ネコザメ")]
+        case .okiai: [.init("bluefin_tuna", "クロマグロ"), .init("buri", "ブリ"), .init("kanpachi", "カンパチ"),
+                      .init("hiramasa", "ヒラマサ"), .init("ishidai", "イシダイ"), .init("ishigakidai", "イシガキダイ"),
+                      .init("gure", "グレ（メジナ）"), .init("aji", "マアジ")]
         case .trench: [.init("anglerfish", "チョウチンアンコウ"), .init("sawshark", "ノコギリザメ"), .init("anago", "シンカイアナゴ")]
-        case .amazon, .ocean, .arctic: []
+        case .amazon, .ocean, .arctic, .antarctic, .churaumi, .hakkeijima, .kasai, .kaiyukan, .georgia, .atlantis: []
         }
     }
     /// Every species once; those that live in two rivers count for both.
     static let allSpecies: Set<String> = Set(allCases.flatMap(\.quarry).map(\.key))
 }
+
+typealias HabitatOption = Habitat
 
 struct Species: Identifiable, Hashable {
     let key: String

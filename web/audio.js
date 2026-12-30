@@ -1,4 +1,4 @@
-// 12-Mode Hydrophone-Grade Spatial Underwater & Scene-Reactive Soundscape Engine (Web Audio API)
+// 14-Mode Hydrophone-Grade Spatial Underwater & Scene-Reactive Soundscape Engine (Web Audio API)
 // Modes (matching C++20 kSounds):
 //   1. keiryu      - 源流・渓流（せせらぎ・石窟ゴボゴボ共鳴・滝壺・カジカガエル・カワセミ）
 //   2. shitsugen    - 釧路湿原（泥炭川の緩流・バイカモの揺れ・葦の風・タンチョウ遠鳴き・ライズ）
@@ -10,12 +10,14 @@
 //   8. primeval    - 白亜紀の海（テティス海うねり・海生爬虫類推進パルス・アンモナイト噴射・海底遠雷）
 //   9. ambient     - 夜の海（グラスアルモニカ癒音和音・発光クラゲ結晶パルス・イワシ玉の銀鱗揺れ）
 //  10. trench      - 深海1500m熱水噴出孔（ブラックスモーカー噴流・地殻低鳴・鉱物クラック・探査ピン）
-//  11. arctic      - 北極氷海（分散型流氷うなり・砕氷クリンク・イッカクのクリック列＆鳴声・ホッキョクグマ掻水）
-//  12. suikinkutsu - 和の水琴窟（土中甕の倍音残響・鹿威し間隔の二連/三連水滴）
+//  11. arctic      - 北極氷海（分散型流氷うなり・砕氷クリンク・イッカクのクリック列＆鳴声・シロイルカのさえずり・ホッキョクグマ掻水）
+//  12. aquarium    - 水族館の大水槽（アクリル越しの深い水圧共鳴・循環水の層流・遠い気泡柱・澄んだきらめき）
+//  13. antarctic   - 南氷洋（ウェッデルアザラシの下降FM・卓状氷山の重低音・砕氷の炭酸音・ペンギンの潜水泡）
+//  14. suikinkutsu - 和の水琴窟（土中甕の倍音残響・鹿威し間隔の二連/三連水滴）
 
 const SOUND_MODES = [
-  "keiryu", "shitsugen", "mangrove", "coral", "kelp", "churaumi",
-  "whale", "primeval", "ambient", "trench", "arctic", "suikinkutsu",
+  "keiryu", "shitsugen", "mangrove", "coral", "kelp", "churaumi", "aquarium",
+  "whale", "primeval", "ambient", "trench", "arctic", "antarctic", "suikinkutsu",
 ];
 
 const LIGHTING_ACOUSTICS = {
@@ -28,7 +30,7 @@ const LIGHTING_ACOUSTICS = {
 const GIANT_SPECIES = new Set([
   "blue_whale", "mosasaurus", "whale_shark", "elasmosaurus", "kronosaurus",
   "orca", "narwhal", "archelon", "pirarucu", "kue", "itou", "hammerhead",
-  "manta", "polar_bear", "barramundi",
+  "manta", "polar_bear", "barramundi", "beluga", "mola", "bluefin_tuna",
 ]);
 
 const BIOLUM_SPECIES = new Set(["crystal_jelly", "comb_jelly", "hotaruika", "anglerfish"]);
@@ -37,6 +39,8 @@ function depthScaleAudio(z) {
   const t = Math.min(1, Math.max(0, (z - 0.18) / 0.87));
   return 0.34 + (1.28 - 0.34) * t;
 }
+
+const TAU_AUDIO = Math.PI * 2;
 
 class AquariumAudioEngine {
   constructor(defaultOn = false, initialMode = "keiryu") {
@@ -437,6 +441,42 @@ class AquariumAudioEngine {
     iSrc.start(0, randOff()); iHigh.start(0, randOff());
     this.layers.ice = iceGain;
 
+    // 10b) Acrylic gallery: the standing hum of a hall-sized body of water behind a 60 cm window, and its circulation pumps.
+    const galGain = ctx.createGain();
+    galGain.gain.value = 0.0001;
+    for (const [freq, q, amp, lfoHz] of [[47, 9, 0.95, 0.041], [71, 11, 0.55, 0.057], [118, 13, 0.26, 0.073]]) {
+      const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain();
+      src.buffer = this._brownBuf; src.loop = true;
+      bp.type = "bandpass"; bp.frequency.value = freq; bp.Q.value = q;
+      g.gain.value = amp; lfo.frequency.value = lfoHz; depth.gain.value = amp * 0.35;
+      lfo.connect(depth); depth.connect(g.gain); lfo.start();
+      src.connect(bp); bp.connect(g); g.connect(galGain); src.start(0, randOff());
+    }
+    const lam = ctx.createBufferSource(), lamLP = ctx.createBiquadFilter(), lamG = ctx.createGain();      // laminar flow past the glass
+    lam.buffer = this._pinkBuf; lam.loop = true;
+    lamLP.type = "lowpass"; lamLP.frequency.value = 420; lamLP.Q.value = 0.4; lamG.gain.value = 0.20;
+    lam.connect(lamLP); lamLP.connect(lamG); lamG.connect(galGain); lam.start(0, randOff());
+    galGain.connect(this.wetBus); galGain.connect(this.dryBus);
+    this.layers.gallery = galGain;
+
+    // 10c) Brash ice: thousands of bubbles of ancient air popping out of melting ice, like soda.
+    const brashGain = ctx.createGain();
+    brashGain.gain.value = 0.0001;
+    const popBuf = ctx.createBuffer(2, ctx.sampleRate * 5, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = popBuf.getChannelData(ch);
+      for (let n = 0; n < 1700; n++) {
+        const at = Math.floor(Math.random() * (d.length - 90)), amp = 0.10 + 0.75 * Math.random() ** 5, hz = 0.35 + 0.55 * Math.random();
+        for (let i = 0; i < 80; i++) d[at + i] += amp * Math.sin(i * hz) * Math.exp(-i / 13);
+      }
+    }
+    const pops = ctx.createBufferSource(), popHP = ctx.createBiquadFilter();
+    pops.buffer = popBuf; pops.loop = true;
+    popHP.type = "highpass"; popHP.frequency.value = 1700;
+    pops.connect(popHP); popHP.connect(brashGain); pops.start(0, randOff());
+    brashGain.connect(this.dryBus); brashGain.connect(this.wetBus);
+    this.layers.brash = brashGain;
+
     // 11) Live Giant Creature Hydrodynamic Pass-By Wake (steered in updateScene)
     const wakeSrc = ctx.createBufferSource();
     wakeSrc.buffer = this._brownBuf;
@@ -587,10 +627,12 @@ class AquariumAudioEngine {
       primeval:    { current: 0.28, fizz: 0.03, waves: 0.10,   abyss: 0.22,   pad: 0.0001, stream: 0.0001, gurgle: 0.0001, vent: 0.08,   tectonic: 0.36,   ice: 0.0001 },
       ambient:     { current: 0.18, fizz: 0.04, waves: 0.0001, abyss: 0.16,   pad: 0.78 * L.chordAmp, stream: 0.0001, gurgle: 0.0001, vent: 0.0001, tectonic: 0.0001, ice: 0.0001 },
       trench:      { current: 0.26, fizz: 0.04, waves: 0.0001, abyss: 0.24,   pad: 0.0001, stream: 0.0001, gurgle: 0.06, vent: 0.48,   tectonic: 0.42,   ice: 0.0001 },
-      arctic:      { current: 0.22, fizz: 0.03, waves: 0.06,   abyss: 0.20,   pad: 0.0001, stream: 0.0001, gurgle: 0.0001, vent: 0.0001, tectonic: 0.0001, ice: 0.44   },
+      arctic:      { current: 0.22, fizz: 0.03, waves: 0.06,   abyss: 0.20,   pad: 0.0001, stream: 0.0001, gurgle: 0.0001, vent: 0.0001, tectonic: 0.0001, ice: 0.44, brash: 0.05 },
+      aquarium:    { current: 0.34, fizz: 0.05 * airScale, waves: 0.0001, abyss: 0.10, pad: 0.0001, stream: 0.0001, gurgle: 0.0001, vent: 0.0001, tectonic: 0.0001, ice: 0.0001, gallery: 0.62 },
+      antarctic:   { current: 0.20, fizz: 0.0001, waves: 0.04, abyss: 0.22,   pad: 0.0001, stream: 0.0001, gurgle: 0.0001, vent: 0.0001, tectonic: 0.10,   ice: 0.24,   brash: 0.17 },
       suikinkutsu: { current: 0.19, fizz: 0.04, waves: 0.0001, abyss: 0.0001, pad: 0.0001, stream: 0.16, gurgle: 0.14, vent: 0.0001, tectonic: 0.0001, ice: 0.0001 },
     };
-    const base = table[this.mode] || table.churaumi;
+    const base = { gallery: 0.0001, brash: 0.0001, ...(table[this.mode] || table.churaumi) };
 
     // 3-Mac physical surround voicing
     const roleMul = this.spatial.isPortrait
@@ -624,6 +666,8 @@ class AquariumAudioEngine {
       else if (this.mode === "trench") setTimeout(() => this._playBathyPing(), 220 + stagger);
       else if (this.mode === "arctic") setTimeout(() => this._playIceGroan(), 200 + stagger);
       else if (this.mode === "churaumi") setTimeout(() => this._playBubbleCluster(), 100 + stagger);
+      else if (this.mode === "aquarium") setTimeout(() => this._playAcrylicShimmer(), 160 + stagger);
+      else if (this.mode === "antarctic") setTimeout(() => this._playWeddellTrill(), 220 + stagger);
     }
   }
 
@@ -771,7 +815,7 @@ class AquariumAudioEngine {
       const airOn = scene.tank.aeration !== false;
       if (airOn !== this._aerationOn) {
         this._aerationOn = airOn;
-        if (this.mode === "churaumi") this._applyModeMix(false);
+        if (this.mode === "churaumi" || this.mode === "aquarium") this._applyModeMix(false);
       }
       this._tankFrenzy = Math.min(1.5, scene.tank.frenzy || 0);
       if (this._tankFrenzy > 0.35 && nowMs - this._lastFrenzyPopMs > 280) {
@@ -1250,6 +1294,103 @@ class AquariumAudioEngine {
       src.connect(bp); bp.connect(cg); cg.connect(out);
       src.start(t0, Math.random() * 4, 0.008);
     }
+  }
+
+  // Beluga, the canary of the sea: sweet whistles that bend, warble and break off into quick chirps
+  _playBelugaSong() {
+    if (!this._ready()) return;
+    const ctx = this.ctx, wx = this._liveCreatureX(["beluga"]), out = wx !== undefined ? this._eventBus(wx) : this._distant(8200, 0.26);
+    let t0 = ctx.currentTime + 0.02;
+    const phrases = 2 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < phrases; i++) {
+      const chirp = Math.random() < 0.45, dur = chirp ? 0.09 + Math.random() * 0.07 : 0.34 + Math.random() * 0.42;
+      const base = 1450 + Math.random() * 1900, osc = ctx_osc(ctx, "sine"), g = ctx.createGain();
+      osc.frequency.setValueAtTime(base, t0);
+      if (chirp) osc.frequency.exponentialRampToValueAtTime(base * (1.5 + Math.random() * 0.6), t0 + dur);
+      else {
+        osc.frequency.exponentialRampToValueAtTime(base * (1.22 + Math.random() * 0.35), t0 + dur * 0.38);
+        osc.frequency.exponentialRampToValueAtTime(base * (0.84 + Math.random() * 0.30), t0 + dur);
+        const trill = ctx_osc(ctx, "sine"), depth = ctx.createGain();
+        trill.frequency.value = 16 + Math.random() * 15; depth.gain.value = base * 0.035;
+        trill.connect(depth); depth.connect(osc.frequency); trill.start(t0); trill.stop(t0 + dur + 0.05);
+      }
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(chirp ? 0.036 : 0.044, t0 + Math.min(0.04, dur * 0.3));
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.02);
+      osc.connect(g); g.connect(out); osc.start(t0); osc.stop(t0 + dur + 0.05);
+      t0 += dur + (chirp ? 0.05 : 0.12) + Math.random() * 0.16;
+    }
+  }
+
+  // Weddell seal under fast ice: a long glide from 2.4 kHz to 180 Hz whose frequency modulation slows as it falls, then chugs
+  _playWeddellTrill() {
+    if (!this._ready()) return;
+    const ctx = this.ctx, now = ctx.currentTime, wx = this._liveCreatureX(["seal"]), out = wx !== undefined ? this._eventBus(wx) : this._distant(5200, 0.20);
+    const dur = 3.4 + Math.random() * 1.8, osc = ctx_osc(ctx, "sine"), fm = ctx_osc(ctx, "sine"), depth = ctx.createGain(), g = ctx.createGain();
+    osc.frequency.setValueAtTime(2400, now);
+    osc.frequency.exponentialRampToValueAtTime(180, now + dur);
+    fm.frequency.setValueAtTime(34, now); fm.frequency.exponentialRampToValueAtTime(6.5, now + dur);
+    depth.gain.setValueAtTime(260, now); depth.gain.exponentialRampToValueAtTime(26, now + dur);
+    fm.connect(depth); depth.connect(osc.frequency);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.058, now + 0.22);
+    g.gain.setValueAtTime(0.058, now + dur * 0.70);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.10);
+    osc.connect(g); g.connect(out); osc.start(now); fm.start(now); osc.stop(now + dur + 0.14); fm.stop(now + dur + 0.14);
+    for (let i = 0; i < 4; i++) {
+      const t0 = now + dur + 0.16 + i * (0.19 + i * 0.03), c = ctx_osc(ctx, "sine"), cg = ctx.createGain();
+      c.frequency.setValueAtTime(300 - i * 22, t0); c.frequency.exponentialRampToValueAtTime(150, t0 + 0.12);
+      cg.gain.setValueAtTime(0.0001, t0); cg.gain.linearRampToValueAtTime(0.052, t0 + 0.012); cg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15);
+      c.connect(cg); cg.connect(out); c.start(t0); c.stop(t0 + 0.17);
+    }
+  }
+
+  // A tabular iceberg grinding on the sea floor or flexing in the swell: a groan felt more than heard
+  _playIcebergGroan() {
+    if (!this._ready()) return;
+    const ctx = this.ctx, now = ctx.currentTime, out = this._distant(900, 0.34), dur = 5.5 + Math.random() * 3, f0 = 31 + Math.random() * 12;
+    for (const [ratio, amp] of [[1, 0.21], [2.02, 0.085], [3.07, 0.034], [4.9, 0.014]]) {
+      const osc = ctx_osc(ctx, "sine"), g = ctx.createGain();
+      osc.frequency.setValueAtTime(f0 * ratio, now);
+      osc.frequency.linearRampToValueAtTime(f0 * ratio * 1.20, now + dur * 0.42);
+      osc.frequency.linearRampToValueAtTime(f0 * ratio * 0.82, now + dur);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(amp, now + dur * 0.30);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(g); g.connect(out); osc.start(now); osc.stop(now + dur + 0.05);
+    }
+  }
+
+  // A penguin plunges in: a soft slap, then the long hiss and patter of the air leaving its feathers
+  _playPenguinDive() {
+    if (!this._ready()) return;
+    const ctx = this.ctx, now = ctx.currentTime, wx = this._liveCreatureX(["emperor_penguin"]), out = this._eventBus(wx);
+    const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = this._pinkBuf; bp.type = "bandpass"; bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(700, now); bp.frequency.exponentialRampToValueAtTime(2600, now + 0.18); bp.frequency.exponentialRampToValueAtTime(900, now + 1.3);
+    g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.115, now + 0.03); g.gain.exponentialRampToValueAtTime(0.024, now + 0.34); g.gain.exponentialRampToValueAtTime(0.0001, now + 1.5);
+    src.connect(bp); bp.connect(g); g.connect(out); src.start(now, Math.random() * 3, 1.55);
+    const pan = wx !== undefined ? this._panForWorldX(wx) : null;
+    for (let i = 0; i < 9; i++) setTimeout(() => this._playBubble(1.5 + Math.random() * 0.8, 0.46, pan), 90 + i * (46 + Math.random() * 40));
+  }
+
+  // Light broken by the surface, turned into sound: a few glassy partials far back in the hall
+  _playAcrylicShimmer() {
+    if (!this._ready()) return;
+    const ctx = this.ctx, now = ctx.currentTime, root = [392.0, 440.0, 523.25, 587.33][Math.floor(Math.random() * 4)];
+    [1, 1.5, 2.25, 3].forEach((ratio, i) => {
+      const t0 = now + i * (0.22 + Math.random() * 0.20), dur = 2.8 + Math.random() * 1.6, osc = ctx_osc(ctx, "sine"), g = ctx.createGain(), pan = this._pan(Math.random() * 1.5 - 0.75);
+      osc.frequency.value = root * ratio * (1 + (Math.random() - 0.5) * 0.004);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.017 / (1 + i * 0.35), t0 + 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g); g.connect(pan); pan.connect(this.wetBus); osc.start(t0); osc.stop(t0 + dur + 0.05);
+    });
+  }
+
+  // A column of air rising somewhere across the hall, muffled by the water between
+  _playDistantColumn() {
+    if (!this._ready()) return;
+    const pan = Math.random() * 1.6 - 0.8, n = 5 + Math.floor(Math.random() * 5);
+    for (let i = 0; i < n; i++) setTimeout(() => this._playBubble(0.55 + 0.05 * i + Math.random() * 0.12, 0.34, pan), i * (70 + Math.random() * 46));
   }
 
   // Soft low-passed polar bear paw-stroke water slosh
@@ -1774,6 +1915,104 @@ class AquariumAudioEngine {
     }
   }
 
+  // --- Foley of the strike, the fight and the feeding show ---
+  // A big mouth opens and the sea falls in: a hollow gulp, the inrush of water, the clap of the jaws.
+  triggerSuctionStrike(big = false, wx) {
+    this.init();
+    if (!this._ready()) return;
+    const ctx = this.ctx, now = ctx.currentTime, out = this._eventBus(wx), m = big ? 1 : 0.62, f0 = big ? 150 : 265;
+    const rush = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), rg = ctx.createGain();
+    rush.buffer = this._pinkBuf; bp.type = "bandpass"; bp.Q.value = 2.2;
+    bp.frequency.setValueAtTime(f0 * 1.6, now); bp.frequency.exponentialRampToValueAtTime(f0 * 9, now + 0.085); bp.frequency.exponentialRampToValueAtTime(f0 * 1.4, now + 0.24);
+    rg.gain.setValueAtTime(0.0001, now); rg.gain.exponentialRampToValueAtTime(0.42 * m, now + 0.075); rg.gain.exponentialRampToValueAtTime(0.0001, now + 0.30);
+    rush.connect(bp); bp.connect(rg); rg.connect(out); rush.start(now, Math.random() * 3, 0.34);
+    const gulp = ctx_osc(ctx, "sine"), gg = ctx.createGain(), t1 = now + 0.080;
+    gulp.frequency.setValueAtTime(f0 * 0.42, t1); gulp.frequency.exponentialRampToValueAtTime(f0 * 1.35, t1 + 0.055); gulp.frequency.exponentialRampToValueAtTime(f0 * 0.34, t1 + 0.26);
+    gg.gain.setValueAtTime(0.0001, t1); gg.gain.linearRampToValueAtTime(0.38 * m, t1 + 0.018); gg.gain.exponentialRampToValueAtTime(0.0001, t1 + 0.32);
+    gulp.connect(gg); gg.connect(out); gulp.start(t1); gulp.stop(t1 + 0.36);
+    const clap = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), cg = ctx.createGain(), t2 = now + 0.135;
+    clap.buffer = this._noiseBuf; lp.type = "lowpass"; lp.frequency.value = big ? 900 : 1900;
+    cg.gain.setValueAtTime(0.0001, t2); cg.gain.linearRampToValueAtTime(0.30 * m, t2 + 0.002); cg.gain.exponentialRampToValueAtTime(0.0001, t2 + 0.045);
+    clap.connect(lp); lp.connect(cg); cg.connect(out); clap.start(t2, Math.random() * 4, 0.06);
+    const pan = typeof wx === "number" ? this._panForWorldX(wx) : null;
+    for (let i = 0; i < (big ? 8 : 4); i++) setTimeout(() => this._playBubble((big ? 0.62 : 1.05) + Math.random() * 0.4, 0.9, pan), 170 + i * 42);
+  }
+
+  // The spool gives line: ratchet clicks that race away and slow again as the run ends
+  triggerDragScream(wx) {
+    this.init();
+    if (!this._ready()) return;
+    const ctx = this.ctx, now = ctx.currentTime, out = this._eventBus(wx), dur = 1.25;
+    const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * (dur + 0.1)), ctx.sampleRate), d = buf.getChannelData(0), sr = ctx.sampleRate;
+    for (let t = 0.01, i = 0; t < dur; i++) {
+      const k = t / dur, rate = 46 + 128 * Math.sin(Math.PI * Math.min(1, k * 1.5 + 0.06) * 0.5) * (1 - 0.72 * Math.max(0, k - 0.55) / 0.45), at = Math.floor(t * sr);
+      for (let j = 0; j < 150 && at + j < d.length; j++) d[at + j] += (0.65 + 0.35 * (i % 2)) * Math.exp(-j / 24) * (Math.sin(j * TAU_AUDIO * 3350 / sr) + 0.5 * Math.sin(j * TAU_AUDIO * 5120 / sr));
+      t += 1 / rate;
+    }
+    const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = buf; bp.type = "bandpass"; bp.frequency.value = 3400; bp.Q.value = 0.8;
+    g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.125, now + 0.05); g.gain.setValueAtTime(0.125, now + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.05);
+    src.connect(bp); bp.connect(g); g.connect(out); src.start(now);
+    const line = ctx_osc(ctx, "sine"), lg = ctx.createGain();      // the line sings as it cuts the water
+    line.frequency.setValueAtTime(540, now); line.frequency.exponentialRampToValueAtTime(930, now + 0.42); line.frequency.exponentialRampToValueAtTime(610, now + dur);
+    lg.gain.setValueAtTime(0.0001, now); lg.gain.linearRampToValueAtTime(0.034, now + 0.16); lg.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    line.connect(lg); lg.connect(out); line.start(now); line.stop(now + dur + 0.03);
+  }
+
+  // The hook tears free: a tick of steel on bone, the slack line's falling twang, a last swirl
+  triggerHookSlip(wx) {
+    this.init();
+    if (!this._ready()) return;
+    const ctx = this.ctx, now = ctx.currentTime, out = this._eventBus(wx);
+    for (const [hz, amp, dur, delay] of [[4180, 0.085, 0.035, 0], [2630, 0.060, 0.055, 0.006]]) {
+      const osc = ctx_osc(ctx, "triangle"), g = ctx.createGain(), t0 = now + delay;
+      osc.frequency.value = hz; g.gain.setValueAtTime(amp, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g); g.connect(out); osc.start(t0); osc.stop(t0 + dur + 0.01);
+    }
+    const twang = ctx_osc(ctx, "triangle"), tg = ctx.createGain(), t1 = now + 0.02;
+    twang.frequency.setValueAtTime(720, t1); twang.frequency.exponentialRampToValueAtTime(92, t1 + 0.46);
+    tg.gain.setValueAtTime(0.0001, t1); tg.gain.linearRampToValueAtTime(0.115, t1 + 0.008); tg.gain.exponentialRampToValueAtTime(0.0001, t1 + 0.52);
+    twang.connect(tg); tg.connect(out); twang.start(t1); twang.stop(t1 + 0.55);
+    const src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), t2 = now + 0.10;
+    src.buffer = this._pinkBuf; lp.type = "lowpass"; lp.frequency.setValueAtTime(900, t2); lp.frequency.exponentialRampToValueAtTime(180, t2 + 0.6);
+    g.gain.setValueAtTime(0.0001, t2); g.gain.linearRampToValueAtTime(0.17, t2 + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t2 + 0.68);
+    src.connect(lp); lp.connect(g); g.connect(out); src.start(t2, Math.random() * 3, 0.72);
+  }
+
+  // Feeding time: two soft chimes in the hall, food pattering on the surface, then hundreds of fish turning at once
+  triggerFeedingShow(wx) {
+    this.init();
+    if (!this._ready()) return;
+    const ctx = this.ctx, now = ctx.currentTime, out = this._eventBus(wx);
+    [659.25, 987.77].forEach((hz, i) => {
+      for (const [ratio, amp] of [[1, 0.072], [2.76, 0.018]]) {
+        const osc = ctx_osc(ctx, "sine"), g = ctx.createGain(), t0 = now + i * 0.30;
+        osc.frequency.value = hz * ratio; g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(amp, t0 + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.9 / ratio);
+        osc.connect(g); g.connect(this.wetBus); g.connect(out); osc.start(t0); osc.stop(t0 + 2);
+      }
+    });
+    for (let i = 0; i < 22; i++) setTimeout(() => this._playBubble(1.2 + Math.random() * 0.9, 0.5), 620 + i * 58 + Math.random() * 60);
+    const t1 = now + 1.0, src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain(), am = ctx_osc(ctx, "sine"), depth = ctx.createGain(), beat = ctx.createGain();
+    src.buffer = this._pinkBuf; bp.type = "bandpass"; bp.Q.value = 0.8;
+    bp.frequency.setValueAtTime(420, t1); bp.frequency.exponentialRampToValueAtTime(1350, t1 + 1.1); bp.frequency.exponentialRampToValueAtTime(480, t1 + 3.4);
+    g.gain.setValueAtTime(0.0001, t1); g.gain.linearRampToValueAtTime(0.21, t1 + 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t1 + 3.6);
+    beat.gain.value = 0.70; am.frequency.value = 9.5; depth.gain.value = 0.28; am.connect(depth); depth.connect(beat.gain);
+    src.connect(bp); bp.connect(beat); beat.connect(g); g.connect(out); src.start(t1, Math.random() * 2, 3.7); am.start(t1); am.stop(t1 + 3.7);
+  }
+
+  // A live bait that has seen its hunter: a few quick, dry flicks of a small tail
+  triggerBaitPanic(wx) {
+    this.init();
+    if (!this._ready()) return;
+    const ctx = this.ctx, now = ctx.currentTime, out = this._eventBus(wx);
+    for (let i = 0; i < 6; i++) {
+      const t0 = now + i * (0.058 + Math.random() * 0.02), src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+      src.buffer = this._noiseBuf; bp.type = "bandpass"; bp.frequency.value = 620 + (i % 2) * 240; bp.Q.value = 3.2;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.16, t0 + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.042);
+      src.connect(bp); bp.connect(g); g.connect(out); src.start(t0, Math.random() * 4, 0.05);
+    }
+  }
+
   // --- Player Rod (iPhone App) ---
   playDragClick(tension = 0.5) {
     this.init();
@@ -1875,6 +2114,12 @@ class AquariumAudioEngine {
         } else if (this.mode === "arctic") {
           if (Math.random() < 0.38) this._playIceClink();
           if (Math.random() < 0.24) this._playBubble(0.9, 0.42);
+        } else if (this.mode === "antarctic") {
+          if (Math.random() < 0.22) this._playIceClink();
+          if (Math.random() < 0.07) this._playPenguinDive();
+        } else if (this.mode === "aquarium") {
+          if (this._aerationOn && Math.random() < 0.20) this._playDistantColumn();
+          if (Math.random() < 0.09) this._playAcrylicShimmer();
         } else if (this.mode === "ambient" || this.mode === "whale" || this.mode === "primeval") {
           if (Math.random() < 0.42) this._playBubble(0.85, 0.45);
         }
@@ -1906,8 +2151,18 @@ class AquariumAudioEngine {
         } else if (this.mode === "trench") {
           this._playBathyPing();
         } else if (this.mode === "arctic") {
-          if (Math.random() < 0.52) this._playIceGroan();
-          else this._playNarwhalCall();
+          const cue = Math.random();
+          if (cue < 0.36) this._playIceGroan();
+          else if (cue < 0.62) this._playNarwhalCall();
+          else this._playBelugaSong();
+        } else if (this.mode === "antarctic") {
+          const cue = Math.random();
+          if (cue < 0.50) this._playWeddellTrill();
+          else if (cue < 0.80) this._playIcebergGroan();
+          else this._playPenguinDive();
+        } else if (this.mode === "aquarium") {
+          this._playAcrylicShimmer();
+          if (this._liveCreatureX(["beluga"]) !== undefined && Math.random() < 0.5) this._playBelugaSong();
         } else if (this.mode === "primeval") {
           if (Math.random() < 0.45) this._playReptilePulse();
           else if (Math.random() < 0.78) this._playVolcanicThunder();
@@ -1915,7 +2170,7 @@ class AquariumAudioEngine {
         }
       }
       const next = this.mode === "primeval" ? 9500 + Math.random() * 9000
-        : this.mode === "arctic" ? 8500 + Math.random() * 8500
+        : this.mode === "arctic" || this.mode === "antarctic" ? 8500 + Math.random() * 8500
         : this.mode === "trench" ? 13000 + Math.random() * 11000
         : 10000 + Math.random() * 13000;
       this._timers.push(setTimeout(tickFauna, next));

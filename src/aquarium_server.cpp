@@ -1,14 +1,17 @@
 // Fleet aquarium: authoritative 3D fish simulation (60 Hz) + HTTP/SSE server (30 Hz).
 //
-// One process simulates a single 4400 x 1920 underwater world shared by three Macs. Nine habitats:
+// One process simulates a single 4400 x 1920 underwater world shared by three Macs. Twenty habitats, among them
 // "genryu" (a beech-forest headwater stream, the default), "kushiro" (a marshland river),
 // "iso" (a Japanese rocky shore), "reef" (a tropical coral reef), "amazon" (a planted tank whose fish
 // are raised over days and remembered on disk), "ocean" (a blue whale, whale shark, orcas and dolphins
 // in the open sea), "cretaceous" (the Tethys, where a mosasaur ambushes prey at the surface),
 // "night" (a bioluminescent nocturnal sea with a swirling sardine bait ball, firefly squid and jellies)
-// and "arctic" (sea-ice leads with a paddling polar bear, narwhals, playful seals and an Arctic bait ball). An unseen angler now and then
-// drifts a dry fly over the stream, strips a streamer through the river, or lowers a live squid for
-// the giant grouper (kue) of the rocky shore. Both rivers flow away from picard and its waterfall.
+// and "arctic" (sea-ice leads with a paddling polar bear, narwhals, playful seals and an Arctic bait ball). The ten
+// full-3D ones are "kelp", "okiai" (an offshore reef for the rod), the two polar seas and six great aquariums.
+// An unseen angler now and then drifts a dry fly over the stream, strips a streamer through the river, lowers a
+// live squid for the giant grouper (kue) of the rocky shore, or a live horse mackerel over the offshore reef.
+// Seven Japanese methods can be chosen with "set_lure"; where the hook takes hold (HookSpot) decides the fight.
+// Both rivers flow away from picard and its waterfall. A 240 s tide makes the fish bold or sluggish.
 // Threads: a simulation thread (fixed 1/60 s step) and one poll()-driven network thread.
 // Every socket is non-blocking, so a slow viewer only loses its own frames.
 //
@@ -48,11 +51,13 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <numbers>
+#include <numeric>
 #include <optional>
 #include <random>
 #include <span>
@@ -224,6 +229,69 @@ constexpr Ground kTrenchGround{{
     {1120, 1120, 1150, 1223, 1376, 1484, 1532, 1564},
     {1120, 1120, 1120, 1125, 1246, 1365, 1482, 1564},
     {1280, 1280, 1778, 1864, 1864, 1864, 1950, 1950}}};
+// The full-3D habitats have real sea floors; these heights only have to agree with them roughly.
+constexpr Ground kOkiaiGround{{
+    {1230, 1262, 1310, 1372, 1420, 1455, 1490, 1520},
+    {1240, 1262, 1300, 1360, 1410, 1452, 1496, 1530},
+    {1320, 1400, 1480, 1560, 1640, 1730, 1820, 1900}}};
+constexpr Ground kAntarcticGround{{
+    {1500, 1510, 1520, 1530, 1540, 1548, 1556, 1564},
+    {1400, 1420, 1440, 1460, 1480, 1496, 1508, 1520},
+    {1760, 1800, 1840, 1870, 1895, 1915, 1935, 1950}}};
+constexpr Ground kChuraumiGround{{
+    {1360, 1380, 1405, 1430, 1452, 1474, 1496, 1520},
+    {1355, 1378, 1402, 1428, 1450, 1472, 1495, 1520},
+    {1600, 1650, 1700, 1750, 1795, 1835, 1870, 1905}}};
+constexpr Ground kHakkeijimaGround{{
+    {1370, 1390, 1412, 1434, 1456, 1478, 1500, 1522},
+    {1370, 1390, 1412, 1434, 1456, 1478, 1500, 1522},
+    {1610, 1660, 1705, 1750, 1795, 1835, 1875, 1910}}};
+constexpr Ground kKasaiGround{{
+    {1390, 1408, 1426, 1444, 1462, 1482, 1502, 1524},
+    {1390, 1408, 1426, 1444, 1462, 1482, 1502, 1524},
+    {1640, 1680, 1720, 1760, 1800, 1840, 1878, 1912}}};
+constexpr Ground kKaiyukanGround{{
+    {1330, 1356, 1384, 1412, 1438, 1464, 1490, 1518},
+    {1330, 1356, 1384, 1412, 1438, 1464, 1490, 1518},
+    {1560, 1615, 1670, 1725, 1775, 1822, 1865, 1905}}};
+constexpr Ground kGeorgiaGround{{
+    {1365, 1386, 1408, 1432, 1454, 1476, 1498, 1521},
+    {1360, 1382, 1406, 1430, 1452, 1475, 1498, 1521},
+    {1605, 1655, 1702, 1750, 1795, 1836, 1874, 1908}}};
+constexpr Ground kAtlantisGround{{
+    {1310, 1340, 1372, 1404, 1432, 1460, 1488, 1518},
+    {1315, 1344, 1374, 1405, 1433, 1461, 1489, 1518},
+    {1520, 1585, 1650, 1712, 1766, 1816, 1862, 1904}}};
+constexpr std::array<Reef, 8> kOkiaiRocks{{
+    {0, 240, 1290, 330, 230}, {0, 860, 1410, 250, 130}, {0, 1330, 1380, 220, 150},
+    {1, 420, 1400, 240, 140}, {1, 900, 1270, 260, 220}, {1, 1310, 1410, 220, 130},
+    {2, 980, 1080, 280, 780}, {2, 420, 1660, 260, 190},
+}};
+constexpr std::array<Reef, 5> kAntarcticIce{{
+    {0, 250, 1300, 340, 250}, {0, 1240, 1440, 240, 100}, {1, 480, 1430, 220, 90}, {1, 1260, 1400, 230, 120},
+    {2, 960, 1500, 250, 330},
+}};
+constexpr std::array<Reef, 5> kChuraumiRocks{{
+    {0, 260, 1390, 270, 140}, {0, 1280, 1420, 240, 110}, {1, 820, 1420, 260, 110},
+    {2, 300, 1700, 240, 160}, {2, 920, 1640, 230, 220},
+}};
+constexpr std::array<Reef, 4> kHakkeijimaRocks{{
+    {0, 380, 1430, 240, 100}, {1, 1140, 1430, 250, 100}, {2, 340, 1730, 220, 130}, {2, 900, 1700, 230, 160},
+}};
+constexpr std::array<Reef, 3> kKasaiRocks{{{0, 760, 1460, 240, 80}, {1, 820, 1460, 240, 80}, {2, 620, 1770, 250, 110}}};
+constexpr std::array<Reef, 7> kKaiyukanRocks{{
+    {0, 230, 1330, 270, 190}, {0, 1180, 1410, 230, 120}, {1, 360, 1410, 230, 120}, {1, 1240, 1330, 260, 190},
+    {2, 980, 1480, 240, 330}, {2, 360, 1700, 240, 150}, {2, 720, 1760, 170, 100},
+}};
+constexpr std::array<Reef, 5> kGeorgiaRocks{{
+    {0, 420, 1420, 250, 110}, {0, 1340, 1390, 220, 140}, {1, 700, 1420, 270, 110},
+    {2, 320, 1710, 240, 150}, {2, 930, 1650, 220, 210},
+}};
+constexpr std::array<Reef, 8> kAtlantisRuins{{
+    {0, 220, 1240, 240, 270}, {0, 780, 1420, 230, 120}, {0, 1330, 1300, 210, 220},
+    {1, 340, 1330, 230, 190}, {1, 860, 1420, 240, 120}, {1, 1330, 1280, 210, 240},
+    {2, 960, 1380, 230, 420}, {2, 360, 1660, 250, 190},
+}};
 constexpr std::array<Reef, 7> kCoralReefs{{
     {0, 60, 1130, 400, 370}, {0, 598, 1276, 240, 134},
     {1, 508, 1306, 240, 164}, {1, 836, 1157, 284, 105}, {1, 1120, 1306, 224, 164},
@@ -365,10 +433,45 @@ struct Species {
   bool lane = false;          // never leaves its share of the water column
 };
 
+// Builds shared by several habitats; like() sets their number, size and groups for the water at hand.
+constexpr Species kBluefin{"bluefin_tuna", "クロマグロ", 1, 200, 240, kCarangiform, Habit::Cruiser, 215, 255, 1.6, 1.05, 0.28, 0.34,
+                           0.10, 0.62, 0.30, 0.94, 0.27, 0.62, 0.25, 3.6, 1.15, 1.15, 0.85, 0.55, {1}};
+constexpr Species kBuri{"buri", "ブリ", 1, 180, 210, kCarangiform, Habit::Cruiser, 150, 185, 1.7, 1.50, 0.21, 0.36,
+                        0.12, 0.64, 0.32, 0.95, 0.27, 0.64, 0.35, 3.6, 1.20, 1.05, 0.80, 0.70, {1}};
+constexpr Species kKanpachi{"kanpachi", "カンパチ", 1, 180, 210, kCarangiform, Habit::Cruiser, 140, 172, 1.7, 1.50, 0.21, 0.36,
+                            0.18, 0.72, 0.32, 0.95, 0.31, 0.63, 0.35, 3.4, 1.20, 1.00, 0.75, 0.70, {1}};
+constexpr Species kAji{"aji", "マアジ", 1, 54, 66, kCarangiform, Habit::Cruiser, 88, 116, 2.1, 2.60, 0.13, 0.46,
+                       0.22, 0.72, 0.34, 0.94, 0.26, 0.62, 0.45, 3.2, 1.15, 1.05, 0.90, 1.00, {1}};
+constexpr Species kPenguin{"emperor_penguin", "コウテイペンギン", 1, 100, 118, kChelonian, Habit::Cruiser, 120, 160, 1.7, 1.90, 0.20, 0.62,
+                           0.05, 0.62, 0.32, 0.96, 0.36, 0.80, 0.35, 3.4, 1.10, 0.75, 0.60, 0.80, {1}};
+constexpr Species kBeluga{"beluga", "シロイルカ", 1, 330, 380, kCetacean, Habit::Cruiser, 72, 96, 1.4, 0.72, 0.46, 0.42,
+                          0.12, 0.62, 0.34, 0.95, 0.27, 0.58, 0.12, 3.0, 0.90, 0.90, 0.50, 0.30, {1}};
+constexpr Species kMola{"mola", "マンボウ", 1, 230, 270, kReefGlider, Habit::Cruiser, 30, 44, 1.3, 0.42, 0.80, 0.24,
+                        0.10, 0.55, 0.34, 0.92, 0.95, 0.50, 0.0, 0.0, 1.10, 0.0, 0.0, 0.35, {1}};
+constexpr Species kEagleRay{"eagle_ray", "マダラトビエイ", 1, 180, 215, kRajiform, Habit::Cruiser, 72, 98, 1.5, 0.85, 0.50, 0.38,
+                            0.16, 0.74, 0.32, 0.96, 0.40, 0.86, 0.0, 3.2, 1.10, 0.70, 0.50, 0.35, {1}};
+constexpr Species kHaze{"haze", "ダテハゼ", 1, 40, 50, kBenthic, Habit::Bottom, 10, 16, 2.4, 1.80, 0.22, 0.28,
+                        0.88, 1.00, 0.82, 0.95, 0.26, 0.40, 0.70, 0.0, 1.20, 0.0, 0.0, 0.40, {1}};
+constexpr Species kNapoleon{"napoleon", "ナポレオンフィッシュ", 1, 180, 215, kCarangiform, Habit::Reef, 34, 50, 1.6, 0.95, 0.34, 0.36,
+                            0.28, 0.84, 0.36, 0.95, 0.46, 0.56, 0.35, 0.0, 1.10, 0.0, 0.0, 0.60, {1}};
+constexpr Species kHumpback{"humpback", "ザトウクジラ", 1, 800, 880, kCetacean, Habit::Leviathan, 84, 98, 1.0, 0.24, 1.9, 0.16,
+                            0.26, 0.60, 0.26, 0.94, 0.27, 0.42, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, {1}};
+constexpr Species kGrandShark{"whale_shark", "ジンベエザメ", 1, 520, 580, kCarangiform, Habit::Cruiser, 58, 70, 1.2, 0.34, 1.20, 0.22,
+                              0.08, 0.42, 0.34, 0.84, 0.26, 0.58, 0.0, 0.0, 0.80, 0.0, 0.0, 0.35, {1},
+                              0.0, 0.22, 0.0, 0, 0, 0, true};
+constexpr Species like(Species sp, int count, double lo, double hi, std::array<int, 6> groups, const char* name = nullptr) {
+  sp.count = count;
+  sp.szLo = lo;
+  sp.szHi = hi;
+  sp.groups = groups;
+  if (name) sp.name = name;
+  return sp;
+}
+
 // Sizes are body lengths in world units as drawn at depth 0.78, true to life within each habitat: a view is about
 // 7.5 m wide on the reef, 6.5 m on the rocky shore, 5 m in the rivers, 4.5 m in the planted tank, 26 m in the
 // open sea and 22 m in the Cretaceous. Anything drawn elsewhere in depth is scaled by depthScale().
-constexpr std::array<Species, 15> kReefSpecies{{
+constexpr std::array<Species, 17> kReefSpecies{{
     {"manta", "マンタ", 2, 400, 480, kRajiform, Habit::Cruiser, 84, 106, 1.35, 0.62, 0.70, 0.34,
      0.08, 0.56, 0.30, 0.96, 0.50, 0.92, 0.0, 0.0, 1.0, 0.0, 0.0, 0.30, {1, 1, 0, 0}},
     {"sea_turtle", "アオウミガメ", 2, 159, 191, kChelonian, Habit::Cruiser, 45, 60, 1.5, 0.72, 0.55, 0.50,
@@ -402,9 +505,10 @@ constexpr std::array<Species, 15> kReefSpecies{{
      0.0, 0.38},
     {"utsubo", "ウツボ", 2, 118, 145, kAnguilliform, Habit::Lair, 22, 32, 1.8, 1.35, 0.32, 0.34,
      0.68, 0.96, 0.50, 0.95, 0.14, 0.38, 0.15, 0.0, 1.05, 0.0, 0.0, 0.70, {1, 1, 0, 0, 0, 0}},
+    like(kEagleRay, 3, 190, 225, {2, 1}), like(kHaze, 4, 36, 44, {1, 1, 1, 1}),
 }};
 
-constexpr std::array<Species, 24> kIsoSpecies{{
+constexpr std::array<Species, 28> kIsoSpecies{{
     {"kue", "クエ", 2, 223, 267, kCarangiform, Habit::Lair, 39, 49, 1.5, 0.75, 0.50, 0.40,
      0.60, 0.97, 0.32, 0.96, 0.42, 0.72, 0.55, 0.0, 0.8, 0.0, 0.0, 0.0, {1, 1, 0, 0}},
     {"ishidai", "イシダイ", 4, 94, 116, kCarangiform, Habit::Reef, 63, 91, 2.0, 2.0, 0.17, 0.50,
@@ -458,8 +562,9 @@ constexpr std::array<Species, 24> kIsoSpecies{{
     {"minokasago", "ハナミノカサゴ", 2, 64, 80, kReefGlider, Habit::Reef, 14, 24, 1.6, 1.10, 0.36, 0.34,
      0.46, 0.92, 0.44, 0.96, 0.68, 0.52, 0.20, 0.0, 1.25, 0.0, 0.0, 0.65, {1, 1, 0, 0, 0, 0},
      0.0, 0.38},
+    like(kBuri, 5, 180, 215, {3, 2}), like(kKanpachi, 4, 175, 210, {2, 2}),
+    like(kAji, 16, 62, 76, {16}), like(kHaze, 4, 40, 50, {1, 1, 1, 1}),
 }};
-constexpr int kKue = 0;  // index into kIsoSpecies
 
 constexpr std::array<Species, 8> kGenryuSpecies{{
     {"iwana", "イワナ", 8, 88, 108, kCarangiform, Habit::Stream, 51, 69, 2.6, 2.2, 0.16, 0.50,
@@ -537,7 +642,7 @@ constexpr std::array<Species, 5> kAmazonSpecies{{
 }};
 enum AmazonIndex { kArowana = 0, kPirarucu = 1, kPiranha = 2, kBarramundi = 3, kPuffer = 4 };
 
-constexpr std::array<Species, 6> kOceanSpecies{{
+constexpr std::array<Species, 8> kOceanSpecies{{
     {"blue_whale", "シロナガスクジラ", 1, 1436, 1524, kCetacean, Habit::Leviathan, 93, 103, 1.0, 0.17, 2.4, 0.12,
      0.34, 0.58, 0.24, 0.96, 0.25, 0.41, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, {1, 0, 0, 0, 0, 0}},
     {"orca", "シャチ", 2, 446, 534, kCetacean, Habit::Cruiser, 100, 115, 1.5, 0.60, 0.55, 0.46,
@@ -550,6 +655,7 @@ constexpr std::array<Species, 6> kOceanSpecies{{
      0.22, 0.52, 0.34, 0.92, 0.26, 0.58, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, {1, 0, 0, 0, 0, 0}},
     {"hammerhead", "アカシュモクザメ", 4, 215, 255, kCarangiform, Habit::Cruiser, 108, 132, 1.65, 1.15, 0.28, 0.38,
      0.16, 0.68, 0.32, 0.92, 0.26, 0.64, 0.20, 3.8, 1.10, 1.05, 0.72, 0.65, {4, 0, 0, 0, 0, 0}},
+    like(kBluefin, 6, 132, 156, {6}), like(kMola, 2, 140, 170, {1, 1}),
 }};
 enum OceanIndex { kBlueWhale = 0, kOrca = 1, kDolphin = 2 };
 
@@ -603,7 +709,7 @@ constexpr std::array<Species, 12> kNightSpecies{{
      0.0, 0.38},
 }};
 
-constexpr std::array<Species, 4> kArcticSpecies{{
+constexpr std::array<Species, 5> kArcticSpecies{{
     {"polar_bear", "ホッキョクグマ", 1, 235, 255, kQuadruped, Habit::Cruiser, 58, 74, 1.35, 0.85, 0.48, 0.16,
      0.08, 0.30, 0.62, 0.94, 0.42, 0.52, 0.0, 0.0, 1.00, 0.0, 0.0, 0.40, {1, 0, 0, 0, 0, 0},
      0.0, 0.36, 0.0, 0, 0, 0, true},
@@ -613,6 +719,7 @@ constexpr std::array<Species, 4> kArcticSpecies{{
      0.14, 0.76, 0.42, 0.96, 0.32, 0.72, 0.35, 3.4, 1.05, 0.90, 0.65, 0.85, {3, 2, 0, 0, 0, 0}},
     {"sardine", "北極イワシ群", 32, 36, 44, kCarangiform, Habit::BaitBall, 135, 165, 1.9, 3.80, 0.09, 0.55,
      0.14, 0.56, 0.56, 0.90, 0.24, 0.66, 0.30, 2.6, 1.25, 1.05, 0.80, 0.9, {32, 0, 0, 0, 0, 0}},
+    like(kBeluga, 3, 330, 385, {3}),
 }};
 
 constexpr std::array<Species, 10> kMangroveSpecies{{
@@ -638,7 +745,7 @@ constexpr std::array<Species, 10> kMangroveSpecies{{
      0.72, 0.96, 0.85, 0.97, 0.34, 0.36, 0.0, 0.0, 0.90, 0.0, 0.0, 0.25, {2, 2, 1, 0, 0, 0}},
 }};
 
-constexpr std::array<Species, 13> kKelpSpecies{{
+constexpr std::array<Species, 16> kKelpSpecies{{
     {"seal", "ゴマフアザラシ", 4, 138, 166, kCarangiform, Habit::Cruiser, 108, 138, 1.75, 1.65, 0.22, 0.52,
      0.14, 0.72, 0.42, 0.96, 0.32, 0.72, 0.35, 3.4, 1.05, 0.90, 0.65, 0.85, {2, 2, 0, 0, 0, 0}},
     {"sardine", "マイワシ群", 42, 38, 48, kCarangiform, Habit::BaitBall, 135, 165, 1.9, 3.80, 0.09, 0.55,
@@ -665,6 +772,7 @@ constexpr std::array<Species, 13> kKelpSpecies{{
      0.80, 0.98, 0.85, 0.97, 0.42, 0.35, 0.0, 0.0, 0.95, 0.0, 0.0, 0.30, {1, 1, 1, 0, 0, 0}},
     {"starfish", "ヒトデ", 4, 46, 58, kBenthic, Habit::Crawler, 0.4, 0.7, 1.0, 0.18, 1.50, 0.04,
      0.82, 0.99, 0.86, 0.97, 0.36, 0.50, 0.0, 0.0, 0.80, 0.0, 0.0, 0.0, {2, 1, 1, 0, 0, 0}},
+    like(kBuri, 4, 170, 200, {4}), like(kAji, 14, 58, 70, {14}), like(kHaze, 3, 40, 50, {1, 1, 1}),
 }};
 
 constexpr std::array<Species, 10> kTrenchSpecies{{
@@ -690,6 +798,85 @@ constexpr std::array<Species, 10> kTrenchSpecies{{
      0.82, 0.99, 0.86, 0.97, 0.36, 0.50, 0.0, 0.0, 0.80, 0.0, 0.0, 0.0, {2, 1, 1, 0, 0, 0}},
 }};
 
+template <size_t N>
+constexpr const Species& of(const std::array<Species, N>& table, std::string_view key) {
+  for (const auto& sp : table) if (sp.key == key) return sp;
+  return table[N];  // not a constant expression: a misspelt key does not compile
+}
+constexpr const Species& fromIso(std::string_view key) { return of(kIsoSpecies, key); }
+constexpr const Species& fromReef(std::string_view key) { return of(kReefSpecies, key); }
+constexpr const Species& fromSea(std::string_view key) { return of(kOceanSpecies, key); }
+
+// An offshore reef in the Kuroshio, about 9 m to a monitor.
+constexpr std::array<Species, 15> kOkiaiSpecies{{
+    like(kBuri, 6, 155, 185, {3, 3}), like(kKanpachi, 6, 160, 195, {3, 3}), like(fromIso("hiramasa"), 6, 170, 205, {6}),
+    like(kBluefin, 3, 290, 340, {3}), like(fromIso("kue"), 2, 215, 255, {1, 1}), like(fromIso("ishidai"), 6, 88, 108, {3, 3}),
+    like(fromIso("ishigakidai"), 5, 88, 108, {3, 2}), like(fromIso("gure"), 12, 74, 92, {12}), like(fromIso("suzuki"), 5, 145, 178, {3, 2}),
+    like(kAji, 28, 52, 64, {14, 14}), like(fromIso("sardine"), 36, 38, 46, {36}), like(fromIso("utsubo"), 2, 116, 142, {1, 1}),
+    like(fromIso("iseebi"), 3, 74, 92, {1, 1, 1}), like(fromIso("kasago"), 3, 64, 78, {1, 1, 1}), like(kHaze, 4, 40, 50, {1, 1, 1, 1}),
+}};
+constexpr std::array<Species, 8> kAntarcticSpecies{{
+    like(kPenguin, 14, 100, 118, {6, 5, 3}), like(fromSea("orca"), 4, 440, 510, {4}), like(fromSea("blue_whale"), 1, 1436, 1524, {1}),
+    like(kHumpback, 2, 800, 880, {1, 1}), like(of(kArcticSpecies, "seal"), 6, 138, 166, {3, 3}, "ウェッデルアザラシ"),
+    like(of(kArcticSpecies, "sardine"), 40, 36, 44, {40}, "南極の小魚群"),
+    like(of(kNightSpecies, "crystal_jelly"), 6, 88, 124, {2, 2, 2}), like(of(kNightSpecies, "comb_jelly"), 6, 64, 92, {2, 2, 2}),
+}};
+// The great aquariums, about 14 m to a monitor.
+constexpr std::array<Species, 10> kChuraumiSpecies{{
+    like(kGrandShark, 2, 540, 600, {1, 1}), like(fromReef("manta"), 5, 330, 400, {2, 2, 1}), like(kEagleRay, 7, 165, 200, {4, 3}),
+    like(kBluefin, 8, 195, 235, {8}), like(kKanpachi, 6, 120, 145, {6}), like(fromReef("silver_jack"), 18, 80, 98, {18}),
+    like(fromReef("emperor_angel"), 6, 58, 72, {2, 2, 1, 1}), like(fromReef("blue_tang"), 10, 48, 60, {6, 4}),
+    like(kNapoleon, 3, 175, 210, {1, 1, 1}), like(fromReef("sea_turtle"), 3, 130, 158, {1, 1, 1}),
+}};
+constexpr std::array<Species, 8> kHakkeijimaSpecies{{
+    like(fromIso("sardine"), 96, 38, 46, {96}), like(kBeluga, 4, 360, 420, {2, 2}), like(fromSea("dolphin"), 6, 235, 280, {6}),
+    like(kEagleRay, 5, 165, 200, {3, 2}), like(fromReef("manta"), 2, 330, 400, {1, 1}), like(kPenguin, 8, 108, 128, {5, 3}),
+    like(fromReef("silver_jack"), 10, 80, 98, {10}), like(fromReef("sea_turtle"), 2, 130, 158, {1, 1}),
+}};
+constexpr std::array<Species, 6> kKasaiSpecies{{
+    like(kBluefin, 38, 205, 245, {20, 18}), like(kBuri, 10, 115, 140, {10}), like(kKanpachi, 8, 118, 145, {8}),
+    like(kAji, 28, 46, 58, {28}), like(fromReef("hammerhead"), 3, 255, 300, {3}), like(kEagleRay, 4, 165, 200, {2, 2}),
+}};
+constexpr std::array<Species, 11> kKaiyukanSpecies{{
+    like(kGrandShark, 2, 540, 600, {1, 1}), like(kMola, 4, 215, 255, {1, 1, 1, 1}), like(fromReef("manta"), 4, 330, 400, {2, 1, 1}),
+    like(fromReef("hammerhead"), 5, 250, 295, {5}), like(kEagleRay, 6, 165, 200, {3, 3}), like(kBluefin, 8, 195, 235, {8}),
+    like(kBuri, 8, 112, 136, {8}), like(kAji, 32, 46, 58, {16, 16}), like(kNapoleon, 2, 175, 210, {1, 1}),
+    like(fromIso("iseebi"), 3, 66, 82, {1, 1, 1}), like(fromIso("kasago"), 3, 58, 70, {1, 1, 1}),
+}};
+constexpr std::array<Species, 9> kGeorgiaSpecies{{
+    like(kGrandShark, 3, 520, 580, {1, 1, 1}), like(kBeluga, 5, 350, 410, {3, 2}), like(fromReef("manta"), 5, 330, 400, {2, 2, 1}),
+    like(fromReef("hammerhead"), 5, 250, 295, {5}), like(kEagleRay, 6, 165, 200, {3, 3}), like(fromReef("silver_jack"), 16, 80, 98, {16}),
+    like(kBluefin, 8, 195, 235, {8}), like(fromIso("kue"), 3, 175, 210, {1, 1, 1}, "ゴライアスグルーパー（クエ類）"),
+    like(fromReef("sea_turtle"), 3, 130, 158, {1, 1, 1}),
+}};
+constexpr std::array<Species, 13> kAtlantisSpecies{{
+    like(fromReef("manta"), 5, 340, 410, {2, 2, 1}), like(kEagleRay, 8, 165, 200, {4, 4}), like(kGrandShark, 1, 540, 600, {1}),
+    like(fromReef("hammerhead"), 4, 240, 285, {4}), like(kNapoleon, 4, 175, 210, {1, 1, 1, 1}), like(fromIso("kue"), 3, 180, 215, {1, 1, 1}),
+    like(fromReef("silver_jack"), 16, 80, 98, {16}), like(fromReef("emperor_angel"), 8, 58, 72, {2, 2, 2, 2}), like(fromReef("blue_tang"), 12, 48, 60, {6, 6}),
+    like(fromReef("minokasago"), 4, 60, 76, {1, 1, 1, 1}), like(fromReef("harisenbon"), 3, 54, 68, {1, 1, 1}),
+    like(fromReef("cleaner_shrimp"), 4, 36, 46, {2, 1, 1}), like(fromReef("starfish"), 4, 44, 58, {2, 1, 1}),
+}};
+
+// What a fish is called at this age: fish that change their names as they grow, and salmon in their two dresses.
+std::string_view stageName(std::string_view key, std::string_view name, double age) {
+  struct Stage { std::string_view key; double under; std::string_view name; };  // youngest first; "" keeps the plain name
+  static constexpr std::array<Stage, 32> kStages{{
+      {"ishidai", 0.28, "サンバソウ（イシダイ幼魚）"}, {"ishidai", 0.74, "イシダイ"}, {"ishidai", 9, "銀ワサ（老成イシダイ）"},
+      {"ishigakidai", 0.74, "イシガキダイ"}, {"ishigakidai", 9, "クチジロ（老成イシガキダイ）"},
+      {"kue", 0.30, "コアラ（クエ若魚）"}, {"kue", 0.78, "クエ"}, {"kue", 9, "大クエ（老成主）"},
+      {"buri", 0.32, "イナダ"}, {"buri", 0.68, "ワラサ"}, {"buri", 9, "大ブリ"},
+      {"kanpachi", 0.32, "シオ（カンパチ若魚）"}, {"kanpachi", 0.72, "カンパチ"}, {"kanpachi", 9, "大カンパチ"},
+      {"suzuki", 0.30, "セイゴ"}, {"suzuki", 0.65, "フッコ"}, {"suzuki", 9, "スズキ（ランカー）"},
+      {"chinu", 0.30, "カイズ"}, {"chinu", 0.75, "チヌ（クロダイ）"}, {"chinu", 9, "年無し（老成クロダイ）"},
+      {"bluefin_tuna", 0.32, "メジマグロ"}, {"bluefin_tuna", 0.76, "クロマグロ"}, {"bluefin_tuna", 9, "大間級ホンマグロ"},
+      {"sake", 0.40, "シロザケ（銀毛）"}, {"sake", 0.65, ""}, {"sake", 9, "シロザケ（婚姻色）"},
+      {"benizake", 0.40, "ベニザケ（銀毛）"}, {"benizake", 0.65, ""}, {"benizake", 9, "ベニザケ（婚姻色）"},
+      {"sakuramasu", 0.40, "サクラマス（銀毛）"}, {"sakuramasu", 0.65, ""}, {"sakuramasu", 9, "サクラマス（婚姻色）"},
+  }};
+  for (const auto& s : kStages) if (s.key == key && age < s.under) return s.name.empty() ? name : s.name;
+  return name;
+}
+
 // The mermaid princess belongs to no habitat, shoal or food chain: she is a guest of whichever water is on show.
 // Only name, build and gait are read from her entry; Mermaid (below) decides where she goes, and Habitat::maiden
 // how large her 2.2 m are drawn there. Her speed belongs to a length of 400 units.
@@ -697,8 +884,48 @@ constexpr Species kPrincess{"mermaid", "人魚姫", 1, 400, 400, kMermaid, Habit
                             0.10, 0.60, 0.86, 1.00, 0.31, 0.50, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, {1, 0, 0, 0, 0, 0}};
 
 // What the angler of a habitat fishes with.
-enum class Lure { None, Aoriika, DryFly, StreamerFly };
-constexpr std::array<std::string_view, 4> kLureNames{"", "aoriika", "dry_fly", "streamer_fly"};
+enum class Lure { None, Aoriika, DryFly, StreamerFly, LiveAji, Fukase, MetalJig, IshidaiRig };
+constexpr std::array<std::string_view, 8> kLureNames{"", "aoriika", "dry_fly", "streamer_fly", "live_aji", "fukase", "metal_jig", "ishidai_rig"};
+
+// Which fish of the sea fall for what. The rivers have weights of their own (Species::quarry).
+struct Taste { Lure lure; std::string_view species; double like; };
+constexpr auto kTastes = std::to_array<Taste>({
+    {Lure::Aoriika, "kue", 1.0}, {Lure::Aoriika, "hiramasa", 0.35}, {Lure::Aoriika, "suzuki", 0.35}, {Lure::Aoriika, "hirame", 0.4},
+    {Lure::Aoriika, "anglerfish", 1.0}, {Lure::Aoriika, "sawshark", 0.6}, {Lure::Aoriika, "utsubo", 0.2},
+    {Lure::LiveAji, "hiramasa", 1.0}, {Lure::LiveAji, "buri", 0.9}, {Lure::LiveAji, "kanpachi", 1.0}, {Lure::LiveAji, "bluefin_tuna", 0.4},
+    {Lure::LiveAji, "kue", 0.45}, {Lure::LiveAji, "suzuki", 0.8}, {Lure::LiveAji, "hirame", 0.9}, {Lure::LiveAji, "barramundi", 1.0},
+    {Lure::LiveAji, "anglerfish", 0.3},
+    {Lure::Fukase, "gure", 1.0}, {Lure::Fukase, "chinu", 0.8}, {Lure::Fukase, "ishidai", 0.15}, {Lure::Fukase, "bora", 0.2},
+    {Lure::Fukase, "bera", 0.15}, {Lure::Fukase, "aji", 0.25}, {Lure::Fukase, "buri", 0.12}, {Lure::Fukase, "suzuki", 0.25},
+    {Lure::Fukase, "sakuramasu", 0.4}, {Lure::Fukase, "benizake", 0.3}, {Lure::Fukase, "sake", 0.3}, {Lure::Fukase, "silver_jack", 0.7},
+    {Lure::Fukase, "blue_tang", 0.6}, {Lure::Fukase, "emperor_angel", 0.4}, {Lure::Fukase, "moorish_idol", 0.4},
+    {Lure::MetalJig, "buri", 1.0}, {Lure::MetalJig, "kanpachi", 0.9}, {Lure::MetalJig, "hiramasa", 0.9}, {Lure::MetalJig, "bluefin_tuna", 0.4},
+    {Lure::MetalJig, "suzuki", 0.6}, {Lure::MetalJig, "sake", 0.5}, {Lure::MetalJig, "benizake", 0.4}, {Lure::MetalJig, "sakuramasu", 0.5},
+    {Lure::MetalJig, "hirame", 0.6}, {Lure::MetalJig, "kasago", 0.4}, {Lure::MetalJig, "silver_jack", 1.0}, {Lure::MetalJig, "hammerhead", 0.12},
+    {Lure::MetalJig, "kue", 0.2}, {Lure::MetalJig, "anglerfish", 0.8}, {Lure::MetalJig, "sawshark", 0.6}, {Lure::MetalJig, "anago", 0.4},
+    {Lure::MetalJig, "aji", 0.1},
+    {Lure::IshidaiRig, "ishidai", 1.0}, {Lure::IshidaiRig, "ishigakidai", 0.9}, {Lure::IshidaiRig, "kue", 0.12}, {Lure::IshidaiRig, "utsubo", 0.1},
+    {Lure::IshidaiRig, "bera", 0.1}, {Lure::IshidaiRig, "nekozame", 0.15}, {Lure::IshidaiRig, "chinu", 0.2},
+});
+constexpr double liking(Lure lure, std::string_view species) {
+  for (const auto& t : kTastes) if (t.lure == lure && t.species == species) return t.like;
+  return 0;
+}
+
+// Where the hook sits. slip: how fast it works loose on a slack line; tear: how fast the tissue gives way under
+// load; abrade: how fast teeth and gill plates wear the leader; pull: how much harder the fish is to turn.
+enum class HookSpot { None, Kannuki, UpperJaw, Swallow, LipTip, LowerJaw, FoulDorsal, FoulTail };
+constexpr std::array<std::string_view, 8> kHookNames{"", "kannuki", "upper_jaw", "swallow", "lip_tip", "lower_jaw", "foul_dorsal", "foul_tail"};
+struct HookFeel { double slip, tear, abrade, pull, grip; };  // grip: hold right after the hookset
+constexpr std::array<HookFeel, 8> kHookFeel{{
+    {0, 0, 0, 1.00, 1.0},
+    {0.22, 0.14, 0.25, 1.00, 0.97}, {0.48, 0.34, 0.30, 1.00, 0.88}, {0.15, 0.18, 2.55, 1.05, 0.95}, {1.70, 2.15, 0.20, 1.00, 0.74},
+    {2.60, 2.85, 0.20, 1.00, 0.66}, {1.45, 1.75, 0.45, 1.65, 0.80}, {1.55, 1.85, 0.45, 1.80, 0.77},
+}};
+using HookOdds = std::array<double, 7>;  // in the order of HookSpot, from Kannuki on
+constexpr HookOdds kHasty{0.10, 0.14, 0.00, 0.38, 0.28, 0.05, 0.05}, kTimely{0.44, 0.32, 0.05, 0.08, 0.05, 0.03, 0.03},
+    kSlow{0.28, 0.22, 0.25, 0.10, 0.07, 0.04, 0.04}, kLate{0.20, 0.15, 0.45, 0.07, 0.05, 0.04, 0.04},
+    kUnseen{0.36, 0.24, 0.11, 0.10, 0.08, 0.06, 0.05};
 
 struct Habitat {
   std::string_view key;
@@ -719,20 +946,41 @@ struct Habitat {
   bool mermaid = false;                   // the mermaid visits unless she is sent away
   double maiden = 285;                    // her length here
   const Ground* ground = nullptr;         // nullptr: bottomless
+  std::array<Lure, 5> lures{};            // what can be fished with here, None-terminated; "lure" is the usual one
+  bool tank = false;                      // behind glass: neither tide nor hunger moves its animals
+  bool surf = false;                      // swell breaks white over the rocks (sarashi)
+  bool wild = false;                      // predators chase the small fish
 };
-constexpr std::array<Habitat, 12> kHabitats{{
-    {"genryu", kGenryuSpecies, kGenryuRocks, "keiryu", Lure::DryFly, {690, 605, 250}, {650, 580, 212}, 52, kGenryuLies, 30, 50, 10, {}, false, false, false, false, 290, &kGenryuGround},
-    {"kushiro", kKushiroSpecies, kKushiroSnags, "shitsugen", Lure::StreamerFly, {640, 600, 250}, {600, 570, 215}, 40, kKushiroLies, 34, 54, 10, {}, false, false, false, false, 290, &kKushiroGround},
-    {"mangrove", kMangroveSpecies, kMangroveRocks, "mangrove", Lure::StreamerFly, {565, 565, 110}, {560, 560, 105}, 0, {}, 36, 58, 12, kLairs, false, false, false, false, 280, &kMangroveGround},
-    {"iso", kIsoSpecies, kIsoRocks, "coral", Lure::Aoriika, {560, 560, 95}, {}, 0, {}, 38, 62, 12, kLairs, false, false, false, false, 280, &kIsoGround},
-    {"kelp", kKelpSpecies, kKelpRocks, "kelp", Lure::None, {585, 585, 225}, {}, 0, {}, 0, 0, 0, kLairs, false, false, false, true, 265, &kKelpGround},
-    {"reef", kReefSpecies, kCoralReefs, "churaumi", Lure::None, {560, 560, 95}, {}, 0, {}, 0, 0, 0, kLairs, false, false, false, true, 285, &kCoralGround},
-    {"amazon", kAmazonSpecies, kAmazonWood, "churaumi", Lure::None, {590, 590, 200}, {}, 0, {}, 0, 0, 0, kAmazonLairs, true, false, false, false, 290, &kAmazonGround},
-    {"ocean", kOceanSpecies, {}, "whale", Lure::None, {575, 575, 130}, {}, 0, {}, 0, 0, 0, {}, false, true, false, true, 175},
+constexpr std::array<Habitat, 20> kHabitats{{
+    {"genryu", kGenryuSpecies, kGenryuRocks, "keiryu", Lure::DryFly, {690, 605, 250}, {650, 580, 212}, 52, kGenryuLies, 30, 50, 10, {}, false, false, false, false, 290, &kGenryuGround,
+     {Lure::DryFly, Lure::StreamerFly}},
+    {"kushiro", kKushiroSpecies, kKushiroSnags, "shitsugen", Lure::StreamerFly, {640, 600, 250}, {600, 570, 215}, 40, kKushiroLies, 34, 54, 10, {}, false, false, false, false, 290, &kKushiroGround,
+     {Lure::StreamerFly, Lure::DryFly}, false, false, true},
+    {"mangrove", kMangroveSpecies, kMangroveRocks, "mangrove", Lure::StreamerFly, {565, 565, 110}, {560, 560, 105}, 0, {}, 36, 58, 12, kLairs, false, false, false, false, 280, &kMangroveGround,
+     {Lure::StreamerFly, Lure::Fukase, Lure::LiveAji}, false, false, true},
+    {"iso", kIsoSpecies, kIsoRocks, "coral", Lure::Aoriika, {560, 560, 95}, {}, 0, {}, 38, 62, 12, kLairs, false, false, false, false, 280, &kIsoGround,
+     {Lure::Aoriika, Lure::Fukase, Lure::IshidaiRig, Lure::LiveAji, Lure::MetalJig}, false, true, true},
+    {"reef", kReefSpecies, kCoralReefs, "churaumi", Lure::None, {560, 560, 95}, {}, 0, {}, 0, 0, 0, kLairs, false, false, false, true, 285, &kCoralGround,
+     {Lure::Fukase, Lure::MetalJig}},
+    {"amazon", kAmazonSpecies, kAmazonWood, "churaumi", Lure::None, {590, 590, 200}, {}, 0, {}, 0, 0, 0, kAmazonLairs, true, false, false, false, 290, &kAmazonGround, {}, true},
+    {"ocean", kOceanSpecies, {}, "whale", Lure::None, {575, 575, 130}, {}, 0, {}, 0, 0, 0, {}, false, true, false, true, 175, nullptr, {}, false, false, true},
     {"cretaceous", kCretaceousSpecies, kCretaceousRocks, "primeval", Lure::None, {570, 570, 110}, {}, 0, {}, 0, 0, 0, {}, false, false, true, false, 175, &kCretaceousGround},
-    {"night", kNightSpecies, kNightRocks, "ambient", Lure::None, {560, 560, 95}, {}, 0, {}, 0, 0, 0, kLairs, false, false, false, true, 275, &kNightGround},
-    {"trench", kTrenchSpecies, kTrenchRocks, "trench", Lure::None, {575, 575, 110}, {}, 0, {}, 0, 0, 0, kLairs, false, false, false, false, 250, &kTrenchGround},
-    {"arctic", kArcticSpecies, kArcticRocks, "arctic", Lure::None, {560, 560, 120}, {}, 0, {}, 0, 0, 0, {}, false, false, false, false, 210, &kArcticGround},
+    {"night", kNightSpecies, kNightRocks, "ambient", Lure::LiveAji, {560, 560, 95}, {}, 0, {}, 0, 0, 0, kLairs, false, false, false, true, 275, &kNightGround,
+     {Lure::LiveAji, Lure::MetalJig, Lure::Aoriika}, false, false, true},
+    {"trench", kTrenchSpecies, kTrenchRocks, "trench", Lure::None, {575, 575, 110}, {}, 0, {}, 0, 0, 0, kLairs, false, false, false, false, 250, &kTrenchGround,
+     {Lure::MetalJig, Lure::Aoriika}},
+    {"kelp", kKelpSpecies, kKelpRocks, "kelp", Lure::MetalJig, {585, 585, 225}, {}, 0, {}, 0, 0, 0, kLairs, false, false, false, true, 265, &kKelpGround,
+     {Lure::MetalJig, Lure::LiveAji, Lure::Fukase}, false, true, true},
+    {"okiai", kOkiaiSpecies, kOkiaiRocks, "coral", Lure::LiveAji, {560, 560, 95}, {}, 0, {}, 34, 56, 10, kLairs, false, false, false, false, 250, &kOkiaiGround,
+     {Lure::LiveAji, Lure::MetalJig, Lure::Fukase, Lure::Aoriika, Lure::IshidaiRig}, false, true, true},
+    {"arctic", kArcticSpecies, kArcticRocks, "arctic", Lure::None, {560, 560, 120}, {}, 0, {}, 0, 0, 0, {}, false, false, false, false, 210, &kArcticGround, {}, false, false, true},
+    {"antarctic", kAntarcticSpecies, kAntarcticIce, "antarctic", Lure::None, {560, 560, 120}, {}, 0, {}, 0, 0, 0, {}, false, false, false, false, 200, &kAntarcticGround, {}, false, false, true},
+    {"churaumi", kChuraumiSpecies, kChuraumiRocks, "churaumi", Lure::None, {560, 560, 95}, {}, 0, {}, 0, 0, 0, {}, false, false, false, true, 220, &kChuraumiGround, {}, true},
+    {"hakkeijima", kHakkeijimaSpecies, kHakkeijimaRocks, "aquarium", Lure::None, {560, 560, 95}, {}, 0, {}, 0, 0, 0, {}, false, false, false, false, 220, &kHakkeijimaGround, {}, true},
+    {"kasai", kKasaiSpecies, kKasaiRocks, "aquarium", Lure::None, {560, 560, 95}, {}, 0, {}, 0, 0, 0, {}, false, false, false, false, 220, &kKasaiGround, {}, true},
+    {"kaiyukan", kKaiyukanSpecies, kKaiyukanRocks, "aquarium", Lure::None, {560, 560, 95}, {}, 0, {}, 0, 0, 0, {}, false, false, false, false, 220, &kKaiyukanGround, {}, true},
+    {"georgia", kGeorgiaSpecies, kGeorgiaRocks, "aquarium", Lure::None, {560, 560, 95}, {}, 0, {}, 0, 0, 0, {}, false, false, false, true, 200, &kGeorgiaGround, {}, true},
+    {"atlantis", kAtlantisSpecies, kAtlantisRuins, "aquarium", Lure::None, {560, 560, 95}, {}, 0, {}, 0, 0, 0, {}, false, false, false, true, 255, &kAtlantisGround, {}, true},
 }};
 
 // ---------------------------------------------------------------------------------------------
@@ -746,7 +994,7 @@ struct Quarry {
   double stout;              // kg = stout * cm^3 / 100000
 };
 // Turtles, mantas and the giant reptiles are never fished for.
-constexpr std::array<Quarry, 62> kQuarry{{
+constexpr std::array<Quarry, 83> kQuarry{{
     {"genryu", "iwana", 1.00, 0.34, 16, 48, 1.00},
     {"genryu", "yamame", 1.00, 0.24, 14, 38, 1.10},
     {"genryu", "rainbow_trout", 0.75, 0.50, 24, 68, 1.15},
@@ -809,6 +1057,27 @@ constexpr std::array<Quarry, 62> kQuarry{{
     {"trench", "anglerfish", 0.85, 0.62, 32, 88, 1.95},
     {"trench", "sawshark", 0.80, 0.76, 75, 148, 0.58},
     {"trench", "anago", 0.95, 0.46, 45, 108, 0.22},
+    {"iso", "buri", 0.85, 0.80, 38, 112, 1.25},
+    {"iso", "kanpachi", 0.82, 0.88, 34, 128, 1.40},
+    {"iso", "aji", 1.00, 0.16, 14, 42, 1.10},
+    {"iso", "haze", 0.70, 0.05, 6, 13, 1.10},
+    {"kelp", "buri", 0.85, 0.80, 38, 108, 1.25},
+    {"kelp", "aji", 1.00, 0.16, 14, 40, 1.10},
+    {"okiai", "buri", 0.95, 0.80, 38, 118, 1.25},
+    {"okiai", "kanpachi", 0.92, 0.90, 34, 142, 1.40},
+    {"okiai", "hiramasa", 0.90, 0.92, 60, 148, 1.20},
+    {"okiai", "bluefin_tuna", 0.55, 1.00, 78, 265, 1.75},
+    {"okiai", "kue", 0.72, 1.00, 45, 146, 1.75},
+    {"okiai", "ishidai", 0.92, 0.62, 18, 76, 2.10},
+    {"okiai", "ishigakidai", 0.92, 0.66, 24, 84, 2.30},
+    {"okiai", "gure", 0.95, 0.44, 22, 63, 2.00},
+    {"okiai", "suzuki", 0.90, 0.72, 28, 102, 1.00},
+    {"okiai", "aji", 0.90, 0.16, 14, 44, 1.10},
+    {"okiai", "kasago", 0.95, 0.20, 13, 36, 1.90},
+    {"okiai", "utsubo", 0.70, 0.74, 55, 128, 0.28},
+    {"okiai", "haze", 0.60, 0.05, 6, 13, 1.10},
+    {"kelp", "haze", 0.70, 0.05, 6, 13, 1.10},
+    {"reef", "haze", 0.60, 0.05, 6, 12, 1.10},
 }};
 constexpr std::array<std::string_view, 5> kRanks{"C", "B", "A", "S", "SSS"};
 constexpr double kBiteWindow = 1.5;          // seconds to set the hook
@@ -816,7 +1085,7 @@ constexpr double kSnapAfter = 0.45;          // seconds at full tension until th
 constexpr double kSlipAfter = 3.5;           // seconds on a slack line until the hook falls out
 
 struct Game {
-  enum class St { Idle, Casting, Waiting, Bite, Fighting, Landed, BrokeOff, Escaped, Miss };
+  enum class St { Idle, Casting, Waiting, Bite, Fighting, Landed, BrokeOff, HookOut, Escaped, Miss };
   bool on = false;
   int screen = 2;            // the monitor the player looks at
   St st = St::Idle;
@@ -841,11 +1110,16 @@ struct Game {
   double cm = 0, kg = 0;
   int rank = 0;
   bool record = false;
+  // Where the hook sits, how much of its hold is left, how worn the leader is, and how it ended.
+  HookSpot hook = HookSpot::None;
+  int hside = 1;
+  double hold = 1, wear = 0;
+  std::string_view why;
 
-  bool ended() const { return st == St::Landed || st == St::BrokeOff || st == St::Escaped || st == St::Miss; }
+  bool ended() const { return st == St::Landed || st == St::BrokeOff || st == St::HookOut || st == St::Escaped || st == St::Miss; }
 };
-constexpr std::array<std::string_view, 9> kGameNames{
-    "IDLE", "CASTING", "WAITING", "BITE", "FIGHTING", "LANDED", "BROKE_OFF", "ESCAPED", "MISS"};
+constexpr std::array<std::string_view, 10> kGameNames{
+    "IDLE", "CASTING", "WAITING", "BITE", "FIGHTING", "LANDED", "BROKE_OFF", "HOOK_OUT", "ESCAPED", "MISS"};
 // A shared aquarium goes back to its own angler when the player has walked away; an app is never shared.
 #ifdef AQUARIUM_EMBEDDED
 constexpr double kUnattended = 1e18;
@@ -870,9 +1144,10 @@ struct CatchLog {
     const Best* b = find(species);
     return !b || cm > b->cm;
   }
-  void add(const Catch& c) {
+  // common: the name of the species, whatever this one was called at its age.
+  void add(const Catch& c, std::string_view common) {
     auto it = std::find_if(best.begin(), best.end(), [&](const Best& b) { return b.species == c.species; });
-    if (it == best.end()) it = best.insert(best.end(), Best{c.species, c.name});
+    if (it == best.end()) it = best.insert(best.end(), Best{c.species, common});
     ++it->count;
     it->cm = std::max(it->cm, c.cm);
     it->kg = std::max(it->kg, c.kg);
@@ -1091,7 +1366,33 @@ struct Fish {
   double crawlDir = 1;       // +1 right, -1 left
   double gaitTimer = 0;      // seconds left in current rest/burst or sand-glide phase
   bool gaitMoving = false;   // resting vs moving state
+  double maturity = 0.8;     // 0 fry .. 1 old giant of its kind
+  double puffCooldown = 0;   // seconds until a puffer can take fright again
+  double jaw = 0, jawAge = -1;  // 0 shut .. 1 agape; seconds since it began to snap at its prey
+  // Perching fish (sculpin, goby, rockfish): seconds left on this stone, or the hop to the next one.
+  double restLeft = 0, hopAge = -1, hopDur = 0.55, hopX0 = 0, hopX1 = 0, hopY0 = 0;
+  double hopY1 = 0, hopArc = 28;
 };
+
+// A predator singles out a small fish, runs it down and snaps; the others burst apart. Nobody is ever lost.
+struct Chase {
+  static constexpr double kSnap = 0.85;  // seconds the jaws take to open and close
+  int pred = -1, prey = -1;  // indices into fish_
+  double age = 0;            // seconds since the predator made up its mind
+  double lunge = -1;         // seconds since it struck, < 0 before
+  double timer = 8;          // seconds until the next one
+  double since = 99;         // seconds since the last snap
+  Vec3 at;                   // where it struck, and for how long that spot is feared
+  double scatter = 0;
+  double size = 0;           // of the predator
+};
+
+// The sea's daily rhythm in 240 seconds.
+struct Tide { std::string_view st, label; double lv, flow, act, sarashi; };
+constexpr std::array<std::string_view, 4> kTides{"rising_fast", "high_slack", "falling_fast", "low_slack"};
+constexpr std::array<std::string_view, 4> kTideLabels{"上げ三分", "満潮潮止まり", "下げ七分", "干潮潮止まり"};
+constexpr std::array<double, 4> kTideStart{0.1845, 0.43, 0.8155, 0.93};  // where a chosen tide sets in
+constexpr double kTidePeriod = 240;
 
 // Coherent 3D toroidal sardine bait ball migrating across all three monitors, contracting and parting on attack.
 struct BaitBall {
@@ -1131,7 +1432,7 @@ struct Pellet {
 
 // Line, lure and whatever hangs on it.
 struct Rig {
-  enum class St { Idle, Dropping, Dangling, Strike, Fighting, Landed, BrokeOff, Cooldown };
+  enum class St { Idle, Dropping, Dangling, Strike, Fighting, Landed, BrokeOff, HookOut, Cooldown };
   St st = St::Idle;
   Lure lure = Lure::None;
   double age = 0, dur = 0;   // seconds in this state, planned length
@@ -1152,14 +1453,32 @@ struct Rig {
   double sx = 0, sy = 0;     // where the line went slack at the end of the fight
   double from = 0;           // dry fly: depth the fish rises from.  Streamer: direction of the retrieve
   double strip = 0, pause = 0;  // seconds left of the current strip, or of the pause after it
+  // The hook: where it sits, what is left of its hold, how worn the leader is, and what will come of it.
+  enum class Fate { None, Landed, Snapped, Cut, Out };
+  HookSpot hook = HookSpot::None;
+  int hside = 1;
+  double hold = 1, wear = 0, frail = 1, fight = 6, snag = 0;  // snag: how far the line has slid to a foul hook
+  Fate fate = Fate::None;
+  // Before the take: fear of the live bait, or the knocking of a cautious mouth.
+  double panic = 0, alarm = 0;
+  int taps = 0;
+  double tapTimer = 0, tapAge = 9;
+  double fy = 0, bob = 0, dip = 15, plunge = 150;  // float: height on the wire, below the film, for a nibble, for a take
+  double pitch = 0;          // metal jig: seconds into the current jerk and fall
+  double climb = 0;          // how far the jerks have brought it up
+  bool onFall = true;        // whether this one will be taken while it flutters down
 
   bool active() const { return st != St::Idle && st != St::Cooldown; }
   bool hooked() const { return st == St::Strike || st == St::Fighting || st == St::Landed; }
+  bool freed() const { return st == St::BrokeOff || st == St::HookOut; }
   bool fly() const { return lure == Lure::DryFly || lure == Lure::StreamerFly; }
   bool on() const { return hooked() && !bait; }
+  static constexpr double kJerk = 1.05, kFall = 0.55;
+  bool jerking() const { return pitch < kJerk; }
+  int knocks() const { return lure == Lure::Fukase ? 2 : lure == Lure::IshidaiRig ? 3 : 0; }  // before a real take
 };
-constexpr std::array<std::string_view, 8> kRigNames{
-    "IDLE", "DROPPING", "DANGLING", "STRIKE", "FIGHTING", "LANDED", "BROKE_OFF", "COOLDOWN"};
+constexpr std::array<std::string_view, 9> kRigNames{
+    "IDLE", "DROPPING", "DANGLING", "STRIKE", "FIGHTING", "LANDED", "BROKE_OFF", "HOOK_OUT", "COOLDOWN"};
 
 // The mosasaur's ambush: something struggles at the surface, the hunter dives below it, surges up and strikes.
 struct Ambush {
@@ -1194,7 +1513,8 @@ struct Mermaid {
 
 // Moments the viewers should see or hear, handed to the network thread.
 struct Moment {
-  enum class Kind { Ripple, Splash, Strike, Struggle, FlyCast, FlyTake, Gulp, Frenzy, Puff, WaterChange, Prey, Breach, BaitRaid } kind;
+  enum class Kind { Ripple, Splash, Strike, Struggle, FlyCast, FlyTake, Gulp, Frenzy, Puff, WaterChange, Prey, Breach, BaitRaid,
+                    BaitPanic, HookOut, DragRun, Predation, FeedingShow } kind;
   double x, y, t;
   bool big = false;
 };
@@ -1332,9 +1652,9 @@ class JsonReader {
 };
 
 constexpr std::array<std::string_view, 4> kLightings{"day", "sunset", "deepnight", "biolum"};
-constexpr std::array<std::string_view, 12> kSounds{
-    "keiryu", "shitsugen", "mangrove", "coral", "kelp", "churaumi",
-    "whale", "primeval", "ambient", "trench", "arctic", "suikinkutsu"};
+constexpr std::array<std::string_view, 14> kSounds{
+    "keiryu", "shitsugen", "mangrove", "coral", "kelp", "churaumi", "aquarium",
+    "whale", "primeval", "ambient", "trench", "arctic", "antarctic", "suikinkutsu"};
 
 // ---------------------------------------------------------------------------------------------
 // Simulation
@@ -1390,19 +1710,19 @@ class World {
       return k == "puffer" || k == "harisenbon";
     });
   }
-  void poke(double x, double y) {
+  void poke(double x, double y, bool fright = true) {
     curio_ = {x, y, 0};
     curious_ = 7.0;
     mermaid_.lure = curio_;
     mermaid_.keen = 26.0;
-    if (hasPuffable()) startle(x, y, 90);
+    if (fright && hasPuffable()) startle(x, y, 240);
   }
   // Inflates every puffer/harisenbon within reach of the point; returns how many.
   int startle(double x, double y, double reach) {
     if (!hasPuffable()) return 0;
     int n = 0;
     for (auto& f : fish_)
-      if (puffable(f) && std::hypot(f.pos.x - x, f.pos.y - y) < reach + drawn(f) * 0.5) { inflate(f); ++n; }
+      if (puffable(f) && std::hypot(f.pos.x - x, f.pos.y - y) < reach) { inflate(f); ++n; }
     return n;
   }
   int startleNearest(double x, double y) {
@@ -1536,7 +1856,7 @@ class World {
     game_.screen = screen;
     game_.drag = drag;
     if (!on) {
-      rigTimer_ = hasAngler() ? uni(habitat_->restLo, habitat_->restHi) : 1e9;
+      rigTimer_ = nextCast();
       return;
     }
     if (unseen) restock();
@@ -1558,7 +1878,7 @@ class World {
     // Nothing flies over a river: a lure sent above the surface lands on it.
     g.hy = clampd(def.y + clampd(ny, 0.08, 0.92) * def.h, river() ? g.sink + 6 : def.y + 40, hi - 30);
     rig_ = Rig{};
-    rig_.lure = habitat_->lure != Lure::None ? habitat_->lure : primeval() ? Lure::Aoriika : Lure::StreamerFly;
+    rig_.lure = lure_ != Lure::None ? lure_ : primeval() ? Lure::Aoriika : Lure::StreamerFly;
     rig_.screen = g.screen;
     rig_.tx = x0 + clampd(g.hx + (g.hx < def.w * 0.5 ? 1 : -1) * uni(60, 130), 30, def.w - 30);
     rig_.ty = def.y;
@@ -1566,13 +1886,14 @@ class World {
     rig_.y = def.y - 10;
     rig_.z = kRigZ;
     rig_.bait = true;
+    dressRig();
     const int k = gameTaker(rig_.x, g.hy);
     if (k < 0) { dropLine(); return "no fish is around"; }
     rig_.taker = k;
     const Fish& f = fish_[static_cast<size_t>(k)];
     // A cast that lands in front of a fish is taken almost at once.
     const double d = std::hypot(f.pos.x - rig_.x, f.pos.y - g.hy);
-    g.biteAt = clampd(2.5 + std::max(0.0, d - 240) / 430 + uni(0, d < 300 ? 0.5 : 1.1), 2.5, 5.6);
+    g.biteAt = clampd((2.5 + std::max(0.0, d - 240) / 430 + uni(0, d < 300 ? 0.5 : 1.1)) * lerp(1.12, 0.86, zest()), 2.3, 5.6);
     g.sinceCast = 0;
     enter(Rig::St::Dropping, kCastTime);
     turn(Game::St::Casting);
@@ -1584,6 +1905,12 @@ class World {
     if (game_.st != Game::St::Bite) return "nothing is biting";
     Game& g = game_;
     Fish& f = taker();
+    // Too soon and the hook only finds the lips, too late and the bait has gone down the throat.
+    setHook(g.age < 0.22 ? kHasty : g.age <= 0.72 ? kTimely : g.age <= 1.05 ? kSlow : kLate);
+    g.hook = rig_.hook;
+    g.hside = rig_.hside;
+    g.hold = rig_.hold;
+    g.wear = 0;
     g.unattended = 0;
     g.progress = 0.22;
     g.tension = 0.35;
@@ -1602,6 +1929,7 @@ class World {
     moment(rig_.fly() ? Moment::Kind::FlyTake : Moment::Kind::Strike, rig_.x, rig_.y, big);
     moment(Moment::Kind::Ripple, rig_.x, rig_.y);
     moment(Moment::Kind::Struggle, rig_.x, rig_.y);
+    if (g.running) moment(Moment::Kind::DragRun, rig_.x, rig_.y, big);
     return "";
   }
   std::string_view gameReel(bool reeling) {
@@ -1645,7 +1973,11 @@ class World {
     o += ",\"rank\":\""; if (sized) o += kRanks[static_cast<size_t>(g.rank)];
     o += "\",\"record\":"; o += sized && g.record ? '1' : '0';
     o += ",\"catches\":"; putInt(o, log_.total);
-    o += '}';
+    o += ",\"hook\":\""; o += kHookNames[static_cast<size_t>(g.hook)];
+    o += "\",\"hside\":"; putInt(o, g.hside);
+    o += ",\"hold\":"; putNum(o, g.hold, 3);
+    o += ",\"why\":\""; o += g.why;
+    o += "\"}";
   }
   // The members "records", "total_catches" and "recent_catches", without the braces around them.
   void putRecords(std::string& o, size_t shown = CatchLog::kShown) const {
@@ -1694,6 +2026,7 @@ class World {
       if (habitat_ == &h) return true;
       habitat_ = &h;
       sound_ = h.sound;
+      lure_ = h.lure;
       restock();
       return true;
     }
@@ -1707,13 +2040,74 @@ class World {
     if (on && !mermaid_.present) summon(0);  // while she is still fading away, the same mermaid comes back
   }
 
-  // Casts now, whatever this habitat is fished with. False without an angler or while a line is in the water.
-  bool cast() {
-    if (!hasAngler() || rig_.active() || game_.on) return false;  // the player holds the only rod
-    startRig();
+  // Casts now, with whatever is on the line. Returns an empty string, or why it is not possible.
+  std::string_view cast() {
+    if (game_.on) return "a player holds the rod";  // the only one
+    if (!hasAngler()) return habitat_->lures[0] == Lure::None ? "nobody fishes in this habitat" : "choose a lure first";
+    if (rig_.active()) return "a rig is already in the water";
+    return startRig() ? "" : "no fish is around";
+  }
+  bool hasAngler() const { return lure_ != Lure::None; }
+
+  // --- tackle ----------------------------------------------------------------------------------
+  std::string_view lure() const { return kLureNames[static_cast<size_t>(lure_)]; }
+  // False if this habitat is not fished that way. An empty name puts the rod away where it usually rests.
+  bool setLure(std::string_view v) {
+    const auto it = std::find(kLureNames.begin(), kLureNames.end(), v);
+    if (it == kLureNames.end()) return false;
+    const Lure next = static_cast<Lure>(it - kLureNames.begin());
+    const auto& all = habitat_->lures;
+    if (next == Lure::None ? habitat_->lure != Lure::None || all[0] == Lure::None : std::find(all.begin(), all.end(), next) == all.end())
+      return false;
+    if (next == lure_) return true;
+    lure_ = next;
+    // A line without a fish on it comes in for the change; a fight goes on with what it began with.
+    if (game_.on) {
+      if (game_.st == Game::St::Casting || game_.st == Game::St::Waiting) { dropLine(); turn(Game::St::Idle); }
+    } else if (rig_.st == Rig::St::Dropping || rig_.st == Rig::St::Dangling) {
+      dropLine();
+    }
+    if (!game_.on && !rig_.active()) rigTimer_ = unattendedRod() ? uni(3, 6) : 1e9;
     return true;
   }
-  bool hasAngler() const { return habitat_->lure != Lure::None; }
+  bool cycleLure() {
+    const auto& all = habitat_->lures;
+    if (all[0] == Lure::None) return false;
+    const auto it = std::find(all.begin(), all.end(), lure_);
+    const size_t next = lure_ == Lure::None || it == all.end() ? 0 : static_cast<size_t>(it - all.begin()) + 1;
+    return setLure(kLureNames[static_cast<size_t>(next < all.size() && all[next] != Lure::None ? all[next] : all[0])]);
+  }
+
+  // --- tide ------------------------------------------------------------------------------------
+  Tide tide() const {
+    const double p = tidePhase_;
+    const size_t k = p < 0.09 || p >= 0.91 ? 3 : p < 0.41 ? 0 : p < 0.59 ? 1 : 2;
+    const double run = smooth(0.25, 0.95, std::abs(std::sin(kTau * p)));  // hardly any at the turn of the tide
+    const double lv = 0.5 - 0.5 * std::cos(kTau * p);
+    const double swell = smooth(0, 1.1, surgeAge_) * std::exp(-std::max(0.0, surgeAge_ - 1.6) / 3.4);
+    const double white = habitat_->surf ? clampd(0.06 + 0.10 * run + 0.06 * lv + surgePeak_ * swell, 0, 1) : 0;
+    return {kTides[k], kTideLabels[k], lv, lerp(0.35, 1.45, run), lerp(0.52, 1.48, run), white};
+  }
+  bool setTide(std::string_view v) {
+    const auto it = std::find(kTides.begin(), kTides.end(), v);
+    if (it == kTides.end()) return false;
+    tidePhase_ = kTideStart[static_cast<size_t>(it - kTides.begin())];
+    return true;
+  }
+  void cycleTide() {
+    const auto k = static_cast<size_t>(std::find(kTides.begin(), kTides.end(), tide().st) - kTides.begin());
+    tidePhase_ = kTideStart[(k + 1) % kTides.size()];
+  }
+  void putTide(std::string& o) const {
+    const Tide w = tide();
+    o += "{\"st\":\""; o += w.st;
+    o += "\",\"label\":\""; o += w.label;
+    o += "\",\"lv\":"; putNum(o, w.lv, 3);
+    o += ",\"flow\":"; putNum(o, w.flow, 3);
+    o += ",\"act\":"; putNum(o, w.act, 3);
+    o += ",\"sarashi\":"; putNum(o, w.sarashi, 3);
+    o += '}';
+  }
 
   // Sends the mosasaur after something at the surface. False elsewhere, or while it is already hunting.
   bool ambush() {
@@ -1800,6 +2194,22 @@ class World {
     }
   }
 
+  // The keeper's round: food for everyone, from one end of the water to the other.
+  void feedingShow() {
+    constexpr int kMorsels = 112;
+    if (raising()) { tank_.serve(tank_.food); saveDue_ = true; }
+    for (int i = 0; i < kMorsels; ++i) {
+      if (pellets_.size() >= 280) pellets_.pop_front();
+      const double x = clampd(lerp(260, 4140, (i + 0.5) / kMorsels) + uni(-14, 14), 260, 4140);
+      const double film = river() ? surfaceAt(x) : band(x).first;
+      Pellet p{nextPellet_++, x, film + 6 + 11.0 * (i * 7 % 16) + uni(0, 9), uni(0.72, 0.94), uni(-22, 22), uni(-8, 26), uni(0, kTau), 0, 0,
+               river() && i % 5 < 2};
+      if (raising()) p.food = static_cast<int>(tank_.food);
+      pellets_.push_back(p);
+    }
+    moment(Moment::Kind::FeedingShow, 2200, 420, true);
+  }
+
   void step() {
     t_ += kStep;
     if (!settling_) {  // the tank lives on while another habitat is on show
@@ -1808,12 +2218,15 @@ class World {
     }
     curious_ = std::max(0.0, curious_ - kStep);
     frenzy_ = std::max(0.0, frenzy_ - kStep);
+    stepTide();
     stepPellets();
     stepGroups();
     if (game_.on) stepGame();
     else stepRig();
     if (primeval() && !settling_ && (ambushTimer_ -= kStep) <= 0 && !(game_.on && rig_.active())) ambush();
+    if (habitat_->wild && !settling_) stepChase();
     stepFish();
+    stepJaws();
     if (!settling_ && mermaid_.present) stepMermaid();
   }
 
@@ -1831,8 +2244,15 @@ class World {
     o += "\",\"sound\":\"";
     o += sound_;
     o += "\",\"lure\":\"";
-    o += kLureNames[static_cast<size_t>(habitat_->lure)];
-    o += "\",\"flow\":";
+    o += lure();
+    o += "\",\"lures\":[";
+    for (size_t i = 0; i < habitat_->lures.size() && habitat_->lures[i] != Lure::None; ++i) {
+      if (i) o += ',';
+      o += '"'; o += kLureNames[static_cast<size_t>(habitat_->lures[i])]; o += '"';
+    }
+    o += "],\"tide\":";
+    putTide(o);
+    o += ",\"flow\":";
     putNum(o, flow_, 1);
     o += ",\"world\":{\"w\":4400,\"h\":1920},\"screens\":{";
     for (size_t i = 0; i < 3; ++i) {
@@ -1875,12 +2295,14 @@ class World {
     for (size_t i = 0; i < fish_.size() + (mermaid() ? 1 : 0); ++i) {
       const auto& f = i < fish_.size() ? fish_[i] : mermaid_.body;
       const auto& sp = i < fish_.size() ? spec(f) : kPrincess;
+      const double age = i < fish_.size() ? ripeness(f) : 1.0;
       if (i) o += ',';
       o += "{\"id\":"; putInt(o, f.id);
       o += ",\"sp\":\""; o += sp.key;
-      o += "\",\"name\":\""; o += sp.name;
+      o += "\",\"name\":\""; o += stageName(sp.key, sp.name, age);
       o += "\",\"sz\":"; putNum(o, f.size, 1);
       o += ",\"swim_mode\":"; putInt(o, sp.mode);
+      o += ",\"mat\":"; putNum(o, age, 2);
       o += '}';
     }
     o += "],\"raising\":";
@@ -1911,7 +2333,9 @@ class World {
       o += ','; putNum(o, f.phase, 3);
       o += ','; putNum(o, f.bend, 3);
       o += ','; putNum(o, f.yaw, 4);
-      if (f.puff > 0.0005) { o += ','; putNum(o, f.puff, 3); }
+      const bool agape = f.jaw > 0.01;
+      if (f.puff > 0.0005 || agape) { o += ','; putNum(o, f.puff > 0.0005 ? f.puff : 0, 3); }
+      if (agape) { o += ','; putNum(o, f.jaw, 3); }
       o += ']';
     }
     o += "],\"f\":[";
@@ -1927,6 +2351,8 @@ class World {
       o += ']';
     }
     o += "],\"mermaid\":"; o += mermaid() ? "true" : "false";
+    o += ",\"tide\":";
+    putTide(o);
     o += ",\"rig\":";
     putRig(o);
     if (raising()) { o += ",\"raising\":"; putRaising(o); }
@@ -1947,7 +2373,16 @@ class World {
 
  private:
   const Species& spec(const Fish& f) const { return habitat_->species[static_cast<size_t>(f.sp)]; }
-  bool iso() const { return habitat_->lure == Lure::Aoriika; }
+  bool iso() const { return habitat_->key == "iso" || habitat_->key == "okiai"; }  // rocks of the Pacific coast
+  // The angler casts on his own only where he is used to; elsewhere the rod waits for a viewer.
+  bool unattendedRod() const { return habitat_->restLo > 0 && lure_ != Lure::None; }
+  double nextCast() { return unattendedRod() ? uni(habitat_->restLo, habitat_->restHi) : 1e9; }
+  bool toTheFoam(const Fish& f) const { return is(f, kFoamLover) && (f.id * 7 + surges_) % 5 < 3; }  // others next time
+  double ripeness(const Fish& f) const { return f.keep >= 0 ? clampd(tank_.share(static_cast<size_t>(f.keep)), 0, 1) : f.maturity; }
+  enum Trait : uint8_t { kPercher = 1, kRaider = 2, kHunter = 4, kSmallFry = 8, kFoamLover = 16, kGrouper = 32 };
+  bool is(const Fish& f, Trait t) const { return (traits_[static_cast<size_t>(f.sp)] & t) != 0; }
+  // 0 at the turn of the tide .. 1 when it runs; captive animals are always the same.
+  double zest() const { return habitat_->tank ? 0.5 : (act_ - 0.52) / 0.96; }
   bool river() const { return habitat_->flow > 0; }
   template <size_t N>
   static bool choose(const std::array<std::string_view, N>& options, std::string_view v, std::string_view& out) {
@@ -1966,6 +2401,8 @@ class World {
     rig_ = Rig{};
     if (game_.on) { game_.spooked = -1; turn(Game::St::Idle); }
     ambush_ = Ambush{};
+    chase_ = Chase{};
+    surgeAge_ = 99;
     mermaid_.present = false;
     rigTimer_ = 1e9;
     curious_ = frenzy_ = 0;
@@ -1977,7 +2414,9 @@ class World {
     settling_ = false;
     t_ = now;
     moments_.clear();
-    rigTimer_ = habitat_->first;
+    rigTimer_ = unattendedRod() ? habitat_->first : 1e9;
+    chase_.timer = uni(7, 13);
+    surgeTimer_ = uni(3, 7);
     if (baitBall_.active) {
       baitBall_.raider = -1;
       baitBall_.raidLeft = 0;
@@ -2012,6 +2451,12 @@ class World {
     o += ",\"age\":"; putNum(o, r.age, 3);
     o += ",\"bait\":"; o += r.bait ? '1' : '0';
     o += ",\"on\":"; o += r.on() ? '1' : '0';
+    o += ",\"hook\":\""; o += kHookNames[static_cast<size_t>(r.hook)];
+    o += "\",\"hside\":"; putInt(o, r.hside);
+    o += ",\"hold\":"; putNum(o, r.hold, 3);
+    o += ",\"panic\":"; putNum(o, r.panic, 3);
+    o += ",\"jaw\":"; putNum(o, r.taker < 0 ? 0 : fish_[static_cast<size_t>(r.taker)].jaw, 3);
+    o += ",\"fy\":"; putNum(o, r.fy, 1);
     o += '}';
   }
   double uni(double a, double b) { return std::uniform_real_distribution<double>(a, b)(rng_); }
@@ -2114,7 +2559,10 @@ class World {
     baitBall_ = BaitBall{};
     baitSp_ = -1;
     predatorBits_ = 0;
-    puffScareBits_ = 0;
+    traits_.assign(habitat_->species.size(), 0);
+    const auto among = [](std::string_view key, std::initializer_list<std::string_view> keys) {
+      return std::find(keys.begin(), keys.end(), key) != keys.end();
+    };
     for (int si = 0; si < static_cast<int>(habitat_->species.size()); ++si) {
       const auto& sp = habitat_->species[static_cast<size_t>(si)];
       if (sp.habit == Habit::BaitBall) {
@@ -2122,11 +2570,15 @@ class World {
         baitSp_ = si;
       }
       const std::string_view key = sp.key;
-      if (key == "suzuki" || key == "hiramasa" || key == "seal") predatorBits_ |= (1u << static_cast<unsigned>(si));
-      if (key == "kue" || key == "suzuki" || key == "hiramasa" || key == "hammerhead" ||
-          key == "whale_shark" || key == "utsubo" || key == "barramundi" || key == "sawshark") {
-        puffScareBits_ |= (1u << static_cast<unsigned>(si));
-      }
+      if (among(key, {"suzuki", "hiramasa", "seal"})) predatorBits_ |= (1u << static_cast<unsigned>(si));
+      uint8_t& t = traits_[static_cast<size_t>(si)];
+      if (among(key, {"kajika", "haze", "kasago"})) t |= kPercher;
+      if (among(key, {"suzuki", "hiramasa", "seal", "buri", "kanpachi", "bluefin_tuna", "orca"})) t |= kRaider;
+      if (among(key, {"suzuki", "buri", "kanpachi", "hiramasa", "bluefin_tuna", "kue", "itou", "barramundi", "orca", "seal"})) t |= kHunter;
+      if (among(key, {"suzuki", "gure", "ishidai", "hiramasa"})) t |= kFoamLover;
+      if (key == "kue") t |= kGrouper;
+      if (sp.mode == kCarangiform && sp.szHi < 160 && key != "puffer" && key != "harisenbon" && key != "seal" &&
+          sp.habit != Habit::Lair && sp.habit != Habit::Bottom) t |= kSmallFry;
     }
     if (baitBall_.active) {
       const auto mid = static_cast<size_t>(order_[1]);
@@ -2141,7 +2593,7 @@ class World {
     int crawlerOrdinal = 0;
     for (int si = 0; si < static_cast<int>(habitat_->species.size()); ++si) {
       const auto& sp = habitat_->species[static_cast<size_t>(si)];
-      int nth = 0;
+      int nth = 0, member = 0;
       for (int size : sp.groups) {
         if (size == 0) break;
         const int gi = static_cast<int>(groups_.size());
@@ -2171,7 +2623,7 @@ class World {
           f.id = nextFish_++;
           f.sp = si;
           f.group = gi;
-          f.size = g.deep ? uni(sp.bigLo, sp.bigHi) : uni(sp.szLo, sp.szHi);
+          comeOfAge(f, sp, g.deep, member++);
           const double spread = size > 1 ? sp.szHi * std::cbrt(size) * 0.75 : 0;
           f.offset = {gauss() * spread * 0.8, gauss() * spread * 0.45, gauss() * 0.07};
           // Trout holding side by side keep their distance, each in a slot of its own.
@@ -2190,6 +2642,7 @@ class World {
           } else if (sp.mode == kFlatfish) initFlatfish(f, sp, nth - 1);
           if (raising()) enroll(f, i);
           else if (habitat_->abyss) launch(f, i);
+          else if (is(f, kPercher)) settleDown(f, sp);
           else if (primeval() && si == kMosasaurus) f.pos.x = std::cos(f.yaw) > 0 ? -600 : kWorldW + 600;
           fish_.push_back(f);
         }
@@ -2197,6 +2650,27 @@ class World {
         groups_.push_back(g);
       }
     }
+  }
+
+  // Every kind is present in all its ages, the same ones each time: fry beside the old giants.
+  void comeOfAge(Fish& f, const Species& sp, bool giant, int member) {
+    if (giant) {
+      f.maturity = member % 2 ? 0.86 : 0.95;
+      f.size = uni(sp.bigLo, sp.bigHi);
+      return;
+    }
+    if (sp.count < 2) {
+      f.maturity = 0.86;
+      f.size = uni(sp.szLo, sp.szHi);
+      return;
+    }
+    // Steps of the golden section leave brothers of one group well apart in age, and use every age once.
+    int stride = std::max(1, static_cast<int>(std::lround(sp.count * 0.618)));
+    while (std::gcd(stride, sp.count) != 1) ++stride;
+    const double age = static_cast<double>((member * stride + (sp.count > 2 ? 1 : 0)) % sp.count) / (sp.count - 1);
+    f.maturity = lerp(0.08, 0.96, age);
+    // A shoal of sardines is of one year and nearly of one size.
+    f.size = 0.5 * (sp.szLo + sp.szHi) * (sp.habit == Habit::BaitBall ? lerp(0.88, 1.12, f.maturity) : lerp(0.58, 1.32, f.maturity));
   }
 
   // Ties a fish of the planted tank to its record.
@@ -2218,6 +2692,7 @@ class World {
       f.pos.x = std::cos(f.yaw) > 0 ? -700 : kWorldW + 700;
     } else if (f.sp == kOrca) {
       f.size = member == 0 ? uni(512, 534) : uni(446, 464);
+      f.maturity = member == 0 ? 0.95 : 0.72;
       f.offset = member == 0 ? Vec3{70, -60, -0.03} : Vec3{-90, 80, 0.04};
     } else if (std::string_view(spec(f).key) == "whale_shark") {
       f.pos.x = uni(600, 2600);
@@ -2514,11 +2989,10 @@ class World {
 
   // Nearest grouper to a point; one that is out of the water does not count.
   int nearestKue(double x, double y, double* dist = nullptr) const {
-    if (!iso()) { if (dist) *dist = 1e9; return -1; }
     int best = -1;
     double bestD = 1e9;
     for (size_t i = 0; i < fish_.size(); ++i) {
-      if (fish_[i].sp != kKue || fish_[i].away > 0) continue;
+      if (!is(fish_[i], kGrouper) || fish_[i].away > 0) continue;
       const double d = std::hypot(fish_[i].pos.x - x, fish_[i].pos.y - y);
       if (d < bestD) { bestD = d; best = static_cast<int>(i); }
     }
@@ -2526,16 +3000,363 @@ class World {
     return best;
   }
 
-  void startRig() {
-    switch (habitat_->lure) {
+  // --- the hook ----------------------------------------------------------------------------------
+  // Where the line pulls at the fish: at the jaw, or where a foul hook has caught it.
+  Vec3 hookPoint(const Fish& f) const {
+    const Vec3 m = mouth(f), h = heading(f);
+    const double len = drawn(f);
+    if (rig_.hook == HookSpot::FoulDorsal) return m + (Vec3{f.pos.x, f.pos.y - 0.42 * spec(f).height * len, f.pos.z} - m) * rig_.snag;
+    if (rig_.hook == HookSpot::FoulTail) return m + (Vec3{f.pos.x - h.x * 0.42 * len, f.pos.y - h.y * 0.42 * len, f.pos.z} - m) * rig_.snag;
+    return m;
+  }
+  void setHook(HookOdds odds) {
+    Rig& r = rig_;
+    if (r.lure == Lure::MetalJig) {  // jerked past the fish it often catches flank or tail
+      constexpr double kFoul = 0.18;
+      const double foul = odds[5] + odds[6];
+      for (size_t i = 0; i < odds.size(); ++i) odds[i] *= i < 5 ? (1 - kFoul) / (1 - foul) : kFoul / foul;
+    }
+    double roll = uni(0, 1);
+    size_t k = 0;
+    while (k + 1 < odds.size() && (roll -= odds[k]) >= 0) ++k;
+    while (odds[k] <= 0) --k;
+    r.hook = static_cast<HookSpot>(k + 1);
+    r.hside = uni(0, 1) < 0.5 ? 1 : -1;
+    r.hold = clampd(kHookFeel[k + 1].grip + uni(-0.03, 0.03), 0, 1);
+    r.wear = 0;
+    r.snag = 0;
+    r.panic = 0;
+  }
+  // The unseen angler keeps a steady strain, so where the hook sits and how firm the flesh is there settle the
+  // fight; r.fight is how long it takes to bring this fish in.
+  static constexpr double kTearRate = 0.078, kSlipRate = 0.014, kWearRate = 0.055;
+  void foresee() {
+    Rig& r = rig_;
+    setHook(kUnseen);
+    const HookFeel& feel = kHookFeel[static_cast<size_t>(r.hook)];
+    r.frail = uni(0.2, 1.4);
+    const bool cut = kWearRate * feel.abrade * r.frail * r.fight >= 0.95;
+    const bool out = r.hold - (kTearRate * feel.tear + kSlipRate * feel.slip) * r.frail * r.fight < 0.06;
+    const bool snap = uni(0, 1) < (r.hook == HookSpot::Kannuki || r.hook == HookSpot::UpperJaw ? 0.20 : 0.06);
+    r.fate = cut ? Rig::Fate::Cut : out ? Rig::Fate::Out : snap ? Rig::Fate::Snapped : Rig::Fate::Landed;
+    r.landing = r.fate == Rig::Fate::Landed;
+  }
+  // One step of wear while the fish fights. Fate::None as long as it goes on.
+  Rig::Fate strainHook() {
+    using Fate = Rig::Fate;
+    Rig& r = rig_;
+    const HookFeel& feel = kHookFeel[static_cast<size_t>(r.hook)];
+    const double shake = r.frail * (1.0 + 0.55 * std::sin(r.age * 4.6)) * kStep;
+    r.hold = std::max(0.0, r.hold - (kTearRate * feel.tear + kSlipRate * feel.slip) * shake);
+    r.wear += kWearRate * feel.abrade * shake;
+    if (r.fate == Fate::Landed || r.fate == Fate::Snapped) {
+      r.hold = std::max(r.hold, 0.05);
+      return r.age >= r.dur ? r.fate : Fate::None;
+    }
+    if (r.hold <= 0) return Fate::Out;
+    if (r.wear >= 1) return Fate::Cut;
+    return r.age > r.dur + 3 ? r.fate : Fate::None;
+  }
+
+  // --- lures of the sea --------------------------------------------------------------------------
+  // The water surface on a monitor; the sea has none in its pictures, so it is where the fish turn back.
+  double filmOf(int s) const {
+    const double film = habitat_->surface[static_cast<size_t>(s)];
+    return film > 0 ? film : habitat_->top[static_cast<size_t>(s)];
+  }
+  double onScreenBottom(double x) const { return lerp(1534, 1920, tallness(x)); }
+  double seabed(double x) const { return std::min(groundAt(x, kRigZ), onScreenBottom(x) - 34) - 6; }
+  void dressRig() {
+    Rig& r = rig_;
+    r.dip = uni(12, 18);
+    r.plunge = uni(110, 185);
+    r.onFall = uni(0, 1) < 0.75;
+    r.fy = filmOf(r.screen);
+  }
+  // The cone float rides the swell, nods while something mouths the bait, and shoots under when it is taken.
+  void stepFloat() {
+    using St = Rig::St;
+    Rig& r = rig_;
+    if (r.lure == Lure::Fukase) {
+      if (r.st == St::Dropping || r.st == St::Dangling) r.bob = r.dip * r.panic;
+      else if (r.st == St::Strike || r.st == St::Fighting) r.bob += (r.plunge - r.bob) * ease(kStep, 0.09);
+      else r.bob += (0 - r.bob) * ease(kStep, 0.45);
+    }
+    r.fy = filmOf(r.screen) + 2.6 * std::sin(t_ * 1.9) + 1.3 * std::sin(t_ * 3.7 + 1.0) + r.bob;
+  }
+  bool reachesDown() const { return rig_.active() && !game_.on && (rig_.lure == Lure::IshidaiRig || rig_.lure == Lure::MetalJig); }
+  void stepPitch() { rig_.pitch = std::fmod(rig_.pitch + kStep, Rig::kJerk + Rig::kFall); }
+  void knock() {
+    Rig& r = rig_;
+    ++r.taps;
+    r.tapAge = 0;
+    moment(Moment::Kind::BaitPanic, r.x, r.y);
+    if (r.lure == Lure::Fukase) moment(Moment::Kind::Ripple, r.x, r.fy);
+  }
+  // What the angler sees before the take: a live bait in terror, or a cautious mouth knocking. left: seconds until
+  // the take if that is already settled, otherwise negative.
+  void tease(double left) {
+    constexpr double kGap = 0.62;
+    Rig& r = rig_;
+    r.tapAge += kStep;
+    if (r.lure == Lure::LiveAji) {
+      const Vec3 m = mouth(taker());
+      const double d = std::hypot(m.x - r.x, m.y - r.y);
+      r.panic += (smooth(460, 150, d) - r.panic) * ease(kStep, 0.22);
+      if (r.panic > 0.30 && (r.alarm -= kStep) <= 0) {
+        r.alarm = uni(1.2, 2.0);
+        moment(Moment::Kind::BaitPanic, r.x, r.y);
+      }
+      return;
+    }
+    const int n = r.knocks();
+    if (n == 0) return;
+    if (left > 0 && left < n * kGap && static_cast<int>((n * kGap - left) / kGap) + 1 > r.taps && r.taps < n) knock();
+    r.panic = r.lure == Lure::Fukase ? (r.tapAge < 0.5 ? std::pow(std::sin(kPi * r.tapAge / 0.5), 2.0) : 0.0)
+                                     : (0.55 + 0.15 * r.taps) * std::exp(-r.tapAge / 0.16);
+    if (r.panic < 0.001) r.panic = 0;
+  }
+
+  // Rolls a species by its liking for this lure, then takes one of its fish near the middle of a monitor.
+  int pickLureTaker(Lure lure, int s) {
+    const auto& all = habitat_->species;
+    const auto wants = [&](const Species& sp) {
+      const bool sits = sp.mode == kFlatfish || sp.habit == Habit::Crawler || (traits_[static_cast<size_t>(&sp - all.data())] & kPercher);
+      return sits ? 0.0 : liking(lure, sp.key);  // whatever lies on the bottom leaves it to those who come swimming
+    };
+    double sum = 0;
+    for (const auto& sp : all) sum += wants(sp);
+    const Species* want = nullptr;
+    double roll = uni(0, sum);
+    for (const auto& sp : all) {
+      const double q = wants(sp);
+      if (q <= 0) continue;
+      want = &sp;
+      if ((roll -= q) < 0) break;
+    }
+    if (!want) return -1;
+    const auto& def = kScreens[static_cast<size_t>(s)];
+    const double cx = screenX_[static_cast<size_t>(s)] + def.w * 0.5, cy = def.y + def.h * 0.55;
+    int best = -1;
+    double bestScore = 1e18;
+    for (size_t i = 0; i < fish_.size(); ++i) {
+      const Fish& f = fish_[i];
+      if (&spec(f) != want || f.away > 0 || f.pos.x < 0 || f.pos.x > kWorldW) continue;
+      const double score = (std::hypot(f.pos.x - cx, f.pos.y - cy) + (screenAt(f.pos.x) == s ? 0 : 700)) * uni(0.6, 1.4);
+      if (score < bestScore) { bestScore = score; best = static_cast<int>(i); }
+    }
+    return best;
+  }
+
+  bool startRig() {
+    switch (lure_) {
       case Lure::Aoriika: return lowerSquid();
       case Lure::DryFly: return castDryFly();
       case Lure::StreamerFly: return castStreamer();
-      case Lure::None: return;
+      case Lure::LiveAji:
+      case Lure::Fukase:
+      case Lure::MetalJig:
+      case Lure::IshidaiRig: return lowerBait(lure_);
+      case Lure::None: break;
+    }
+    return false;
+  }
+
+  // Lets a bait or a jig down a cast's length away from a fish that likes it.
+  bool lowerBait(Lure lure) {
+    const int k = pickLureTaker(lure, uni(0, 1) < 0.55 ? 2 : 1);
+    if (k < 0) return false;
+    Fish& f = fish_[static_cast<size_t>(k)];
+    if (baitBall_.raider == k) baitBall_.raidLeft = 0;
+    const int s = screenAt(f.pos.x);
+    const auto& def = kScreens[static_cast<size_t>(s)];
+    const double x0 = screenX_[static_cast<size_t>(s)], lo = x0 + def.w * 0.20, hi = x0 + def.w * 0.80, gap = uni(320, 480);
+    const bool left = f.pos.x - gap >= lo, right = f.pos.x + gap <= hi;
+    rig_ = Rig{};
+    Rig& r = rig_;
+    r.lure = lure;
+    r.screen = s;
+    r.taker = k;
+    r.tx = clampd(left && (!right || uni(0, 1) < 0.5) ? f.pos.x - gap : right ? f.pos.x + gap : uni(lo, hi), lo, hi);
+    r.ty = def.y;
+    r.x = r.tx;
+    r.y = r.ty;
+    r.bait = true;
+    const double film = filmOf(s), bed = seabed(r.tx), y = f.pos.y;
+    switch (lure) {
+      case Lure::LiveAji: r.depth = clampd(y + uni(-60, 40), film + 190, bed - 150); break;
+      case Lure::Fukase: r.depth = clampd(y + uni(-20, 60), film + 230, film + (def.portrait ? 800 : 560)); break;
+      case Lure::MetalJig: r.depth = clampd(std::max(y + 160, lerp(film, bed, 0.72)), film + 400, bed - 24); break;
+      case Lure::IshidaiRig: r.depth = bed - 18; break;
+      default: r.depth = clampd(y + uni(-90, 60), film + 260, bed - 120); break;
+    }
+    enter(Rig::St::Dropping, lure == Lure::MetalJig ? 1.9 : lure == Lure::Fukase ? 2.3 : lure == Lure::LiveAji ? 2.6 : 3.2);
+    dressRig();
+    moment(Moment::Kind::Splash, r.tx, film);
+    moment(Moment::Kind::Ripple, r.tx, film + 8);
+    return true;
+  }
+
+  // Live horse mackerel, float tackle, metal jig and the bottom rig for parrot bass, until a fish is on.
+  void stepBait() {
+    using St = Rig::St;
+    Rig& r = rig_;
+    Fish& k = taker();
+    if (r.st != St::Dropping && r.st != St::Dangling) return stepHooked(k);
+    const bool down = r.st == St::Dangling;
+    const double p = down ? 1.0 : clampd(r.age / r.dur, 0, 1), sink = 1.0 - std::pow(1.0 - p, 1.7);
+    const double wx = clampd(current_.at(r.tx, r.y, t_).x, -40, 40);
+    tease(-1);
+    double x = r.tx, y = lerp(r.ty, r.depth, sink);
+    switch (r.lure) {
+      case Lure::LiveAji:  // tethered by the nose it swims its rounds, and bolts to and fro when it sees what is coming
+        x += sink * (30 * std::sin(t_ * 0.8) + 20 * std::sin(t_ * 2.1 + 1) + 62 * r.panic * std::sin(t_ * 5.7) + 0.5 * wx);
+        y += sink * (15 * std::sin(t_ * 1.1) + 28 * r.panic * std::sin(t_ * 7.9));
+        r.tension = 0.20 + 0.40 * r.panic * std::abs(std::sin(t_ * 5.7));
+        break;
+      case Lure::Fukase:  // drifts with the chum on a loose line
+        x += sink * (34 * std::sin(t_ * 0.5) + 0.9 * wx);
+        y += sink * 6 * std::sin(t_ * 1.3);
+        r.tension = 0.08 + 0.30 * r.panic;
+        break;
+      case Lure::MetalJig: {  // up in long jerks, a fluttering fall after each
+        if (!down) { x += 12 * std::sin(r.age * 19); r.tension = 0.08; break; }
+        stepPitch();
+        const double u = clampd(r.pitch / Rig::kJerk, 0, 1), d = clampd((r.pitch - Rig::kJerk) / Rig::kFall, 0, 1);
+        if (r.pitch < kStep * 0.999) r.climb = r.climb + 64 > r.depth - filmOf(r.screen) - 210 ? 0 : r.climb + 64;
+        y = r.depth - r.climb - 118 * smooth(0, 1, u) + 54 * d;
+        x += r.jerking() ? 6 * std::sin(t_ * 8) : 15 * std::sin(t_ * 20);
+        r.tension = r.jerking() ? 0.35 + 0.25 * std::sin(kPi * u) : 0.08;
+        break;
+      }
+      default:  // the sinker lies on the rock, only the tip of the line trembles
+        x += 4 * std::sin(t_ * 1.1) * sink + 7 * r.panic * std::sin(t_ * 31);
+        y -= 5 * r.panic;
+        r.tension = 0.22 + 0.5 * r.panic;
+    }
+    r.phase = std::fmod(r.phase + kTau * (r.lure == Lure::LiveAji ? 2.0 + 5.0 * r.panic : r.lure == Lure::MetalJig && !r.jerking() ? 4.5 : 1.0) * kStep, kTau);
+    r.x += (x - r.x) * ease(kStep, r.lure == Lure::MetalJig ? 0.05 : 0.14);
+    r.y = down ? r.y + clampd(y - r.y, -420 * kStep, 340 * kStep) : y;
+    if (!down) {
+      if (p >= 1) enter(St::Dangling, uni(4.2, 6.6) * lerp(1.2, 0.8, zest()));
+      return;
+    }
+
+    const Vec3 m = mouth(k), h = heading(k), to{r.x - m.x, r.y - m.y, 0};
+    const double d = to.len(), facing = h.x * to.x + h.y * to.y;
+    const bool ready = k.pos.z >= kFightZ && r.age >= r.dur && ((d < 240 && facing > 0.5 * d) || d < 80 || (r.age > r.dur + 7 && d < 460));
+    bool take = ready;
+    if (r.knocks() > 0) {  // it tries the bait first; once it has begun it goes through with it
+      take = false;
+      if ((ready || r.taps > 0) && (r.tapTimer -= kStep) <= 0) {
+        r.tapTimer = uni(0.55, 0.78);
+        if (r.taps == r.knocks()) take = true;
+        else knock();
+      }
+    } else if (r.lure == Lure::MetalJig && r.onFall == r.jerking()) {
+      take = false;
+    }
+    if (take) enter(St::Strike, 0.5);
+    else if (r.age > 27) endRig();  // nobody bit: the angler reels in
+  }
+
+  // From the strike on every line of the sea works the same way.
+  void stepHooked(Fish& k) {
+    using St = Rig::St;
+    Rig& r = rig_;
+    switch (r.st) {
+      case St::Strike:
+        if (!r.bait && r.age >= r.dur) {
+          enter(St::Fighting, r.fight);
+          r.runTimer = 0;
+          r.splashTimer = 0.35;
+        } else if (r.bait && r.age > 5) {
+          endRig();
+        }
+        break;
+      case St::Fighting: {
+        r.splashTimer -= kStep;
+        if (r.splashTimer <= 0) {
+          moment(Moment::Kind::Ripple, r.x, r.y);
+          moment(Moment::Kind::Struggle, k.pos.x, k.pos.y);
+          r.splashTimer = uni(0.75, 1.25);
+        }
+        const Rig::Fate fate = strainHook();
+        if (fate == Rig::Fate::None) break;
+        if (fate == Rig::Fate::Landed) { enter(St::Landed, 3.5); break; }
+        r.sx = r.x; r.sy = r.y;
+        moment(Moment::Kind::Ripple, r.x, r.y);
+        moment(Moment::Kind::Struggle, k.pos.x, k.pos.y);
+        if (fate == Rig::Fate::Out) {
+          r.bait = true;  // the hook comes back empty, but it comes back
+          moment(Moment::Kind::HookOut, r.x, r.y);
+          enter(St::HookOut, 2.5);
+        } else {
+          r.tension = 1;
+          enter(St::BrokeOff, 2.5);
+        }
+        break;
+      }
+      case St::Landed:
+        if (!r.breached && r.y < r.ty + 50) {
+          r.breached = true;
+          moment(Moment::Kind::Splash, r.x, r.ty + 10);
+          moment(Moment::Kind::Ripple, r.x, r.ty + 40);
+        }
+        if (r.age >= r.dur) {
+          k.away = 3.0;
+          k.pos.y = -900;
+          k.vel = {};
+          endRig();
+        }
+        break;
+      case St::BrokeOff:
+      case St::HookOut: {
+        // The slack end whips upward and flutters back to the angler.
+        r.tension = r.age < 0.10 ? 1.0 : 0.0;
+        const double up = 1.0 - std::exp(-r.age * 1.9);
+        r.y = lerp(r.sy, r.ty + 30, up);
+        r.x = lerp(r.sx, r.tx, up) + 46 * std::sin(r.age * 8.5) * std::exp(-r.age * 0.9);
+        if (r.age >= r.dur) endRig();
+        break;
+      }
+      default: break;
     }
   }
 
-  void lowerSquid() {
+  // A hunter of open water has seen the bait. It passes it to and fro, ever nearer, before it makes up its mind.
+  void shadowBait(size_t i) {
+    Fish& f = fish_[i];
+    const Rig& r = rig_;
+    f.hold = 0;
+    if (r.freed()) {  // off, and away from there
+      const double side = f.pos.x >= r.sx ? 1 : -1, ahead = f.pos.x + side * 420;
+      steer_[i] = Vec3{ahead < 0 || ahead > kWorldW ? -side : side, f.pos.y < 1000 ? 0.35 : 0.05, clampd((0.6 - f.pos.z) * 3, -0.5, 0.5)} * 3.0;
+      f.urge = lerp(430, f.cruise, smooth(0.2, 2.3, r.age));
+      f.agility = 2.4;
+      return;
+    }
+    const auto& def = kScreens[static_cast<size_t>(r.screen)];
+    const double x0 = screenX_[static_cast<size_t>(r.screen)], len = drawn(f);
+    f.pos.z += clampd((r.z - f.pos.z) * 2.0, -0.16, 0.16) * kStep;
+    const Vec3 m = mouth(f);
+    Vec3 to{r.x - m.x, r.y - m.y, 0};
+    const double d = to.len();
+    if (r.st == Rig::St::Dangling && (r.age >= r.dur - 0.6 || r.taps > 0)) {
+      f.urge = r.taps > 0 ? clampd(d * 1.1, 12, 130) : clampd(d * 1.3, 110, 340);
+    } else {
+      const double at = clampd(r.x + f.crawlDir * (250 + len * 0.4), x0 + 70, x0 + def.w - 70);
+      if ((at - f.pos.x) * f.crawlDir < 90) f.crawlDir = -f.crawlDir;
+      to = {at - f.pos.x, r.y + 60 - f.pos.y, 0};
+      f.urge = d > 700 ? 340 : clampd(f.cruise * 1.2, 70, 260);
+    }
+    const double far = std::max(1.0, to.len());
+    steer_[i] = Vec3{to.x / far, to.y / far * 1.15, 0} * 3.0;
+    f.agility = 2.0;
+  }
+
+  bool lowerSquid() {
+    if (nearestKue(0, 0) < 0) return lowerBait(Lure::Aoriika);  // no grouper lives here, or it has just been taken
     auto reach = [&](int s) {
       const auto k = static_cast<size_t>(s);
       double d = 0;
@@ -2566,23 +3387,26 @@ class World {
     rig_.depth = clampd(k.pos.y - uni(40, 150), def.portrait ? 1080 : 1060, def.portrait ? 1380 : 1220);
     rig_.bait = true;
     enter(Rig::St::Dropping, 3.2);
+    dressRig();
     moment(Moment::Kind::Splash, rig_.tx, rig_.ty);
     moment(Moment::Kind::Ripple, rig_.tx, rig_.ty + 24);
+    return true;
   }
 
   void stepRig() {
     using St = Rig::St;
-    if (!hasAngler()) return;
     for (auto& f : fish_) if (f.away > 0 && (f.away -= kStep) <= 0) returnFromSea(f);
     Rig& r = rig_;
     r.age += kStep;
     if (!r.active()) {
       rigTimer_ -= kStep;
       if (r.st == St::Cooldown && r.age >= r.dur) enter(St::Idle, 0);
-      if (rigTimer_ <= 0) startRig();
+      if (rigTimer_ <= 0 && !startRig()) rigTimer_ = 5;
       return;
     }
+    stepFloat();
     if (r.fly()) return stepFly();
+    if (r.lure != Lure::Aoriika) return stepBait();
 
     const double frantic = r.st == St::Dangling ? 2.6 : 1.7;
     r.phase = std::fmod(r.phase + kTau * frantic * (1.0 + 0.35 * std::sin(r.age * 2.1)) * kStep, kTau);
@@ -2611,55 +3435,7 @@ class World {
         else if (r.age > 25) endRig();  // nobody bit: the angler reels in
         break;
       }
-      case St::Strike:
-        if (!r.bait && r.age >= r.dur) {
-          enter(St::Fighting, uni(5.5, 7.5));
-          r.runTimer = 0;
-          r.splashTimer = 0.35;
-        }
-        break;
-      case St::Fighting:
-        r.splashTimer -= kStep;
-        if (r.splashTimer <= 0) {
-          moment(Moment::Kind::Ripple, r.x, r.y);
-          moment(Moment::Kind::Struggle, k.pos.x, k.pos.y);
-          r.splashTimer = uni(0.75, 1.25);
-        }
-        if (r.age < r.dur) break;
-        if (r.landing) {
-          enter(St::Landed, 3.5);
-        } else {
-          r.sx = r.x; r.sy = r.y;
-          r.tension = 1;
-          enter(St::BrokeOff, 2.5);
-          moment(Moment::Kind::Ripple, r.x, r.y);
-          moment(Moment::Kind::Struggle, k.pos.x, k.pos.y);
-        }
-        break;
-      case St::Landed:
-        if (!r.breached && r.y < r.ty + 50) {
-          r.breached = true;
-          moment(Moment::Kind::Splash, r.x, r.ty + 10);
-          moment(Moment::Kind::Ripple, r.x, r.ty + 40);
-        }
-        if (r.age >= r.dur) {
-          k.away = 3.0;
-          k.pos.y = -900;
-          k.vel = {};
-          endRig();
-        }
-        break;
-      case St::BrokeOff: {
-        // The slack end whips upward and flutters back to the angler.
-        r.tension = r.age < 0.10 ? 1.0 : 0.0;
-        const double up = 1.0 - std::exp(-r.age * 1.9);
-        r.y = lerp(r.sy, r.ty + 30, up);
-        r.x = lerp(r.sx, r.tx, up) + 46 * std::sin(r.age * 8.5) * std::exp(-r.age * 0.9);
-        if (r.age >= r.dur) endRig();
-        break;
-      }
-      case St::Idle:
-      case St::Cooldown: break;
+      default: stepHooked(k);
     }
   }
 
@@ -2689,9 +3465,10 @@ class World {
   }
   double upstream() const { return flow_ > 0 ? -1.0 : 1.0; }
 
-  void castDryFly() {
+  bool castDryFly() {
     int s = uni(0, 1) < 0.55 ? 2 : 1;
     const int k = pickTaker(s);
+    if (k < 0) return false;
     const Fish& f = fish_[static_cast<size_t>(k)];
     if (const int there = screenAt(f.pos.x); there != 0) s = there;  // cast where the fish is
     const auto& def = kScreens[static_cast<size_t>(s)];
@@ -2711,10 +3488,13 @@ class World {
     rig_.z = kRigZ;
     rig_.bait = true;
     enter(Rig::St::Dropping, 1.7);
+    dressRig();
+    return true;
   }
 
-  void castStreamer() {
+  bool castStreamer() {
     const int k = pickTaker(uni(0, 1) < 0.6 ? 2 : 1);
+    if (k < 0) return false;
     const Fish& f = fish_[static_cast<size_t>(k)];
     const int s = screenAt(f.pos.x);
     const auto& def = kScreens[static_cast<size_t>(s)];
@@ -2734,6 +3514,8 @@ class World {
     rig_.z = kRigZ;
     rig_.bait = true;
     enter(Rig::St::Dropping, 3.0);
+    dressRig();
+    return true;
   }
 
   void stepFly() {
@@ -2811,7 +3593,7 @@ class World {
           if (dry) drift();
           else { r.sx *= std::exp(-kStep * 8); r.y += 16 * kStep; }
         } else if (r.age >= r.dur) {
-          enter(St::Fighting, dry ? uni(4.5, 6.0) : uni(6.0, 7.0));
+          enter(St::Fighting, r.fight);
           r.runTimer = 0;
           r.splashTimer = 0.4;
         }
@@ -2823,10 +3605,14 @@ class World {
           if (r.y < habitat_->surface[s] + 170) moment(Kind::Ripple, r.x, r.y);
           r.splashTimer = dry ? uni(0.8, 1.4) : uni(0.7, 1.2);
         }
-        if (r.age < r.dur) break;
-        r.sx = r.x; r.sy = r.y;
-        if (r.landing) { enter(St::Landed, 3.8); break; }
-        enter(St::BrokeOff, 2.6);
+        {
+          const Rig::Fate fate = strainHook();
+          if (fate == Rig::Fate::None) break;
+          r.sx = r.x; r.sy = r.y;
+          if (fate == Rig::Fate::Landed) { enter(St::Landed, 3.8); break; }
+          if (fate == Rig::Fate::Out) moment(Kind::HookOut, r.x, r.y);
+          enter(fate == Rig::Fate::Out ? St::HookOut : St::BrokeOff, 2.6);
+        }
         r.bait = true;
         moment(Kind::Struggle, k.pos.x, k.pos.y);
         break;
@@ -2841,6 +3627,7 @@ class World {
         if (r.age >= r.dur) endRig();
         break;
       case St::BrokeOff:
+      case St::HookOut:
         slack(0, 1.9, 40);
         if (r.age >= r.dur) endRig();
         break;
@@ -2916,7 +3703,8 @@ class World {
       beat = 4.4;
       if (to.len() <= f.speed * kStep + 9) {
         r.bait = false;
-        r.landing = uni(0, 1) < 0.6;
+        r.fight = dry ? uni(4.5, 6.0) : uni(6.0, 7.0);
+        foresee();
         r.tension = 1;
         r.line = std::hypot(m.x - r.tx, m.y - r.ty);
         r.age = std::min(r.age, 0.05);  // leave time to see the take before the fight
@@ -2963,7 +3751,7 @@ class World {
     rig_.taker = -1;
     rig_.bait = false;
     enter(Rig::St::Cooldown, 6);
-    rigTimer_ = uni(habitat_->restLo, habitat_->restHi);
+    rigTimer_ = nextCast();
   }
 
   // --- the fishing game ------------------------------------------------------------------------
@@ -3005,6 +3793,11 @@ class World {
       g.cm = g.kg = 0;
       g.rank = 0;
       g.record = false;
+      g.hook = HookSpot::None;
+      g.hside = 1;
+      g.hold = 1;
+      g.wear = 0;
+      g.why = {};
     }
   }
   // Takes the line out of the water, whatever hangs on it, and lets the fish be a fish again.
@@ -3043,7 +3836,8 @@ class World {
       const Quarry* q = quarry(f.sp);
       if (!q || f.away > 0) continue;
       const double d = std::hypot(f.pos.x - x, f.pos.y - y);
-      double score = (90 + d) / q->eager * (d < 220 ? 1.0 : uni(0.55, 1.6));
+      const double fancy = lure_ == Lure::None || rig_.fly() ? 1.0 : 0.45 + liking(lure_, q->species);  // the right bait for the fish
+      double score = (90 + d) / (q->eager * fancy) * (d < 220 ? 1.0 : uni(0.55, 1.6));
       if (screenAt(f.pos.x) != game_.screen) score += 2500;
       if (f.wary > t_) score += 1800;
       if (score < bestScore) { bestScore = score; best = static_cast<int>(i); }
@@ -3056,9 +3850,8 @@ class World {
     Game& g = game_;
     const auto& sp = spec(f);
     const Quarry& q = *g.quarry;
-    const double top = std::max(sp.szHi, sp.bigHi), k = clampd((f.size - sp.szLo) / (top - sp.szLo), 0, 1);
-    const double u = clampd(0.10 + 0.68 * k + 0.14 * gauss(), 0, 1);
-    g.name = sp.name;
+    const double u = clampd(0.10 + 0.68 * f.maturity + 0.14 * gauss(), 0, 1);
+    g.name = stageName(sp.key, sp.name, f.maturity);
     g.cm = std::round(lerp(q.cmLo, q.cmHi, u) * 10) / 10;
     g.kg = std::max(0.01, std::round(q.stout * g.cm * g.cm * g.cm / 1e5 * uni(0.93, 1.08) * 100) / 100);
     g.rank = u < 0.28 ? 0 : u < 0.52 ? 1 : u < 0.74 ? 2 : u < 0.92 ? 3 : 4;
@@ -3070,7 +3863,9 @@ class World {
     g.record = log_.beats(g.quarry->species, g.cm);
     const auto since = std::chrono::system_clock::now().time_since_epoch();
     log_.add({g.quarry->species, g.name, g.cm, g.kg, g.rank, g.record,
-              static_cast<double>(std::chrono::duration_cast<std::chrono::seconds>(since).count())});
+              static_cast<double>(std::chrono::duration_cast<std::chrono::seconds>(since).count())},
+             spec(taker()).name);
+    if (g.hook == HookSpot::Kannuki) g.why = "kannuki";  // the corner of the jaw never let go
     saveDue_ = true;
     enter(Rig::St::Landed, 1e9);
     turn(Game::St::Landed);
@@ -3133,7 +3928,8 @@ class World {
     }
     const auto s = static_cast<size_t>(g.screen);
     const double x0 = screenX_[s];
-    r.phase = std::fmod(r.phase + kTau * (r.lure == Lure::Aoriika ? 2.2 : 0.9) * kStep, kTau);
+    r.phase = std::fmod(r.phase + kTau * (r.lure == Lure::Aoriika ? 2.2 : r.lure == Lure::LiveAji ? 2.0 + 5.0 * r.panic : 0.9) * kStep, kTau);
+    if (r.active()) stepFloat();
 
     switch (g.st) {
       case St::Idle: return;
@@ -3162,14 +3958,25 @@ class World {
         g.sinceCast += kStep;
         r.tension = 0.20 + 0.06 * std::sin(r.phase);
         // Twitches in place: it has to stay where the player put it.
-        const double tug = r.lure == Lure::Aoriika ? 1.0 : 0.6;
-        r.x += (x0 + g.hx + tug * (9 * std::sin(t_ * 1.7) + 5 * std::sin(r.phase)) - r.x) * ease(kStep, 0.15);
-        r.y += (g.hy + tug * (7 * std::sin(t_ * 1.3 + 1) + 3 * std::cos(r.phase)) - r.y) * ease(kStep, 0.15);
+        const double tug = r.lure == Lure::Aoriika ? 1.0 : r.lure == Lure::IshidaiRig ? 0.15 : 0.6;
+        double dx = tug * (9 * std::sin(t_ * 1.7) + 5 * std::sin(r.phase)), dy = tug * (7 * std::sin(t_ * 1.3 + 1) + 3 * std::cos(r.phase));
+        tease(g.biteAt - g.sinceCast);
+        if (r.lure == Lure::LiveAji) {
+          dx += 9 * r.panic * std::sin(t_ * 9.1);
+          dy += 7 * r.panic * std::sin(t_ * 12.7);
+        } else if (r.lure == Lure::MetalJig) {
+          stepPitch();
+          dy = r.jerking() ? 12 - 32 * smooth(0, Rig::kJerk, r.pitch) : -20 + 32 * (r.pitch - Rig::kJerk) / Rig::kFall;
+          r.tension = r.jerking() ? 0.42 : 0.10;
+        }
+        r.x += (x0 + g.hx + dx - r.x) * ease(kStep, 0.15);
+        r.y += (g.hy + dy - r.y) * ease(kStep, r.lure == Lure::MetalJig ? 0.06 : 0.15);
         if (g.sinceCast < g.biteAt) return;
         const Vec3 m = mouth(taker());
         const double gap = std::hypot(r.x - m.x, r.y - m.y);
         if (taker().pos.z < kFightZ && g.sinceCast < 12) return;  // still on its way from behind the rocks
         if (gap > 16 && (g.sinceCast < 6.0 || (gap > 120 && g.sinceCast < 12))) return;
+        if (r.lure == Lure::MetalJig && r.onFall == r.jerking() && g.sinceCast < 6.0) return;  // mostly taken while it flutters
         r.bait = false;
         enter(Rig::St::Strike, kBiteWindow);
         turn(St::Bite);
@@ -3195,6 +4002,7 @@ class World {
         r.x = lerp(r.sx, r.tx, up) + 46 * std::sin(g.age * 8.5) * std::exp(-g.age * 0.9);
         break;
       }
+      case St::HookOut:
       case St::Escaped:
       case St::Miss: {  // the lure comes back up by itself
         r.tension = 0.25;
@@ -3214,7 +4022,8 @@ class World {
     r.bait = true;
     r.sx = r.x;
     r.sy = r.y;
-    enter(Rig::St::Dangling, 1e9);
+    enter(why == Game::St::HookOut ? Rig::St::HookOut : Rig::St::Dangling, 1e9);
+    r.panic = 0;
     turn(why);
   }
 
@@ -3222,11 +4031,15 @@ class World {
   void strain() {
     Game& g = game_;
     Rig& r = rig_;
+    const HookFeel& feel = kHookFeel[static_cast<size_t>(g.hook)];
     const double grit = g.quarry->grit, pullOfDrag = lerp(0.72, 1.35, (g.drag - 0.25) / 0.70);
     // On a slack line it feels no pull, and so has nothing to run from.
     if (g.slack <= 0 && (g.runTimer -= kStep) <= 0) {
       g.running = !g.running;
-      if (g.running) g.side = uni(0, 1) < 0.75 ? -g.side : g.side;
+      if (g.running) {
+        g.side = uni(0, 1) < 0.75 ? -g.side : g.side;
+        moment(Moment::Kind::DragRun, r.x, r.y, grit > 0.6);
+      }
       g.runTimer = g.running ? uni(0.9, 1.7) * lerp(0.65, 1.25, g.stamina) * lerp(0.8, 1.2, grit)
                              : uni(1.5, 2.8) * lerp(1.5, 1.0, g.stamina) * lerp(1.15, 0.9, grit);
     }
@@ -3234,12 +4047,12 @@ class World {
 
     if (g.reeling) {
       const double rate = 0.118 * lerp(0.80, 1.20, (g.drag - 0.25) / 0.70) * lerp(1.0, 0.56, grit) * lerp(1.35, 1.0, g.stamina);
-      g.progress += rate * (g.running ? 0.22 : 1.0) * kStep;
-      if (g.running) g.tension += lerp(0.38, 0.72, grit) * pullOfDrag * lerp(0.75, 1.0, g.stamina) * kStep;
+      g.progress += rate * (g.running ? 0.22 : 1.0) / lerp(1.0, feel.pull, 0.5) * kStep;  // sideways or backwards it comes in badly
+      if (g.running) g.tension += lerp(0.38, 0.72, grit) * feel.pull * pullOfDrag * lerp(0.75, 1.0, g.stamina) * kStep;
       else g.tension += (clampd(0.42 + 0.20 * grit + 0.22 * (g.drag - 0.55), 0.2, 0.85) - g.tension) * ease(kStep, 0.75);
     } else if (g.running) {
       // The drag gives line: tighter means less line lost, but a harder pull on it.
-      g.tension += (lerp(0.26, 0.78, (g.drag - 0.25) / 0.70) * lerp(0.75, 1.1, grit) - g.tension) * ease(kStep, 0.55);
+      g.tension += (lerp(0.26, 0.78, (g.drag - 0.25) / 0.70) * lerp(0.75, 1.1, grit) * lerp(1.0, feel.pull, 0.35) - g.tension) * ease(kStep, 0.55);
       g.progress -= lerp(0.030, 0.075, grit) * (1.25 - g.drag) * lerp(0.4, 1.0, g.stamina) * kStep;
     } else {
       g.tension -= 0.34 * kStep;
@@ -3251,13 +4064,28 @@ class World {
     g.slack = g.tension <= 0.04 && !g.reeling ? g.slack + kStep : 0;
     r.tension = 0.42 + 0.58 * g.tension;
 
+    // The hook works loose on a slack line, tears out under too much load, and the fish shakes its head at it.
+    // Deep in the throat it holds, but there the teeth saw at the leader.
+    const double load = std::max(0.0, g.tension - 0.62) / 0.38;
+    const double shake = g.running ? 1.0 : (0.35 + 0.45 * std::pow(std::sin(g.age * 2.1), 2.0)) * g.stamina;
+    const double loose = g.reeling ? 0 : 1.0 - smooth(0.02, 0.14, g.tension);
+    g.hold = std::max(0.0, g.hold - kStep * (feel.tear * (0.10 * std::pow(load, 1.3) + 0.028 * shake) + feel.slip * 0.11 * loose));
+    g.wear += kStep * 0.045 * feel.abrade * g.tension * (g.running ? 1.4 : 1.0);
+    r.hold = g.hold;
+
     if ((g.splashTimer -= kStep) <= 0) {
       g.splashTimer = g.running ? uni(0.45, 0.8) : uni(0.9, 1.5);
       moment(Moment::Kind::Struggle, r.x, r.y);
       if (r.y < g.sink + 260) moment(Moment::Kind::Ripple, r.x, r.y);
     }
     if (g.progress >= 1.0) return land();
-    if (g.taut > kSnapAfter) {
+    if (g.hold <= 0) {
+      moment(Moment::Kind::HookOut, r.x, r.y);
+      g.why = "hook_out";
+      return spit(Game::St::HookOut);
+    }
+    if (g.taut > kSnapAfter || g.wear >= 1) {
+      g.why = g.wear >= 1 ? "teeth_cut" : "line_snap";
       r.sx = r.x;
       r.sy = r.y;
       moment(Moment::Kind::Ripple, r.x, r.y);
@@ -3324,10 +4152,12 @@ class World {
       const Vec3 at{clampd(middle + g.side * wide * lunge, x0 + def.w * 0.17, x0 + def.w * 0.80),
                     lerp(deep, up, smooth(0.0, 1.0, g.progress)) + (g.running ? 90 * g.stamina : 0) + 22 * std::sin(g.age * 2.3), 0};
       const Vec3 way{at.x - f.pos.x, at.y - f.pos.y, 0};
-      const double power = g.running ? lerp(300, 470, g.quarry->grit) * lerp(0.6, 1.0, g.stamina) : g.reeling ? 210 : 120;
+      const double brute = kHookFeel[static_cast<size_t>(g.hook)].pull;
+      const double power = g.running ? lerp(300, 470, g.quarry->grit) * lerp(0.6, 1.0, g.stamina) * lerp(1.0, brute, 0.5) : g.reeling ? 210 : 120;
       want = way.unit() * std::min(power, way.len() * 3.0);
       const double pullX = g.running ? static_cast<double>(g.side) : r.tx - f.pos.x;  // runs away, or is led by the line
-      if (std::abs(way.x) > 60) wantYaw = yawTo(way.x);
+      if (g.hook == HookSpot::FoulTail && !g.running) wantYaw = yawTo(f.pos.x - r.tx);  // dragged in tail first
+      else if (std::abs(way.x) > 60) wantYaw = yawTo(way.x);
       else if (std::abs(pullX) > 90 || g.running) wantYaw = yawTo(pullX);
       wantPitch = g.running ? clampd(std::atan2(-want.y, std::abs(want.x) + 80), -0.7, 0.4) : g.reeling ? 0.42 : 0.12;
       shake = g.running ? 0.75 : 0.35 + 0.45 * std::pow(std::sin(g.age * 2.1), 2.0) * g.stamina;
@@ -3364,6 +4194,7 @@ class World {
     f.speed = 110;
     f.transit = true;
     Group& g = groups_[static_cast<size_t>(f.group)];
+    if (spec(f).habit != Habit::Lair) return;  // it swims after its shoal
     pickLair(g, spec(f));
     g.timer = 60;
   }
@@ -3372,8 +4203,8 @@ class World {
   void stalk(size_t i) {
     Fish& f = fish_[i];
     const Rig& r = rig_;
-    if (r.st == Rig::St::BrokeOff) {  // free again: straight home, fast
-      const Lair& l = r.screen == 2 ? kLairs[5] : kLairs[3];
+    if (r.freed()) {  // free again: straight home, fast
+      const Lair& l = r.screen == 2 ? kLairs[5] : r.screen == 1 ? kLairs[3] : kLairs[0];
       const Vec3 to{screenX_[static_cast<size_t>(r.screen)] + l.x - f.pos.x, l.y - f.pos.y, 0};
       steer_[i] = to.unit() * (3.0 * smooth(20, 160, to.len())) + heading(f) * 0.8;
       steer_[i].z += clampd((0.74 - f.pos.z) * 4.0, -0.6, 0.6);
@@ -3402,8 +4233,19 @@ class World {
   struct Pull { double runLo, runHi, spanLo, spanHi, power, turn, beat; };
   const Pull& pull() const {
     static constexpr Pull kGrouper{0.9, 1.7, 190, 360, 250, 3.4, 3.3}, kTrout{0.6, 1.2, 150, 400, 330, 5.2, 4.3},
-        kTaimen{1.0, 1.8, 230, 460, 370, 3.4, 2.9};
-    return rig_.lure == Lure::DryFly ? kTrout : rig_.lure == Lure::StreamerFly ? kTaimen : kGrouper;
+        kTaimen{1.0, 1.8, 230, 460, 370, 3.4, 2.9}, kYellowtail{1.0, 1.9, 260, 480, 350, 3.6, 3.8},
+        kGure{0.6, 1.2, 160, 380, 295, 5.0, 4.2}, kIshidai{0.8, 1.5, 180, 350, 275, 4.2, 3.6};
+    switch (rig_.lure) {
+      case Lure::DryFly: return kTrout;
+      case Lure::StreamerFly: return kTaimen;
+      case Lure::Fukase: return kGure;
+      case Lure::IshidaiRig: return kIshidai;
+      case Lure::LiveAji:
+      case Lure::MetalJig: return rig_.taker >= 0 && spec(fish_[static_cast<size_t>(rig_.taker)]).habit == Habit::Lair ? kGrouper : kYellowtail;
+      case Lure::Aoriika:
+      case Lure::None: break;
+    }
+    return kGrouper;
   }
 
   // From the lunge until the fish is lifted out, the line and the fish move as one system.
@@ -3432,7 +4274,9 @@ class World {
         vel = to.unit() * f.speed;
         if (d <= f.speed * kStep + 9) {
           r.bait = false;
-          r.landing = uni(0, 1) < 0.5;
+          r.fight = uni(5.5, 7.5);
+          foresee();
+          if (r.lure == Lure::LiveAji || r.lure == Lure::MetalJig) moment(Moment::Kind::DragRun, r.x, r.y, f.size > 170);
           r.tension = 1;
           r.line = std::hypot(m.x - r.tx, m.y - r.ty);
           r.age = std::min(r.age, 0.30);  // leave time to feel the weight before the fight
@@ -3455,6 +4299,7 @@ class World {
         // Another run for the rocks, usually toward the other side.
         if (uni(0, 1) < 0.8) r.runSide = -r.runSide;
         r.runTimer = uni(style.runLo, style.runHi);
+        if (!r.fly() && r.age > 0.5) moment(Moment::Kind::DragRun, r.x, r.y, f.size > 170);
         r.run.x = clampd(r.tx + r.runSide * uni(style.spanLo, style.spanHi), x0 + 180, x0 + def.w - 180);
         r.run.y = r.lure == Lure::DryFly        ? film + uni(170, def.portrait ? 560 : 400)
                   : r.lure == Lure::StreamerFly ? uni(900, 1300)
@@ -3467,10 +4312,10 @@ class World {
       const Vec3 to{r.run.x - f.pos.x, floorY - f.pos.y, 0};
       wantYaw = to.x >= 0 ? 0.12 * std::sin(r.age * 5) : kPi - 0.12 * std::sin(r.age * 5);
       wantPitch = clampd(std::atan2(-to.y, std::abs(to.x) + 60), -0.85, 0.6);
-      const double power = style.power * (0.72 + 0.42 * std::sin(r.age * 4.3)) * lerp(1.0, 0.72, r.landing ? p : 0);
+      const double power = style.power * lerp(1.0, kHookFeel[static_cast<size_t>(r.hook)].pull, 0.7) * (0.72 + 0.42 * std::sin(r.age * 4.3)) * lerp(1.0, 0.72, r.landing ? p : 0);
       f.speed += (power - f.speed) * ease(kStep, 0.16);
       const Vec3 h = heading(f);
-      const Vec3 m = mouth(f);
+      const Vec3 m = hookPoint(f);
       const Vec3 up{r.tx - m.x, r.ty - m.y, 0};
       const double over = up.len() - r.line;
       Vec3 want{h.x * f.speed, h.y * f.speed + (to.y > 0 ? 60 : -60) * smooth(20, 200, std::abs(to.y)), 0};
@@ -3521,7 +4366,8 @@ class World {
 
     const Vec3 old = f.pos;
     // Stay on the angler's monitor; a fish hooked while crossing its edge is drawn in, not snapped in.
-    const double xl = x0 + f.size * 0.42, xr = x0 + def.w - f.size * 0.42, yb = band(f.pos.x).second - 20;
+    const double xl = x0 + f.size * 0.42, xr = x0 + def.w - f.size * 0.42;
+    const double yb = std::max(band(f.pos.x).second - 20, reachesDown() ? seabed(f.pos.x) - 10 : 0.0);
     f.pos.x += vel.x * kStep;
     if (r.fly()) f.pos.x = clampd(f.pos.x, -f.size * 0.6, kWorldW + f.size * 0.6);
     if (!r.fly() || r.on()) f.pos.x = clampd(f.pos.x, std::min(xl, old.x + 160 * kStep), std::max(xr, old.x - 160 * kStep));
@@ -3532,9 +4378,276 @@ class World {
     f.pos.z += clampd((kRigZ - f.pos.z) * 4.0, -haste, haste) * kStep;
     f.vel = {(f.pos.x - old.x) / kStep, (f.pos.y - old.y) / kStep, 0};
     if (r.on()) {
-      const Vec3 m = mouth(f);
+      r.snag += (1 - r.snag) * ease(kStep, 0.10);
+      const Vec3 m = hookPoint(f);
       r.x = m.x; r.y = m.y; r.z = f.pos.z;
     }
+  }
+
+  // --- tide and hunger ---------------------------------------------------------------------------
+  void stepTide() {
+    if (!settling_) {
+      tidePhase_ = std::fmod(tidePhase_ + kStep / kTidePeriod, 1.0);
+      surgeAge_ += kStep;
+      if (habitat_->surf && (surgeTimer_ -= kStep) <= 0) {  // the next set of big waves
+        surgeTimer_ = uni(14, 22);
+        surgeAge_ = 0;
+        surgePeak_ = uni(0.62, 0.84);
+        ++surges_;
+      }
+    }
+    const Tide w = tide();
+    act_ = w.act;
+    white_ = w.sarashi;
+  }
+
+  void stepChase() {
+    Chase& c = chase_;
+    c.scatter = std::max(0.0, c.scatter - kStep);
+    c.timer -= kStep;
+    c.since += kStep;
+    if (c.pred < 0) {
+      if (c.timer <= 0 && !beginChase()) c.timer = 1.5;
+      return;
+    }
+    Fish& p = fish_[static_cast<size_t>(c.pred)];
+    const Fish& q = fish_[static_cast<size_t>(c.prey)];
+    if (p.away > 0 || c.pred == rig_.taker || c.pred == game_.spooked) return endChase();
+    c.age += kStep;
+    if (c.lunge >= 0) {
+      if ((c.lunge += kStep) >= Chase::kSnap) endChase();
+      return;
+    }
+    const Vec3 m = mouth(p);
+    const double d = std::hypot(q.pos.x - m.x, q.pos.y - m.y);
+    if ((d < 70 + 0.24 * drawn(p) && c.since > 11) || ((c.age > 4.5 || (c.since > 18.5 && c.since < 30)) && d < 400)) {
+      c.lunge = c.since = 0;
+      c.at = q.pos;
+      c.scatter = 1.7;
+      c.timer = lerp(15.4, 10.2, zest()) + uni(-0.4, 0.6);  // the run-up takes a while too
+      p.jawAge = 0;
+      if (std::abs(q.pos.x - m.x) > 20) p.crawlDir = q.pos.x > m.x ? 1 : -1;
+      moment(Moment::Kind::Predation, q.pos.x, q.pos.y, p.size > 170);
+    } else if (c.age > 6.5) {  // outswum
+      endChase();
+      c.timer = 1.0;
+    }
+  }
+  bool beginChase() {
+    Chase& c = chase_;
+    double best = 1e18;
+    for (size_t i = 0; i < fish_.size(); ++i) {
+      const Fish& p = fish_[i];
+      const int pi = static_cast<int>(i);
+      if (!is(p, kHunter) || p.away > 0 || p.transit || pi == rig_.taker || pi == baitBall_.raider || pi == game_.spooked) continue;
+      if (p.pos.x < 60 || p.pos.x > kWorldW - 60) continue;
+      for (size_t k = 0; k < fish_.size(); ++k) {
+        const Fish& q = fish_[k];
+        if (!is(q, kSmallFry) || q.away > 0 || q.size > p.size * 0.62 || static_cast<int>(k) == rig_.taker) continue;
+        const double d = std::hypot(q.pos.x - p.pos.x, q.pos.y - p.pos.y);
+        if (d < 120 || d > 1300) continue;
+        const double score = (d + 500 * std::abs(q.pos.z - p.pos.z)) * uni(0.75, 1.3);
+        if (score < best) { best = score; c.pred = pi; c.prey = static_cast<int>(k); }
+      }
+    }
+    if (best > 1e17) return false;
+    c.age = 0;
+    c.lunge = -1;
+    c.size = fish_[static_cast<size_t>(c.pred)].size;
+    return true;
+  }
+  void endChase() {
+    if (chase_.pred >= 0 && chase_.pred != rig_.taker && chase_.pred != game_.spooked) {
+      Fish& p = fish_[static_cast<size_t>(chase_.pred)];
+      p.urge = 0;
+      p.agility = 1;
+    }
+    chase_.pred = chase_.prey = -1;
+    chase_.lunge = -1;
+  }
+  // The predator's own course while it is after something.
+  void runDown(size_t i) {
+    Fish& f = fish_[i];
+    const auto& sp = spec(f);
+    const Chase& c = chase_;
+    const Fish& q = fish_[static_cast<size_t>(c.prey)];
+    const Vec3 at = c.lunge < 0 ? q.pos + Vec3{q.vel.x * 0.2, q.vel.y * 0.2, 0} : c.at + heading(f) * 160;
+    const Vec3 dir = Vec3{at.x - f.pos.x, at.y - f.pos.y, 0}.unit();
+    Vec3 go{dir.x * 3.6, dir.y * 3.2, clampd((clampd(c.lunge < 0 ? q.pos.z : c.at.z, sp.zLo, sp.zHi) - f.pos.z) * 5.0, -1.2, 1.2)};
+    const auto [lo, hi] = band(f.pos.x);
+    const double half = f.size * sp.height * 0.5;
+    if (f.pos.y < lo + half + 16) go.y += 2.4;
+    if (f.pos.y > std::min(hi - half - 16, lowest(f, f.pos.x))) go.y -= 2.4;
+    f.hold = 0;
+    f.urge = c.lunge < 0 ? clampd(f.cruise * 2.3, 200, 440) : clampd(f.cruise * 3.2, 420, 620);
+    f.agility = 2.3;
+    hunting_[i] = 1.0;
+    steer_[i] = steer_[i] * 0.25 + go;
+  }
+  // Small fry burst away from a snapping mouth. Returns how much this one is taken by it, 0 .. 1.
+  double scatterFrom(const Fish& f, Vec3& D) const {
+    constexpr double kReach = 340;
+    if (chase_.scatter <= 0 || f.size > chase_.size * 0.62) return 0;
+    const double dx = f.pos.x - chase_.at.x, dy = f.pos.y - chase_.at.y, d = std::max(1.0, std::hypot(dx, dy));
+    if (d > kReach) return 0;
+    const double near = std::sqrt(1.0 - d / kReach) * smooth(0, 0.8, chase_.scatter);
+    D = D * (1.0 - 0.65 * near) + Vec3{dx / d, dy / d * 0.9, f.pos.z > chase_.at.z ? 0.35 : -0.35} * (5.4 * near);
+    return near;
+  }
+
+  // --- mouths ------------------------------------------------------------------------------------
+  // How far the fish on this line has its mouth open.
+  double gape(const Fish& f) const {
+    using St = Rig::St;
+    const Rig& r = rig_;
+    const Vec3 m = mouth(f);
+    const double gap = std::hypot(r.x - m.x, r.y - m.y);
+    switch (r.st) {
+      case St::Dangling: return game_.on && game_.st == Game::St::Waiting && game_.biteAt - game_.sinceCast < 0.28 ? smooth(260, 40, gap) : 0;
+      case St::Strike: return r.bait ? smooth(340, 60, gap) : r.age < 0.16 ? 1.0 : 0.34 + 0.22 * std::pow(std::sin(r.age * 6.1), 2.0);
+      case St::Fighting: return 0.22 + 0.20 * std::pow(std::sin(r.age * 2.3), 2.0);
+      case St::Landed: return r.bait ? 0 : 0.26 + 0.16 * std::sin(r.age * 2.2);
+      default: return 0;
+    }
+  }
+  void stepJaws() {
+    for (size_t i = 0; i < fish_.size(); ++i) {
+      Fish& f = fish_[i];
+      if (f.puffCooldown > 0) f.puffCooldown = std::max(0.0, f.puffCooldown - kStep);
+      if (f.jawAge >= 0) {  // snaps at its prey
+        f.jawAge += kStep;
+        if (f.jawAge >= Chase::kSnap) f.jawAge = -1;
+        f.jaw = f.jawAge < 0 ? 0 : 0.95 * std::sin(kPi * f.jawAge / Chase::kSnap);
+        continue;
+      }
+      const bool lured = static_cast<int>(i) == rig_.taker && rig_.active();
+      if (!lured && f.jaw <= 0) continue;
+      f.jaw += ((lured ? gape(f) : 0) - f.jaw) * ease(kStep, 0.05);
+      if (f.jaw < 0.004) f.jaw = 0;
+    }
+  }
+
+  // --- fish that sit -----------------------------------------------------------------------------
+  // Where a fish rests at x: belly on the ground, but never below the edge of the picture.
+  double perchAt(const Fish& f, double x) const {
+    return std::min(lowest(f, x), onScreenBottom(x) - 16 - 0.5 * spec(f).height * drawn(f));
+  }
+  void settleDown(Fish& f, const Species& sp) {
+    f.pos.z = f.zHome = uni(std::max(sp.zLo, 0.82), std::min(sp.zHi, 0.95));
+    const auto s = static_cast<size_t>(screenAt(clampd(f.pos.x, 0, kWorldW)));
+    f.pos.x = clampd(f.pos.x, screenX_[s] + 80, screenX_[s] + kScreens[s].w - 80);
+    f.pos.y = perchAt(f, f.pos.x);
+    f.yaw = std::cos(f.yaw) >= 0 ? 0.28 : kPi - 0.28;
+    f.vel = {};
+    f.speed = 0;
+    f.restLeft = uni(0.5, 9.0);
+  }
+
+  // Sculpin, goby and rockfish sit on a stone, quite still but for the breast fins, then hop over to the next one.
+  void perch(size_t i) {
+    Fish& f = fish_[i];
+    const auto& sp = spec(f);
+    const double zLo = std::max(sp.zLo, 0.82), zHi = std::min(sp.zHi, 0.95);
+    f.satiety = std::max(0.0, f.satiety - kStep * 0.11);
+    f.chew = std::max(0.0, f.chew - kStep);
+    f.hold = f.urge = 0;
+    f.agility = 1;
+    f.turnLatch = 0;
+    const Vec3 old = f.pos;
+    const auto face = [&](double dir, double rate) {
+      f.yawRate = clampd(wrapPi((dir > 0 ? 0.28 : kPi - 0.28) - f.yaw) * 10, -rate, rate);
+      f.yaw = wrapPi(f.yaw + f.yawRate * kStep);
+    };
+    const auto swam = [&](double pitchMax, double hz) {
+      f.vel = {(f.pos.x - old.x) / kStep, (f.pos.y - old.y) / kStep, 0};
+      f.speed = std::hypot(f.vel.x, f.vel.y);
+      const double want = clampd(std::atan2(-f.vel.y, std::abs(f.vel.x) + 60), -pitchMax, pitchMax);
+      f.pitch += (want - f.pitch) * ease(kStep, 0.06);
+      f.phase = std::fmod(f.phase + kTau * hz * kStep, kTau);
+      f.bend += (0.42 * std::sin(f.phase) - f.bend) * ease(kStep, 0.04);
+    };
+
+    if (f.transit && !game_.on) f.transit = false;
+    if (f.transit) {  // called over to the player's monitor: low over the ground, without a stop
+      const auto s = static_cast<size_t>(game_.screen);
+      const double to = screenX_[s] + kScreens[s].w * (0.24 + 0.46 * std::fmod(f.id * 0.61803398875, 1.0)), dx = to - f.pos.x;
+      f.hopAge = -1;
+      f.pos.x += clampd(dx * 2, -330, 330) * kStep;
+      f.pos.y += clampd((perchAt(f, f.pos.x) - 60 - f.pos.y) * 4, -420, 420) * kStep;
+      f.pos.y = std::min(f.pos.y, perchAt(f, f.pos.x));
+      face(dx, 7);
+      swam(0.5, 3.6);
+      if (std::abs(dx) < 40) f.transit = false;
+      return;
+    }
+
+    if (f.hopAge >= 0) {
+      f.hopAge += kStep;
+      const double u = clampd(f.hopAge / f.hopDur, 0, 1), s = smooth(0, 1, u);
+      f.pos.x = lerp(f.hopX0, f.hopX1, s);
+      f.pos.y = std::min(lerp(f.hopY0, f.hopY1, s) - f.hopArc * 4 * u * (1 - u), perchAt(f, f.pos.x));
+      face(f.hopX1 - f.hopX0, 7.5);
+      swam(0.6, 4.6);
+      snatch(f);
+      if (u < 1) return;
+      f.hopAge = -1;
+      f.restLeft = uni(4.5, 9.5);
+    }
+
+    const double floor = perchAt(f, f.pos.x);
+    if (floor - f.pos.y > 2.0 || f.pos.z < zLo - 1e-6 || f.pos.z > zHi + 1e-6) {  // let go by the angler: sinks back to the stones
+      f.pos.z += clampd(clampd(f.pos.z, zLo, zHi) - f.pos.z, -0.25 * kStep, 0.25 * kStep);
+      f.pos.y = std::min(perchAt(f, f.pos.x), f.pos.y + clampd((floor - f.pos.y) * 3, 24, 190) * kStep);
+      swam(0.35, 1.6);
+      return;
+    }
+
+    f.pos.y = floor;
+    f.vel = {};
+    f.speed = f.yawRate = f.bend = 0;
+    f.pitch *= std::exp(-kStep / 0.08);
+    f.effort = 0.1;
+    f.phase = std::fmod(f.phase + 0.35 * kStep, kTau);
+    f.restLeft -= kStep;
+    double lead = 0;  // toward something edible within one hop
+    if (f.satiety < 3 && f.chew <= 0) {
+      double near = 170;
+      for (const auto& p : pellets_) {
+        const double d = std::hypot(p.x - f.pos.x, p.y - f.pos.y);
+        if (d < near && p.y > f.pos.y - 60) { near = d; lead = p.x - f.pos.x; }
+      }
+      if (lead != 0 && f.restLeft > 0.4) f.restLeft = 0.4;
+    }
+    if (f.restLeft > 0) return;
+
+    // The next stone: mostly toward where the others are, never up or down a cliff, never off this monitor.
+    const Group& g = groups_[static_cast<size_t>(f.group)];
+    const int s = screenAt(f.pos.x);
+    const double x0 = screenX_[static_cast<size_t>(s)], x1 = x0 + kScreens[static_cast<size_t>(s)].w, home = g.goal.x - f.pos.x;
+    double dir = lead != 0 ? lead : screenAt(g.goal.x) == s && std::abs(home) > 100 && uni(0, 1) < 0.7 ? home : uni(-1, 1);
+    dir = dir >= 0 ? 1 : -1;
+    for (int k = 0; k < 8; ++k, dir = -dir) {
+      const double x = f.pos.x + dir * (lead != 0 && k == 0 ? clampd(std::abs(lead), 65, 155) : uni(65, 155));
+      if (x < x0 + 70 || x > x1 - 70 || std::abs(perchAt(f, x) - f.pos.y) > 40 + 14 * k) continue;
+      f.hopAge = 0;
+      f.hopDur = uni(0.45, 0.75);
+      f.hopX0 = f.pos.x;
+      f.hopX1 = x;
+      f.hopY0 = f.pos.y;
+      f.hopY1 = perchAt(f, x);
+      f.hopArc = uni(18, 38);
+      return;
+    }
+    f.restLeft = uni(1.5, 3.0);
+  }
+  void snatch(Fish& f) {
+    if (f.chew > 0 || pellets_.empty()) return;
+    const Vec3 m = mouth(f);
+    const auto it = std::find_if(pellets_.begin(), pellets_.end(), [&](const Pellet& p) { return std::hypot(p.x - m.x, p.y - m.y) < 14 + f.size * 0.2; });
+    if (it == pellets_.end()) return;
+    pellets_.erase(it);
+    f.chew = uni(0.5, 1.1);
+    f.satiety += 1;
   }
 
   // --- fish ------------------------------------------------------------------------------------
@@ -3545,7 +4658,7 @@ class World {
     if (baitBall_.active) stepBaitBall();
     flock();
     if (raising()) keepFish();
-    else if (hasPuffable()) stepWildPuff();
+    else stepWildPuff();
     const size_t taker = rig_.active() && rig_.taker >= 0 ? static_cast<size_t>(rig_.taker) : n;
     const bool noticed = rig_.st != Rig::St::Dropping || rig_.age > (rig_.lure == Lure::DryFly ? 0.6 : 1.1);
     const size_t played = game_.on && game_.st != Game::St::Casting ? taker : n;  // moved by the game, not by its instincts
@@ -3553,8 +4666,12 @@ class World {
       if (i == played || fish_[i].away > 0) continue;
       const auto& sp = spec(fish_[i]);
       if (sp.habit == Habit::Leviathan || sp.habit == Habit::Drifter || sp.habit == Habit::Crawler ||
-          sp.habit == Habit::Medusa || sp.mode == kFlatfish) continue;
-      if (i == taker && noticed && !game_.on) { if (!rig_.hooked() && !rig_.fly()) stalk(i); }
+          sp.habit == Habit::Medusa || sp.mode == kFlatfish || is(fish_[i], kPercher)) continue;
+      if (i == taker && noticed && !game_.on) {
+        if (rig_.hooked() || rig_.fly()) continue;
+        if (sp.habit == Habit::Lair || (rig_.lure == Lure::Aoriika && sp.habit == Habit::Bottom)) stalk(i);
+        else shadowBait(i);
+      }
       else guide(i);
     }
     for (size_t i = 0; i < n; ++i) {
@@ -3569,6 +4686,7 @@ class World {
       else if (sp.habit == Habit::Crawler) crawl(i);
       else if (sp.habit == Habit::Medusa) pulseMedusa(i);
       else if (sp.mode == kFlatfish) swimFlatfish(i);
+      else if (is(fish_[i], kPercher)) perch(i);
       else swim(i);
     }
   }
@@ -3712,7 +4830,7 @@ class World {
     double minPredDist = 1e9;
     for (size_t i = 0; i < fish_.size(); ++i) {
       const Fish& p = fish_[i];
-      if (p.away > 0 || !((predatorBits_ >> static_cast<unsigned>(p.sp)) & 1u)) continue;
+      if (p.away > 0 || !(((predatorBits_ >> static_cast<unsigned>(p.sp)) & 1u) || static_cast<int>(i) == b.raider)) continue;
       const Vec3 pm = mouth(p);
       const double d = Vec3{pm.x - b.center.x, pm.y - b.center.y, (pm.z - b.center.z) * (kDepthUnits * 0.45)}.len();
       minPredDist = std::min(minPredDist, d);
@@ -3746,13 +4864,13 @@ class World {
     } else if (!settling_) {
       b.raidTimer -= kStep;
       if (b.raidTimer <= 0) {
-        b.raidTimer = uni(9.0, 16.0);
+        b.raidTimer = uni(9.0, 16.0) * lerp(1.2, 0.8, zest());
         int best = -1;
         double bestScore = 1e18;
         for (size_t i = 0; i < fish_.size(); ++i) {
           const Fish& p = fish_[i];
           if (p.away > 0 || static_cast<int>(i) == rig_.taker) continue;
-          if (!((predatorBits_ >> static_cast<unsigned>(p.sp)) & 1u)) continue;
+          if (!is(p, kRaider) || static_cast<int>(i) == chase_.pred) continue;
           const double d = std::hypot(p.pos.x - b.center.x, p.pos.y - b.center.y);
           // Prefer a predator with enough run-up (200..1500 u) and slightly favour suzuki / seal when present.
           const std::string_view pKey = spec(p).key;
@@ -3813,7 +4931,7 @@ class World {
     for (size_t k = 0; k < fish_.size(); ++k) {
       const Fish& p = fish_[k];
       if (p.away > 0) continue;
-      const bool pred = ((predatorBits_ >> static_cast<unsigned>(p.sp)) & 1u) != 0;
+      const bool pred = ((predatorBits_ >> static_cast<unsigned>(p.sp)) & 1u) != 0 || static_cast<int>(k) == b.raider || static_cast<int>(k) == chase_.pred;
       const bool lungingFlat = spec(p).mode == kFlatfish && p.dart > 0.35;
       if (!pred && !lungingFlat) continue;
       const Vec3 pm = mouth(p), ph = heading(p);
@@ -3835,6 +4953,8 @@ class World {
         localSplit = std::max(localSplit, split);
       }
     }
+
+    if (const double burst = scatterFrom(f, D); burst > 0) localSplit = std::max(localSplit, burst);
 
     const double nearThreat = minMouthDist < 540.0 ? smooth(540.0, 150.0, minMouthDist) : 0.0;
     const double panic = clampd(std::max({localSplit, nearThreat * 0.88, b.threat * 0.72}), 0.0, 1.0);
@@ -3963,18 +5083,18 @@ class World {
       beatHz = 0.18;
       wantYaw = 0.55 + 0.22 * std::sin(t_ * 0.04 + f.id * 1.7);
     } else if (key == "crab") {
-      // Alternating 3-6s pauses and 1.2s sideways rock-creeping bursts at 18-26 u/s, facing obliquely toward viewer.
+      // Alternating 3.2-6.5s pauses and 1.1s sideways rock-creeping bursts at 18-26 u/s, facing obliquely toward viewer.
       f.gaitTimer -= kStep;
       if (f.gaitTimer <= 0) {
         f.gaitMoving = !f.gaitMoving;
         if (f.gaitMoving) {
-          f.gaitTimer = 1.2;
+          f.gaitTimer = 1.1;
           f.cruise = uni(18.0, 26.0);
           if (localX <= minLocal + 22) f.crawlDir = 1.0;
           else if (localX >= maxLocal - 22) f.crawlDir = -1.0;
           else if (uni(0, 1) < 0.35) f.crawlDir = -f.crawlDir;
         } else {
-          f.gaitTimer = uni(3.0, 6.0);
+          f.gaitTimer = uni(3.2, 6.5);
         }
       }
       if ((f.crawlDir < 0 && localX <= minLocal + 4) || (f.crawlDir > 0 && localX >= maxLocal - 4)) f.crawlDir = -f.crawlDir;
@@ -3984,12 +5104,17 @@ class World {
       const double oblique = 0.72 + 0.16 * std::sin(t_ * 0.23 + f.id);
       wantYaw = (f.id & 1) ? oblique : (kPi - oblique);
     } else if (key == "iseebi") {
-      // Slow cave-mouth patrol (8-15 u/s) along the base crevice, antenna sway at 0.45 Hz.
+      // Sits in its crevice for a while, then walks on along the base, antennae sweeping ahead.
+      f.gaitTimer -= kStep;
+      if (f.gaitTimer <= 0) {
+        f.gaitMoving = !f.gaitMoving;
+        f.gaitTimer = f.gaitMoving ? uni(1.6, 2.8) : uni(2.2, 4.8);
+        if (f.gaitMoving) f.cruise = uni(10.0, 16.0);
+      }
       if (localX <= minLocal + 8) f.crawlDir = 1.0;
       else if (localX >= maxLocal - 8) f.crawlDir = -1.0;
-      const double patrol = lerp(8.0, 15.0, 0.5 + 0.5 * std::sin(t_ * 0.34 + f.id * 2.1));
-      vxWant = f.crawlDir * patrol;
-      beatHz = 0.45;
+      vxWant = f.gaitMoving ? f.crawlDir * f.cruise : 0.0;
+      beatHz = f.gaitMoving ? 0.85 : 0.30;
       wantYaw = f.crawlDir > 0 ? 0.30 : (kPi - 0.30);
     } else {
       // cleaner_shrimp: perched on coral/night-rock ledges, 4-10 u/s short hops + 1.15 Hz cleaning sway.
@@ -4021,6 +5146,7 @@ class World {
     f.bend += (clampd(f.yawRate * 0.18, -0.25, 0.25) - f.bend) * ease(kStep, 0.25);
 
     f.vel.x += (vxWant - f.vel.x) * ease(kStep, key == "crab" ? 0.08 : 0.18);
+    if (vxWant == 0.0 && std::abs(f.vel.x) < 0.4) f.vel.x = 0;  // a rest is a rest
     localX = clampd(localX + f.vel.x * kStep, minLocal, maxLocal);
     const double nextWorldX = x0 + localX;
     const double yWant = crawlerLedgeY(f, sp, nextWorldX, localX);
@@ -4089,17 +5215,17 @@ class World {
     const int s = nth == 0 ? 1 : (nth % 2 == 1 ? 2 : 0);
     f.anchorScreen = s;
     const auto su = static_cast<size_t>(s);
-    f.pos.z = uni(sp.zLo, sp.zHi);
+    f.pos.z = uni(std::max(sp.zLo, 0.82), std::min(sp.zHi, 0.94));
     f.zHome = f.pos.z;
     f.pos.x = screenX_[su] + uni(0.20, 0.80) * kScreens[su].w;
-    f.pos.y = sandFloor(f, f.pos.x);
+    f.pos.y = perchAt(f, f.pos.x);
     f.vel = {};
     f.speed = 0;
     f.pitch = f.bend = 0;
     f.crawlDir = uni(0, 1) < 0.5 ? -1.0 : 1.0;
     f.yaw = f.crawlDir > 0 ? 0.0 : kPi;
     f.gaitMoving = false;
-    f.gaitTimer = uni(6.0, 13.0);
+    f.gaitTimer = uni(6.0, 14.0);
   }
 
   void swimFlatfish(size_t i) {
@@ -4133,7 +5259,7 @@ class World {
       }
     }
 
-    const double bed = sandFloor(f, f.pos.x);
+    const double bed = perchAt(f, f.pos.x);
 
     // Executing upward ambush lunge (first half surging up, second half planing back onto sand).
     if (f.dart > 0) {
@@ -4160,7 +5286,7 @@ class World {
       f.bend += (clampd(f.yawRate * 0.25, -0.7, 0.7) - f.bend) * ease(kStep, 0.12);
       f.pos.x = clampd(f.pos.x + f.vel.x * kStep, 90.0, kWorldW - 90.0);
       const double lo = band(f.pos.x).first;
-      f.pos.y = clampd(f.pos.y + f.vel.y * kStep, lo + 80.0, sandFloor(f, f.pos.x));
+      f.pos.y = clampd(f.pos.y + f.vel.y * kStep, lo + 80.0, perchAt(f, f.pos.x));
       // Snap up any pellet reached at the apex of the lunge.
       const Vec3 m = mouth(f);
       for (size_t k = 0; k < pellets_.size(); ++k) {
@@ -4171,7 +5297,7 @@ class World {
       }
       if (f.dart <= 0) {
         f.gaitMoving = false;
-        f.gaitTimer = uni(6.0, 13.0);
+        f.gaitTimer = uni(6.0, 14.0);
       }
       return;
     }
@@ -4184,7 +5310,7 @@ class World {
       if (std::abs(dx) < 280.0) {
         f.transit = false;
         f.gaitMoving = false;
-        f.gaitTimer = uni(6.0, 13.0);
+        f.gaitTimer = uni(6.0, 14.0);
       } else {
         f.crawlDir = dx >= 0 ? 1.0 : -1.0;
         f.gaitMoving = true;
@@ -4192,7 +5318,7 @@ class World {
       }
     }
 
-    // Alternate 6-13s motionless sand rest (idleBeat = 0.12 Hz) with low horizontal sand-skimming glides (28-48 u/s).
+    // Alternate 6-14s motionless sand rest (idleBeat = 0.12 Hz) with low horizontal sand-skimming glides (28-48 u/s).
     f.gaitTimer -= kStep;
     if (f.gaitTimer <= 0) {
       f.gaitMoving = !f.gaitMoving;
@@ -4202,9 +5328,9 @@ class World {
         if (f.pos.x < 260.0) f.crawlDir = 1.0;
         else if (f.pos.x > kWorldW - 260.0) f.crawlDir = -1.0;
         else if (uni(0, 1) < 0.45) f.crawlDir = -f.crawlDir;
-        f.zHome = uni(sp.zLo, sp.zHi);
+        f.zHome = uni(std::max(sp.zLo, 0.82), std::min(sp.zHi, 0.94));
       } else {
-        f.gaitTimer = uni(6.0, 13.0);
+        f.gaitTimer = uni(6.0, 14.0);
       }
     }
     if ((f.crawlDir < 0 && f.pos.x < 120.0) || (f.crawlDir > 0 && f.pos.x > kWorldW - 120.0)) f.crawlDir = -f.crawlDir;
@@ -4225,6 +5351,7 @@ class World {
     f.vel.x += (vxWant - f.vel.x) * ease(kStep, f.gaitMoving ? 0.28 : 0.18);
     f.vel.y += (vyWant - f.vel.y) * ease(kStep, 0.20);
     f.vel.z = 0;
+    if (!f.gaitMoving && std::abs(dy) < 0.5 && std::hypot(f.vel.x, f.vel.y) < 0.6) f.vel = {};
 
     const double wantPitch = f.gaitMoving ? clampd(std::atan2(-f.vel.y, std::abs(f.vel.x) + 45.0), -0.22, 0.14) : 0.0;
     f.pitch += (wantPitch - f.pitch) * ease(kStep, 0.22);
@@ -4235,7 +5362,7 @@ class World {
 
     f.pos.x = clampd(f.pos.x + f.vel.x * kStep, 85.0, kWorldW - 85.0);
     const double lo = band(f.pos.x).first;
-    f.pos.y = clampd(f.pos.y + f.vel.y * kStep, lo + 60.0, sandFloor(f, f.pos.x));
+    f.pos.y = clampd(f.pos.y + f.vel.y * kStep, lo + 60.0, perchAt(f, f.pos.x));
     const double zRate = f.gaitMoving ? 0.025 : 0.004;
     f.pos.z = clampd(f.pos.z + clampd((f.zHome - f.pos.z) * 0.22, -zRate, zRate) * kStep, sp.zLo, sp.zHi);
   }
@@ -4541,39 +5668,33 @@ class World {
   }
 
   // --- the planted tank ------------------------------------------------------------------------
+  // One fright, one ball: while it is round, and for a while after, nothing more can scare it.
   void inflate(Fish& f) {
-    if (f.puffAge >= 0 && f.puffAge < kPuffIn + kPuffHold) {  // still round: just stays so for longer
-      f.puffAge = std::min(f.puffAge, kPuffIn);
-      return;
-    }
+    if (f.puffAge >= 0.0 || f.puffCooldown > 0.0) return;
     f.puffFrom = f.puff;
-    f.puffAge = 0;
+    f.puffAge = 0.001;
+    f.puffCooldown = 25.0;
     moment(Moment::Kind::Puff, f.pos.x, f.pos.y);
   }
-  static constexpr double kPuffIn = 0.35, kPuffHold = 3.5, kPuffOut = 2.5;
+  static constexpr double kPuffIn = 0.35, kPuffHold = 2.8, kPuffOut = 2.2;
+  void breathe(Fish& f) {
+    if (f.puffAge < 0) return;
+    f.puffAge += kStep;
+    const double out = f.puffAge - kPuffIn - kPuffHold;
+    f.puff = out <= 0 ? lerp(f.puffFrom, 1.0, smooth(0, kPuffIn, f.puffAge)) : 1.0 - smooth(0, kPuffOut, out);
+    if (out >= kPuffOut) { f.puff = 0; f.puffAge = -1; }
+  }
 
-  // Advances harisenbon spiky inflation outside the raised tank, and auto-startles near large predators.
+  // Outside the planted tank they swim about slim. Only a strike right beside them frightens them; passing
+  // tankmates, however large, do not.
   void stepWildPuff() {
+    const bool strike = rig_.st == Rig::St::Strike, snap = chase_.pred >= 0 && chase_.lunge >= 0;
+    const Vec3 jaws = snap ? mouth(fish_[static_cast<size_t>(chase_.pred)]) : Vec3{};
     for (auto& f : fish_) {
       if (f.away > 0 || !puffable(f)) continue;
-      if (puffScareBits_ != 0) {
-        for (const auto& p : fish_) {
-          if (p.away > 0 || !((puffScareBits_ >> static_cast<unsigned>(p.sp)) & 1u)) continue;
-          const Vec3 pm = mouth(p);
-          const double dz = (p.pos.z - f.pos.z) * (kDepthUnits * 0.35);
-          const double dCenter = Vec3{p.pos.x - f.pos.x, p.pos.y - f.pos.y, dz}.len();
-          const double dMouth = Vec3{pm.x - f.pos.x, pm.y - f.pos.y, dz}.len();
-          if (std::min(dCenter, dMouth) < 155.0) {
-            inflate(f);
-            break;
-          }
-        }
-      }
-      if (f.puffAge < 0) continue;
-      f.puffAge += kStep;
-      const double out = f.puffAge - kPuffIn - kPuffHold;
-      f.puff = out <= 0 ? lerp(f.puffFrom, 1.0, smooth(0, kPuffIn, f.puffAge)) : 1.0 - smooth(0, kPuffOut, out);
-      if (out >= kPuffOut) { f.puff = 0; f.puffAge = -1; }
+      if ((strike && std::hypot(f.pos.x - rig_.x, f.pos.y - rig_.y) < 260) ||
+          (snap && std::hypot(f.pos.x - jaws.x, f.pos.y - jaws.y) < 260)) inflate(f);
+      breathe(f);
     }
   }
 
@@ -4585,11 +5706,7 @@ class World {
       f.vigor = lerp(0.55, 1.0, smooth(12, 34, tank_.fish[k].health));
       f.urge = 0;
       f.agility = 1;
-      if (f.puffAge < 0) continue;
-      f.puffAge += kStep;
-      const double out = f.puffAge - kPuffIn - kPuffHold;
-      f.puff = out <= 0 ? lerp(f.puffFrom, 1.0, smooth(0, kPuffIn, f.puffAge)) : 1.0 - smooth(0, kPuffOut, out);
-      if (out >= kPuffOut) { f.puff = 0; f.puffAge = -1; }
+      breathe(f);
     }
     if (frenzy_ > 0 && (frenzyTick_ -= kStep) <= 0) {
       frenzyTick_ = uni(0.10, 0.22);
@@ -4661,9 +5778,8 @@ class World {
   void play(size_t i, Vec3& D) {
     if (curious_ <= 0) return;
     const Fish& f = fish_[i];
-    const bool playful = (habitat_->abyss && f.sp == kDolphin) ||
-                         (primeval() && f.sp == kIchthyosaurus) ||
-                         std::string_view(spec(f).key) == "seal";
+    const std::string_view key = spec(f).key;
+    const bool playful = key == "dolphin" || key == "seal" || key == "beluga" || (primeval() && f.sp == kIchthyosaurus);
     if (!playful) return;
     const double own = f.id * 1.047;
     const Vec3 to{curio_.x + 210 * std::cos(t_ * 1.1 + own) - f.pos.x, curio_.y + 120 * std::sin(t_ * 1.1 + own) - f.pos.y, 0};
@@ -4681,6 +5797,7 @@ class World {
     Fish& f = fish_[i];
     const auto& sp = spec(f);
     if (sp.habit == Habit::BaitBall) { guideBaitBall(i); return; }
+    if (chase_.pred == static_cast<int>(i)) { runDown(i); return; }
     Vec3 D = steer_[i] + heading(f) * 0.55;
 
     // Periodic bait-ball raid: one suzuki or hiramasa cleaves right through baitBall_.center at cruise * 1.85.
@@ -4780,7 +5897,15 @@ class World {
     D.z = D.z * 0.55 + clampd((zWant - z) * 4.0, -0.9, 0.9);
     if (giant(f)) D.z *= 0.45;  // giants change depth slowly and keep showing their flanks
 
+    // White water over the rocks: some of them come up to its edge to pick at what it washes loose.
+    if (white_ > 0.35 && toTheFoam(f)) {
+      const double foam = lo + 70 + 210 * std::fmod(f.id * 0.61803398875, 1.0), keen = smooth(0.30, 0.50, white_);
+      D.y = D.y * (1.0 - 0.8 * keen) + clampd((foam - f.pos.y) / 110.0, -1, 1) * 3.4 * keen;
+      hunting_[i] = std::max(hunting_[i], 0.45 * keen);
+    }
+
     hunt(i, D);
+    if (const double burst = scatterFrom(f, D); burst > 0) hunting_[i] = std::max(hunting_[i], burst);
     if (raising()) indulge(i, D);
     else {
       play(i, D);
@@ -4790,7 +5915,7 @@ class World {
     if (mermaid_.present && !settling_) escort(f, sp, D);
 
     // Nobody lingers near a big fish that is about to strike or fighting for its life.
-    if (rig_.active() && rig_.taker >= 0 && rig_.st != Rig::St::BrokeOff && (rig_.st != Rig::St::Dropping || rig_.age > 1.1)) {
+    if (rig_.active() && rig_.taker >= 0 && !rig_.freed() && (rig_.st != Rig::St::Dropping || rig_.age > 1.1)) {
       const Fish& k = fish_[static_cast<size_t>(rig_.taker)];
       // Keep clear of it and of the spot it is staring at. A rising trout frightens nobody.
       const bool trout = rig_.lure == Lure::DryFly;
@@ -4899,7 +6024,8 @@ class World {
     const double flat = std::hypot(D.x, D.z);
     const double want = flat > 1e-6 ? std::atan2(D.z, D.x) : f.yaw;
     const double diff = wrapPi(want - f.yaw);
-    double maxTurn = sp.turnMax * (1.0 + 0.55 * hunt) * f.agility;
+    const double brisk = zest();
+    double maxTurn = sp.turnMax * (1.0 + 0.55 * hunt) * f.agility * lerp(0.93, 1.07, brisk);
     if (giant(f)) maxTurn *= 1.0 + 1.3 * std::pow(std::sin(f.yaw), 2.0);  // whips round once it has begun to turn
     if (std::abs(diff) > 2.0 && f.turnLatch == 0) {
       // Swing toward whichever side has open water; schools share one side.
@@ -4920,7 +6046,7 @@ class World {
 
     // --- propulsion: burst-and-coast against quadratic drag ---
     const double turning = std::abs(f.yawRate) / sp.turnMax;
-    double vWant = f.cruise * lerp(1.0, sp.sprint, clampd(hunt, 0, 1)) * (1.0 - 0.26 * std::min(1.0, turning));
+    double vWant = f.cruise * lerp(0.90, 1.10, brisk) * lerp(1.0, sp.sprint, clampd(hunt, 0, 1)) * (1.0 - 0.26 * std::min(1.0, turning));
     if (hunt > 0.5) vWant *= lerp(0.55, 1.0, clampd(std::cos(diff) * 0.5 + 0.5, 0, 1));
     if (sp.habit == Habit::Lair || sp.habit == Habit::Bottom) vWant *= lerp(0.30, 1.0, smooth(50, 420, f.goalDist));  // hover
     if (sp.mode == kCephalopod) vWant *= 0.62 + 0.95 * std::pow(std::max(0.0, std::sin(f.phase)), 2.0);               // jet, glide
@@ -4982,7 +6108,9 @@ class World {
     const double half = f.size * sp.height * 0.5;
     // Soft walls: only the part of the motion that leads further out is damped.
     if (f.pos.y < lo + half * 0.3 && f.vel.y < 60) f.vel.y += (lo + half * 0.3 - f.pos.y) * 1.2;
-    const double low = std::min(hi - half * 0.2, lowest(f, f.pos.x));
+    // A fish that is after a bait on the bottom follows it down there.
+    const bool dives = rig_.taker == static_cast<int>(i) && reachesDown();
+    const double low = dives ? lowest(f, f.pos.x) + 10 : std::min(hi - half * 0.2, lowest(f, f.pos.x));
     if (f.pos.y > low && f.vel.y > -60) f.vel.y -= (f.pos.y - low) * 1.6;
     if (sp.lane) {  // surface hunters stay under the surface, also while they change monitors
       const double from = lerp(lo, hi, sp.fracLo), to = lerp(lo, hi, sp.fracHi);
@@ -5025,7 +6153,13 @@ class World {
   BaitBall baitBall_;
   int baitSp_ = -1;
   uint32_t predatorBits_ = 0;
-  uint32_t puffScareBits_ = 0;
+  std::vector<uint8_t> traits_;  // per species of the habitat: Trait
+  Chase chase_;
+  Lure lure_ = kHabitats[0].lure;  // on the angler's line, or on the player's
+  double tidePhase_ = 0.16;  // 0 low water .. 0.5 high water .. 1
+  double act_ = 1, white_ = 0;  // this step's Tide::act and Tide::sarashi
+  double surgeTimer_ = 5, surgeAge_ = 99, surgePeak_ = 0;  // the next set of waves, and the last one
+  int surges_ = 0;
   Tank tank_;
   bool saveDue_ = false;
   double saveTimer_ = 15;
@@ -5116,11 +6250,13 @@ Payload sse(std::string_view event, std::string_view data) {
 std::string momentJson(const Moment& m, std::string_view kind) {
   std::string o = "{";
   if (!kind.empty()) { o += "\"kind\":\""; o += kind; o += "\","; }
-  if (m.kind == Moment::Kind::FlyTake || m.kind == Moment::Kind::Prey) { o += "\"big\":"; o += m.big ? "true" : "false"; o += ','; }
+  using K = Moment::Kind;
+  if (m.kind == K::FlyTake || m.kind == K::Prey || m.kind == K::DragRun || m.kind == K::Predation) { o += "\"big\":"; o += m.big ? "true" : "false"; o += ','; }
   o += "\"wx\":"; putNum(o, m.x, 1);
   o += ",\"wy\":"; putNum(o, m.y, 1);
   if (m.kind == Moment::Kind::Ripple && m.big) o += ",\"power\":2.4";  // a shock wave
   o += ",\"t\":"; putNum(o, m.t, 3);
+  if (m.kind == K::FeedingShow) o += ",\"big\":true";
   o += '}';
   return o;
 }
@@ -5143,6 +6279,11 @@ bool publishMoments(Hub& hub) {
       case Moment::Kind::WaterChange: hub.outbox.push_back({sse("tank", momentJson(m, "water_change")), false}); break;
       case Moment::Kind::Prey: hub.outbox.push_back({sse("fishing", momentJson(m, "mosasaurus_prey")), false}); break;
       case Moment::Kind::Breach: hub.outbox.push_back({sse("fishing", momentJson(m, "mosasaurus_strike")), false}); break;
+      case Moment::Kind::BaitPanic: hub.outbox.push_back({sse("fishing", momentJson(m, "bait_panic")), false}); break;
+      case Moment::Kind::HookOut: hub.outbox.push_back({sse("fishing", momentJson(m, "hook_out")), false}); break;
+      case Moment::Kind::DragRun: hub.outbox.push_back({sse("fishing", momentJson(m, "drag_run")), false}); break;
+      case Moment::Kind::Predation: hub.outbox.push_back({sse("fishing", momentJson(m, "predation")), false}); break;
+      case Moment::Kind::FeedingShow: hub.outbox.push_back({sse("tank", momentJson(m, "feeding_show")), false}); break;
       case Moment::Kind::BaitRaid: hub.outbox.push_back({sse("tank", momentJson(m, "bait_raid")), false}); break;
     }
   }
@@ -5371,8 +6512,8 @@ class Server {
       std::lock_guard lock(hub_.mtx);
       World& w = hub_.world;
       bool changed = false, care = false, played = false;
-      const auto ripple = [&] {
-        w.poke(px, py);
+      const auto ripple = [&](bool fright = true) {
+        w.poke(px, py, fright);
         std::string r = "{\"t\":";
         putNum(r, w.time(), 3);
         r += ",\"wx\":"; putNum(r, px, 1);
@@ -5384,14 +6525,14 @@ class Server {
         error = "x and y must be numbers";
       } else if (act == "feed") {
         w.feed(px, py);
-        ripple();
+        ripple(false);  // food frightens nobody
       } else if (act == "ripple") {
         ripple();
       } else if (act == "feed_type") {
         const auto it = std::find(kFoods.begin(), kFoods.end(), req->text("food"));
         if (it != kFoods.end()) {
           w.serve(static_cast<Food>(it - kFoods.begin()), px, py);
-          if (w.raising()) ripple();
+          if (w.raising()) ripple(false);
           care = true;
         } else error = "food must be pellet, krill, live_fish or squid";
       } else if (act == "water_change") {
@@ -5433,12 +6574,27 @@ class Server {
           publishMoments(hub_);
           changed = act == "game_mode";
         }
-      } else if (act == "cast_fly" || act == "drop_squid") {  // two names for one rod
-        if (w.cast()) publishMoments(hub_);
-        else {
-          status = "409 Conflict";
-          error = w.gameOn() ? "a player holds the rod" : w.hasAngler() ? "a rig is already in the water" : "nobody fishes in this habitat";
-        }
+      } else if (act == "feeding_show") {
+        w.feedingShow();
+        publishMoments(hub_);
+        care = w.raising();
+      } else if (act == "cast_lure" || act == "cast_fly" || act == "drop_squid") {  // three names for one rod
+        const std::string_view why = w.cast();
+        if (why.empty()) publishMoments(hub_);
+        else { status = "409 Conflict"; error = why; }
+      } else if (act == "set_lure") {
+        const Json* name = req->get("lure");
+        if (name && name->type == Json::T::Str && w.setLure(name->str)) changed = true;
+        else error = "this habitat is not fished with that lure";
+      } else if (act == "cycle_lure") {
+        if (w.cycleLure()) changed = true;
+        else { status = "409 Conflict"; error = "nobody fishes in this habitat"; }
+      } else if (act == "set_tide") {
+        if (w.setTide(req->text("tide"))) changed = true;
+        else error = "tide must be rising_fast, high_slack, falling_fast or low_slack";
+      } else if (act == "cycle_tide") {
+        w.cycleTide();
+        changed = true;
       } else if (act == "mosasaurus_hunt") {
         if (w.ambush()) publishMoments(hub_);
         else {
@@ -5466,6 +6622,10 @@ class Server {
         reply += w.sound();
         reply += "\",\"mermaid\":";
         reply += w.mermaid() ? "true" : "false";
+        reply += ",\"lure\":\"";
+        reply += w.lure();
+        reply += "\",\"tide\":";
+        w.putTide(reply);
         reply += ",\"rig\":\"";
         reply += w.rigState();
         reply += '"';

@@ -24,6 +24,7 @@
   const canvas = $("reef"), dock = $("dock"), syncDot = $("sync-dot");
   const btnOrder = $("btn-order"), btnFeed = $("btn-feed"), btnAudio = $("btn-audio");
   const btnPin = $("btn-pin"), btnQuit = $("btn-quit"), btnCast = $("btn-cast"), btnHunt = $("btn-hunt"), btnMermaid = $("btn-mermaid");
+  const btnShow = $("btn-show"), btnGuide = $("btn-guide"), tidePill = $("tide-pill");
   const volume = $("volume"), caption = $("caption");
 
   const HOME = "genryu";
@@ -32,10 +33,10 @@
     document.body.classList.toggle("world-3d", is3d);
     if (is3d) return;
     const url = window.ReefRenderer.still(habitat, SCREEN);
-    if ($("tank-bg").getAttribute("src") !== url) $("tank-bg").src = url;
+    if (url && $("tank-bg").getAttribute("src") !== url) $("tank-bg").src = url;
   };
   showStill(HOME);
-  $("screen-badge").textContent = `艦隊大水槽 · ${SCREEN}`;
+  $("screen-badge").title = `この画面: ${SCREEN}`;
 
   // 3-Mac spatial surround: ON by default across all Macs unless ?mute=1 is passed.
   const audioOn = params.get("mute") !== "1";
@@ -51,6 +52,145 @@
   } catch (err) {
     console.error(err);
   }
+
+  // ------------------------------------------------------------------ what the guide tells
+  // Every world: name, what makes the place what it is, whether tides run there (sea) and whether people built it (tank).
+  const WORLDS = {
+    genryu: { title: "源流", note: "ブナの森が雨をため、夏でも15°C前後の水を渓に落とします。白泡の下や大岩の陰が、流れてくる虫を待つイワナとヤマメの定位置です。" },
+    kushiro: { title: "釧路", note: "日本最大の湿原をゆっくり蛇行する川です。泥炭の色を帯びた湧水にバイカモが揺れ、国内最大の淡水魚イトウが小魚を追います。" },
+    mangrove: { title: "紅樹林", sea: true, note: "西表島の河口です。潮が満ちるとマングローブの支柱根が水に沈み、稚魚のゆりかごと、それを狙う大型魚の狩り場を兼ねます。" },
+    amazon: { title: "熱帯", note: "水温、pH、濾過を世話しながら育てる水草水槽です。餌と水質しだいで、アロワナもピラルクも一匹ずつ大きくなります。" },
+    iso: { title: "荒磯", sea: true, note: "黒潮に洗われる岩礁です。波が砕ける浅場にはメジナやイシダイ、オーバーハングの奥には大きなクエが潜みます。" },
+    okiai: { title: "沖磯", sea: true, note: "外洋に突き出た離れ岩です。切り立つ岩に潮が当たると白いサラシが広がり、その下へブリやカンパチが回遊してきます。" },
+    kelp: { title: "昆布森", sea: true, note: "一日に30cm以上伸びるジャイアントケルプの林です。ガス袋で葉を水面へ持ち上げ、根元から樹冠までを生きものが使い分けます。" },
+    reef: { title: "珊瑚", sea: true, note: "造礁サンゴが積み上げた浅い海です。サンゴは体内の藻類の光合成に頼るため、澄んで明るい水でだけ育ちます。" },
+    ocean: { title: "巨鯨", sea: true, note: "陸から遠い外洋の表層です。地球最大の動物シロナガスクジラが、小さなオキアミを一口で数トンの海水ごと飲み込みます。" },
+    night: { title: "夜の海", sea: true, note: "日が沈むと、深みの生きものが餌を求めて浮いてきます。ホタルイカとクラゲの青い光は、敵の目をくらます合図にもなります。" },
+    arctic: { title: "北極海", sea: true, note: "流氷の裏に藻が育ち、それを食べる小さな甲殻類、魚、クジラへ命がつながります。白いベルーガは氷の割れ目を音で探します。" },
+    antarctic: { title: "南氷洋", sea: true, note: "水温は氷点下1.8°Cにもなります。皇帝ペンギンは羽毛にためた細かな泡を放ち、体を包む水の抵抗を減らして一気に浮上します。" },
+    trench: { title: "熱水", note: "深海1500mの海底から300°Cを超える熱水が噴き出します。光は届かず、硫化水素を使う細菌が食物連鎖の土台です。" },
+    cretaceous: { title: "白亜紀", sea: true, note: "約7000万年前の暖かな海です。モササウルスとクビナガリュウが泳ぎ、アンモナイトが殻の浮力を調節して漂っていました。" },
+    churaumi: { title: "美ら海", tank: true, note: "沖縄美ら海水族館の大水槽「黒潮の海」です。水量7500㎥を、高さ8.2m、幅22.5m、厚さ60cmのアクリルパネル越しに望みます。" },
+    hakkeijima: { title: "八景島", tank: true, note: "横浜・八景島シーパラダイスの大水槽です。数万尾のイワシが一つの体のように向きを変え、近づくエイやサメをかわします。" },
+    kasai: { title: "葛西", tank: true, note: "谷口吉生が設計した葛西臨海水族園です。ガラスドームの下、2200トンのドーナツ形水槽をクロマグロが止まらずに泳ぎ続けます。" },
+    kaiyukan: { title: "海遊館", tank: true, note: "大阪港の海遊館は、深さ9m、水量5400トンの太平洋水槽を建物の中心に置きます。来館者は最上階から、らせん状に海を潜ります。" },
+    georgia: { title: "ジョージア", tank: true, note: "アトランタのジョージア水族館です。約2万4000トンの外洋水槽にジンベエザメとマンタが泳ぎ、水中トンネルと大窓から見上げます。" },
+    atlantis: { title: "アトランティス", tank: true, note: "ドバイのホテル、アトランティス・ザ・パームの巨大ラグーンです。約1万1000トンの水の中に、海へ沈んだ都の遺跡が再現されています。" },
+  };
+
+  // Every animal: full length in cm of a young one and of a big one, and a word from the angler or the keeper.
+  const BOOK = {
+    manta: [150, 450, "体の横幅の値です。掃除魚の待つ岩に決まって立ち寄ります。"],
+    sea_turtle: [35, 110, "甲羅の長さです。眠る時は岩の下に体を差し込みます。"],
+    blue_tang: [5, 30, "驚くとサンゴの枝の間で横になって隠れます。"],
+    clownfish: [3, 11, "群れで一番大きい個体が雌です。"],
+    moorish_idol: [8, 23, "細い口で岩の隙間のカイメンをつまみます。"],
+    emperor_angel: [6, 40, "幼魚は渦巻き模様で、成長すると横縞に変わります。"],
+    silver_jack: [15, 85, "日中は渦を巻く群れ、日暮れから狩りに出ます。"],
+    kue: [25, 130, "掛かったら最初の10秒で岩穴から引き離します。"],
+    ishidai: [8, 80, "硬い歯でウニも貝も砕きます。餌をのみ込むまで待って合わせます。"],
+    ishigakidai: [8, 85, "若いうちは石垣模様、老成した雄は口のまわりが白くなります。"],
+    gure: [10, 60, "コマセと付け餌の流れをそろえると食います。"],
+    hiramasa: [40, 180, "青物で最も強く走ります。根に向かう前に止めます。"],
+    kasago: [8, 32, "岩の隙間へ真下に落とすのが近道です。"],
+    aoriika: [10, 50, "胴の長さです。沈む餌を抱くので、糸のふけを見ます。"],
+    iwana: [10, 60, "人影に敏感です。下流から低い姿勢で近づきます。"],
+    yamame: [8, 35, "餌を見切るのが早い魚です。流れに自然に乗せます。"],
+    rainbow_trout: [15, 80, "掛かると跳びます。竿を寝かせてこらえます。"],
+    amemasu: [15, 80, "海へ下るイワナです。流れの緩い深みに群れます。"],
+    itou: [30, 150, "国内最大の淡水魚です。釣ったら水中で針を外して放します。"],
+    kajika: [4, 17, "雄が石の裏の卵を守ります。水のきれいさの目安です。"],
+    arowana: [15, 90, "水面から跳ぶので、水槽には重いふたが要ります。"],
+    pirarucu: [30, 300, "空気を吸いに10分から20分おきに浮いてきます。"],
+    piranha: [6, 33, "臆病な魚です。空腹と狭さが群れを荒くします。"],
+    barramundi: [20, 150, "暗い所で目が赤く光ります。支柱根の際に付きます。"],
+    puffer: [4, 17, "歯が伸び続けるので、殻つきの貝を与えます。"],
+    blue_whale: [700, 3000, "地球の歴史で最も大きい動物です。"],
+    orca: [240, 900, "家族ごとに鳴き声の方言があります。"],
+    dolphin: [110, 380, "脳を半分ずつ休ませながら泳ぎます。"],
+    mosasaurus: [300, 1300, "水面の獲物を真下から襲います。"],
+    elasmosaurus: [300, 1200, "首の骨は70個を超えます。"],
+    archelon: [100, 450, "史上最大のウミガメです。"],
+    kronosaurus: [300, 1050, "頭だけで2mを超えます。"],
+    ichthyosaurus: [80, 330, "卵ではなく子を産みました。"],
+    ammonite: [5, 200, "殻の直径です。部屋の液体を抜いて浮きます。"],
+    xiphactinus: [100, 600, "2mの魚を丸のみにした化石が見つかっています。"],
+    mermaid: [160, 220, "静かに待つと、向こうから近づいてきます。"],
+    sardine: [5, 25, "群れの動きで、近づく大型魚に先に気づけます。"],
+    hotaruika: [3, 7, "胴の長さです。春の富山湾では岸まで寄せてきます。"],
+    crystal_jelly: [3, 20, "かさの直径です。緑色蛍光タンパク質が見つかったクラゲです。"],
+    comb_jelly: [2, 15, "虹色は発光ではなく、並んだ毛が光を分ける色です。"],
+    anglerfish: [4, 60, "光る竿を持つのは雌だけです。"],
+    suzuki: [15, 100, "成長で名前が変わる出世魚です。濁りと流れの境目を狙います。"],
+    chinu: [10, 60, "若いうちは雄、大きくなると多くが雌に変わります。"],
+    bora: [10, 80, "水面を跳ねる群れの下に、大物がいることがあります。"],
+    bera: [6, 25, "夜は砂に潜って眠ります。"],
+    kisu: [8, 30, "砂底をゆっくり引いて誘います。"],
+    hirame: [15, 100, "アジをくわえてものみ込むまで長くかかります。40数えて合わせます。"],
+    karei: [10, 50, "砂に潜って目だけを出します。"],
+    iseebi: [8, 35, "昼は岩の奥、夜に歩き出します。"],
+    cleaner_shrimp: [3, 6, "魚の口の中まで入って掃除します。"],
+    crab: [4, 20, "甲羅の横幅です。潮が引くと穴から出て餌を探します。"],
+    starfish: [5, 20, "腕を失ってもまた生えてきます。"],
+    whale_shark: [400, 1200, "体の模様は指紋のように一匹ずつ違います。"],
+    narwhal: [150, 480, "長い牙は左の前歯です。牙の長さは含みません。"],
+    polar_bear: [80, 250, "アザラシの息継ぎ穴の前で何時間も待ちます。"],
+    seal: [80, 180, "ひげで、泳ぎ去った魚の跡をたどります。"],
+    hammerhead: [50, 400, "広い頭で、砂に隠れた魚の電気を感じ取ります。"],
+    nekozame: [20, 120, "奥歯でサザエの殻を割ります。"],
+    sawshark: [35, 150, "のこぎりで砂を払い、ひげで獲物を探します。"],
+    harisenbon: [8, 40, "とげは実際には350本ほどです。"],
+    utsubo: [25, 90, "のどの奥にも、もう一組のあごがあります。"],
+    anago: [20, 100, "雨の後の夜、河口の砂底でよく動きます。"],
+    unagi: [20, 110, "海で生まれ、川で育ち、海へ帰って産卵します。"],
+    minokasago: [8, 30, "背びれのとげに強い毒があります。"],
+    benizake: [30, 75, "産卵期に体が真っ赤に、頭が緑色に変わります。"],
+    sakuramasu: [25, 70, "海で育ったヤマメです。桜の咲く頃に川を上ります。"],
+    sake: [30, 95, "生まれた川のにおいを覚えて帰ります。"],
+    brown_trout: [15, 90, "倒木の陰から離れません。日暮れが好機です。"],
+    kawamasu: [10, 50, "背の虫食い模様と、白く縁取られたひれが目印です。"],
+    bluefin_tuna: [40, 290, "泳ぎを止めると息ができず、眠る間も泳ぎます。"],
+    buri: [20, 110, "ワカシ、イナダ、ワラサ、ブリと名が変わります。底から速くしゃくります。"],
+    kanpachi: [20, 170, "目を通る帯が漢字の八に見えます。根に入る前に浮かせます。"],
+    aji: [8, 40, "口が薄く切れやすい魚です。抜き上げずにすくいます。"],
+    emperor_penguin: [80, 125, "身長です。500mより深く潜り、20分以上息を止めます。"],
+    beluga: [150, 480, "生まれた時は灰色で、7年ほどかけて白くなります。"],
+    mola: [40, 300, "水面で横になって体を温め、また冷たい深みへ潜ります。"],
+    eagle_ray: [40, 230, "体の横幅です。砂を掘って貝を探します。"],
+    haze: [3, 10, "テッポウエビの巣穴に同居し、敵が来ると尾で知らせます。"],
+    humpback: [400, 1500, "胸びれは体の3分の1の長さです。泡の輪で獲物を囲みます。"],
+    napoleon: [20, 200, "成長した雄の額は大きく張り出します。"],
+  };
+  // The same body under another name in another water.
+  const LOCAL = {
+    "オオウナギ": [30, 180, "皮膚にまだら模様があります。川の深い淵にすみます。"],
+    "汽水イワシ稚魚群": [2, 8, "根の間に群れて身を守ります。"],
+    "オキナワフグ": [5, 15, "汽水域に入り、泥底のカニや貝を食べます。"],
+    "ノコギリガザミ（マングローブ蟹）": [8, 24, "甲羅の横幅です。はさみは貝殻を割るほど強力です。"],
+    "ユノハナガニ（熱水蟹）": [2, 6, "甲羅の横幅です。目は退化し、熱水のまわりだけにすみます。"],
+    "テナガエビ": [4, 10, "雄のはさみは体より長くなります。"],
+    "熱水噴出孔エビ": [2, 6, "細菌を体で育て、それを食べます。"],
+    "ゴライアスグルーパー（クエ類）": [60, 250, "体重300kgを超えることもある、世界最大級のハタです。"],
+    "深海ヒトデ": [4, 20, "沈んでくる有機物や貝を食べます。"],
+    "シンカイアナゴ": [20, 60, "においを頼りに、落ちてきた死骸へ集まります。"],
+    "深海オウムガイ類": [5, 25, "殻の直径です。殻の中の部屋で浮き沈みを調節します。"],
+    "深海発光イカ": [4, 30, "胴の長さです。光る器官で仲間と合図を交わします。"],
+    "シンカイクシクラゲ": [3, 20, "赤い体は、青い光しか届かない深海では黒く見えます。"],
+    "ウェッデルアザラシ": [120, 330, "前歯で氷を削り、息継ぎの穴を開けたままにします。"],
+    "南極の小魚群": [3, 20, "血液の中の不凍たんぱく質で凍らずに過ごします。"],
+    "北極イワシ群": [4, 25, "氷の縁に集まり、アザラシやクジラを支えます。"],
+  };
+
+  // How each hold of the hook reads. tone: how much it can be trusted.
+  const HOOKS = {
+    kannuki: { label: "カンヌキ貫通", tone: "var(--good)" },
+    upper_jaw: { label: "上顎ガッチリ", tone: "var(--aqua)" },
+    swallow: { label: "丸呑み・歯切れ注意", tone: "var(--warn)" },
+    lip_tip: { label: "口先皮一枚", tone: "var(--bad)" },
+    lower_jaw: { label: "下顎薄皮", tone: "var(--warn)" },
+    foul_dorsal: { label: "背スレ掛かり", tone: "var(--warn)" },
+    foul_tail: { label: "尾スレ掛かり", tone: "var(--bad)" },
+  };
 
   // ------------------------------------------------------------------ shared clock
   // The smallest (local - server) offset seen recently belongs to the least delayed frame.
@@ -74,6 +214,9 @@
       return now - this.offset - DELAY;
     },
   };
+
+  // What the close-up camera looks at: watch = species picked in the guide, id = the one it follows, until = when it closes by itself.
+  const closeUp = { watch: null, id: null, lost: 0, until: 0, st: "", hook: "", fish: 0, shot: null, x: null, y: null, on: null };
 
   // ------------------------------------------------------------------ state from the server
   let meta = null;
@@ -103,6 +246,8 @@
       motion.clear();
       ripples.length = moments.length = 0;
       hideCaption();
+      closeUp.watch = null;
+      closeUp.until = 0;
     }
     const first = meta === null;
     const leaving = [...info.values()].find(c => c.sp === "mermaid");      // sent away, she still fades for a moment
@@ -133,38 +278,72 @@
 
     const mark = (attr, value) => document.querySelectorAll(`[data-${attr}]`).forEach(el => {
       const on = el.dataset[attr] === value;
-      el.classList.toggle("active", on);
       el.setAttribute("aria-pressed", String(on));
     });
     mark("light", meta.lighting);
     mark("habitat", meta.habitat);
     mark("sound", meta.sound);
-    btnFeed.textContent = meta.flow ? "虫流し" : meta.habitat === "amazon" ? "餌やり" : "撒き餌";
-    btnCast.textContent = meta.lure === "aoriika" ? "イカ投入" : "フライ投入";
+    mark("lure", meta.lure || "");
+    // Only what this server and this water know can be chosen.
+    const lures = Array.isArray(meta.lures) ? meta.lures.map(l => typeof l === "string" ? l : l.key) : null;
+    document.querySelectorAll("[data-lure]").forEach(el => { el.disabled = !lures?.includes(el.dataset.lure); });
+    const world = WORLDS[meta.habitat] || {};
+    put($("world-title"), world.title || "");
+    showTide(meta.tide);
+
+    // One thing to do stands out in every world.
+    const doing = world.tank ? btnShow : meta.habitat === "cretaceous" ? btnHunt : meta.habitat !== "amazon" && meta.lure ? btnCast : btnFeed;
+    for (const b of [btnShow, btnHunt, btnCast, btnFeed]) b.hidden = b !== doing;
+    btnCast.textContent = CAST_LABELS[meta.lure] || "仕掛け投入";
     btnCast.title = CAST_TITLES[meta.lure] || "この海では釣りをしません";
-    btnCast.hidden = !meta.lure;     // hide cast button on non-angled habitats
-    btnHunt.hidden = meta.habitat !== "cretaceous";
     showCast();
-    btnMermaid.classList.toggle("active", !!meta.mermaid);
     btnMermaid.setAttribute("aria-pressed", String(!!meta.mermaid));
     btnMermaid.hidden = meta.mermaid === undefined;      // a server that does not know her yet
     btnOrder.title = `3台の左右の並び順を切り替えます（いま: ${meta.order.join(" → ")}）`;
-    $("engine-badge").textContent = `${meta.engine} · ${meta.sim_hz}Hz`;
-    $("engine-badge").title = `${Object.values(meta.species_names).join("・")}（${meta.species_count}種 ${meta.creature_count}匹）`;
+    document.querySelector("[data-show]").disabled = !world.tank;
+    put($("show-note"), world.tank ? "魚たちが一斉に水面へ集まります。" : "水族館を選ぶと始められます。");
+    showGuide();
   }
 
+  const CAST_LABELS = { live_aji: "活きアジ投入", fukase: "ウキ投入", metal_jig: "ジグ投入" };
   const CAST_TITLES = {
     dry_fly: "ドライフライを流してライズを誘う (I)",
     streamer_fly: "ストリーマーを引いてイトウを誘う (I)",
     aoriika: "生きたイカを沈めてクエを誘う (I)",
+    live_aji: "鼻掛けの活きアジを泳がせる (I)",
+    fukase: "円錐ウキでオキアミを流す (I)",
+    metal_jig: "メタルジグを沈めてしゃくる (I)",
+    ishidai_rig: "ガンガゼを底に置いてイシダイを待つ (I)",
   };
   // The angler has one rod: the button rests while a line is in the water and on the coral reef.
   function showCast() {
-    const off = !meta?.lure || !!snapshots[snapshots.length - 1]?.rig;
+    const now = snapshots[snapshots.length - 1];
+    const off = !meta?.lure || !!now?.rig;
     if (btnCast.disabled !== off) btnCast.disabled = off;
-    const busy = !!snapshots[snapshots.length - 1]?.hunt;
+    const busy = !!now?.hunt;
     if (btnHunt.disabled !== busy) btnHunt.disabled = busy;
   }
+
+  // The tide: how high the water stands and which way it runs. Rivers and tanks have none.
+  let tideKey = null;
+  function showTide(tide) {
+    const on = !!tide && !!WORLDS[meta.habitat]?.sea, lv = on ? Number(tide.lv) || 0 : 0;
+    const level = Math.min(1, Math.max(0, lv < 0 ? (lv + 1) / 2 : lv));
+    const key = on ? `${tide.st}|${tide.label}|${level.toFixed(2)}` : "off";
+    if (key === tideKey) return;
+    tideKey = key;
+    tidePill.hidden = !on;
+    document.querySelectorAll("[data-tide]").forEach(b => {
+      b.disabled = !on;
+      b.setAttribute("aria-pressed", String(on && b.dataset.tide === tide.st));
+    });
+    if (!on) return;
+    put(tidePill.querySelector("span"), tide.label || TIDES[tide.st] || "");
+    tidePill.style.setProperty("--lv", level.toFixed(2));
+    const act = Number(tide.act);
+    tidePill.title = `潮位 ${Math.round(level * 100)}%${Number.isFinite(act) ? `、魚の活性は${act >= 1.15 ? "高め" : act >= 0.8 ? "普通" : "低め"}` : ""}。押すと潮を選べます`;
+  }
+  const TIDES = { rising_fast: "上げ潮", high_slack: "満潮", falling_fast: "下げ潮", low_slack: "干潮" };
 
   function applyFrame(frame) {
     const last = snapshots[snapshots.length - 1];
@@ -178,9 +357,11 @@
       tank: frame.raising?.tank || null,
       hunt: frame.hunt || null,
       game: frame.game || null,
+      tide: frame.tide || null,
     });
     if (snapshots.length > 45) snapshots.shift();
     if (frame.raising) showCare(frame.raising);
+    if (frame.tide && meta) showTide(frame.tide);
     showCast();
     if (IOS) report(frame.game || null);
   }
@@ -253,6 +434,12 @@
     else if (ev.kind === "struggle") audio.triggerFightStruggle(wx);
     else if (ev.kind === "mosasaurus_strike") audio.triggerMosasaurusStrike(wx);
     else if (ev.kind === "mosasaurus_prey" && ev.big) audio.triggerRigSplash(wx);
+    else if (ev.kind === "bait_panic") audio.triggerBaitPanic(wx);
+    else if (ev.kind === "predation") audio.triggerSuctionStrike(!!ev.big, wx);
+    else if (ev.kind === "drag_run") audio.triggerDragScream(wx);
+    else if (ev.kind === "hook_out") audio.triggerHookSlip(wx);
+    else if (ev.kind === "feeding_show") audio.triggerFeedingShow(wx);
+    if (ev.kind === "strike" || ev.kind === "fly_take") audio.triggerSuctionStrike(!!ev.big || ev.kind === "strike", wx);      // the mouth behind the bite
   }
 
   // Moments are held until the delayed picture reaches them, so sight and sound land together.
@@ -266,6 +453,10 @@
       sound(e);
       if (e.kind === "mosasaurus_strike") announce("モササウルス急襲！", e.wx);
       else if (e.kind === "mosasaurus_prey" && e.big) announce("水面に獲物の気配…", e.wx);
+      else if (e.kind === "bait_panic") announce("前アタリ！", e.wx);
+      else if (e.kind === "drag_run") announce("ドラグ激走！", e.wx);
+      else if (e.kind === "hook_out") announce("口切れ・ハリ外れ", e.wx);
+      else if (e.kind === "feeding_show") announce("給餌ショー開始", null);
       if (IOS && inView(e.wx)) tell({ type: "fishing", kind: e.kind, big: !!e.big });
       due.push({ kind: e.kind, big: !!e.big, x: e.wx, y: e.wy, t: e.t });
     }
@@ -273,7 +464,7 @@
   }
 
   const RAGE = { SURGE: 0.8, STRIKE: 1, RETREAT: 0.25 };      // the mosasaur's ambush
-  const FRENZY = { STRIKE: 0.8, FIGHTING: 1, LANDED: 0.75, BROKE_OFF: 0.35 };
+  const FRENZY = { STRIKE: 0.8, FIGHTING: 1, LANDED: 0.75, BROKE_OFF: 0.35, HOOK_OUT: 0.5 };
 
   // Pose of whatever hangs free on the line; the caller moves it so that its nose sits on the knot.
   const LURES = {
@@ -286,7 +477,7 @@
       };
     },
     dry_fly(rig, t) {     // rides the film, rocking with each wavelet
-      const lifted = rig.st === "LANDED" || rig.st === "BROKE_OFF";
+      const lifted = rig.st === "LANDED" || rig.st === "BROKE_OFF" || rig.st === "HOOK_OUT";
       return {
         size: 48, phase: 0, effort: 0, frenzy: 0, bend: 0,
         yaw: (rig.tx < rig.x ? Math.PI : 0) + 0.22 * Math.sin(t * 0.7),
@@ -295,36 +486,66 @@
     },
     streamer_fly(rig, t, phase) {     // darts nose-up on the pull, then stalls and lets its feathers breathe
       const pull = Math.min(1, Math.max(0, (rig.ten - 0.22) / 0.34));
-      const lifted = rig.st === "LANDED" || rig.st === "BROKE_OFF";
+      const lifted = rig.st === "LANDED" || rig.st === "BROKE_OFF" || rig.st === "HOOK_OUT";
       return {
         size: 82, phase, effort: 1, frenzy: 0.12 + 0.30 * (1 - pull), bend: 0.12 * Math.sin(t * 1.9),
         yaw: (rig.tx < rig.x ? Math.PI : 0) + 0.16 * Math.sin(t * 1.1),
         pitch: lifted ? 1.0 : -0.20 + 0.42 * pull + 0.05 * Math.sin(t * 2.3),
       };
     },
+    // Hooked through the nose, it swims against the line; when a hunter comes it bolts, and its tail blurs.
+    live_aji(rig, t, phase) {
+      const fear = rig.panic || 0, lifted = rig.st === "LANDED" || rig.st === "BROKE_OFF" || rig.st === "HOOK_OUT", left = rig.x < rig.tx;
+      const dart = Math.sin(t * 17) + 0.6 * Math.sin(t * 29 + 1.3);
+      return {
+        sp: "aji", size: 96, phase: phase + fear * t * 34, effort: 1.1 + 0.9 * fear, frenzy: 0.12 + 0.88 * fear, mat: 0.35,
+        bend: 0.16 * Math.sin(t * 1.3) + 0.30 * fear * dart,
+        yaw: (left ? Math.PI : 0) + 0.42 * Math.sin(t * 0.8) + 0.38 * fear * dart,
+        pitch: lifted ? 1.15 : 0.12 * Math.sin(t * 1.1) + (rig.st === "DROPPING" ? 0.7 : 0.10) + 0.34 * fear * Math.sin(t * 13),
+      };
+    },
   };
+  const NOSE = { live_aji: [0.475, 0.012] };      // where the hook goes through the bait, if not at the mouth
+  // Baits that need a body of their own; jig, urchin and krill are drawn with the tackle.
+  const LURE_BODY = { aoriika: "aoriika", dry_fly: "dry_fly", streamer_fly: "streamer_fly", live_aji: "aji" };
+
+  // Height of the film the float rides on: where it lay when it came down, before anything pulled at it.
+  const floatFilm = { y: null, cast: Infinity };
+  function filmAt(a) {
+    if (floatFilm.y === null || (a.st === "DROPPING" && a.age < floatFilm.cast - 0.5)) floatFilm.y = a.fy;
+    floatFilm.cast = a.age;
+    return floatFilm.y = Math.min(floatFilm.y, a.fy + 3);
+  }
 
   // Adds the bait to the fish and ties the line to whatever is on the hook.
   function rigAt(scene, A, B, k, t) {
     const a = A.rig;
-    if (!a) return null;
+    if (!a) { floatFilm.y = null; floatFilm.cast = Infinity; return null; }
     const b = B.rig && B.rig.kid === a.kid ? B.rig : a;
     const rig = {
       st: a.st, lure: a.lure, age: a.age + Math.max(0, t - A.t), bait: !!a.bait, ten: mix(a.ten, b.ten, k),
       tx: mix(a.tx, b.tx, k), ty: a.ty, x: mix(a.x, b.x, k), y: mix(a.y, b.y, k), z: a.z, body: null,
       played: !!A.game,       // a player may send the fly anywhere in the water, not only onto the film
+      hook: a.hook || "", hside: a.hside || 0, hold: mix(a.hold ?? 1, b.hold ?? a.hold ?? 1, k),
+      panic: mix(a.panic || 0, b.panic || 0, k), jaw: mix(a.jaw || 0, b.jaw || 0, k), fy: a.fy > 0 && b.fy > 0 ? mix(a.fy, b.fy, k) : a.fy || a.ty, film: a.fy > 0 ? filmAt(a) : a.ty, kid: a.kid,
     };
     const taker = scene.fish.find(f => f.id === a.kid);
+    if (taker && rig.jaw > (taker.jaw || 0)) taker.jaw = rig.jaw;
     if (rig.bait) {
-      const lure = { id: -1, sp: rig.lure, x: rig.x, y: rig.y, z: rig.z, ...LURES[rig.lure](rig, t, angle(a.sp, b.sp, k)[0]) };
-      const [mx, my] = window.ReefRenderer.mouth(lure);
-      lure.x += rig.x - mx;
-      lure.y += rig.y - my;
-      scene.fish.push(lure);
+      if (LURES[rig.lure]) {
+        const lure = { id: -1, sp: rig.lure, x: rig.x, y: rig.y, z: rig.z, ...LURES[rig.lure](rig, t, angle(a.sp, b.sp, k)[0]) };
+        const at = NOSE[rig.lure], [mx, my] = at ? window.ReefRenderer.bodyPoint(lure, ...at) : window.ReefRenderer.mouth(lure);
+        lure.x += rig.x - mx;
+        lure.y += rig.y - my;
+        scene.fish.push(lure);
+      }
     } else if (taker && a.on) {
-      [rig.x, rig.y] = window.ReefRenderer.mouth(taker);
-      rig.z = taker.z;
       taker.held = true;
+      [rig.x, rig.y] = rig.hook ? window.ReefRenderer.hookPoint(taker, rig.hook, rig.hside) : window.ReefRenderer.mouth(taker);
+      rig.z = taker.z;
+      if (rig.hook === "swallow") rig.exit = window.ReefRenderer.hookPoint(taker, "lip_tip");
+      const side = window.ReefRenderer.hookSide(taker, rig.hside);
+      rig.away = rig.hook === "kannuki" && side * Math.cos(taker.yaw) < -0.15;
       rig.body = { x: taker.x, y: taker.y, len: window.ReefRenderer.drawnLength(taker), yaw: taker.yaw };
     }
     rig.near = taker ? Math.hypot(taker.x - rig.x, taker.y - rig.y) : Infinity;
@@ -339,32 +560,63 @@
     aoriika: {
       DROPPING: () => "生きイカ投入…",
       DANGLING: r => (r.near < 520 || r.age > 2.6 ? "クエ接近" : null),
-      TAKEN: () => "ヒット！ 巨大クエ掛かる",
+      TAKEN: r => struck(r, "ヒット！ 巨大クエ掛かる"),
       BROKE_OFF: () => "根ズレ・ラインブレイク",
       LANDED: () => "釣り上げ！",
     },
     dry_fly: {
       DROPPING: () => "ドライフライ着水…",
       DANGLING: r => (r.age > 1.7 && r.near < 300 ? `${r.taker}浮上` : r.age > 0.4 ? "ライズ接近…" : null),
-      TAKEN: () => "ライズ！",
+      TAKEN: r => struck(r, "ライズ！"),
       BROKE_OFF: () => "フックアウト",
       LANDED: () => "キャッチ＆リリース",
     },
     streamer_fly: {
       DROPPING: () => "ストリーマー投入…",
       DANGLING: r => (r.near < 620 || r.age > 1.6 ? `${r.taker}追尾…` : null),
-      TAKEN: r => `ヒット！ ${r.taker === "イトウ" ? "幻のイトウ" : r.taker}`,
+      TAKEN: r => struck(r, `ヒット！ ${r.taker === "イトウ" ? "幻のイトウ" : r.taker}`),
       BROKE_OFF: () => "フックアウト",
       LANDED: () => "ランディング・リリース",
     },
+    live_aji: {
+      DROPPING: () => "活きアジ投入…",
+      DANGLING: r => (r.near < 520 ? `${r.taker || "大物"}接近` : null),
+      TAKEN: r => struck(r, `ヒット！ ${r.taker}`),
+      BROKE_OFF: () => "根ズレ・ラインブレイク",
+      LANDED: r => `${r.taker} 取り込み成功`,
+    },
+    fukase: {
+      DROPPING: () => "ウキ投入…",
+      DANGLING: r => (r.fy - r.film > 12 ? "ウキが入った！" : r.panic > 0.02 ? null : r.near < 360 ? `${r.taker || "魚"}が寄ってきた` : null),
+      TAKEN: r => struck(r, `ヒット！ ${r.taker}`),
+      BROKE_OFF: () => "ハリス切れ",
+      LANDED: r => `${r.taker} 取り込み成功`,
+    },
+    metal_jig: {
+      DROPPING: () => "ジグ投入… フォール中",
+      DANGLING: r => (r.near < 520 ? `${r.taker || "青物"}追尾…` : r.age > 0.8 ? "しゃくり上げ" : null),
+      TAKEN: r => struck(r, `ヒット！ ${r.taker}`),
+      BROKE_OFF: () => "ラインブレイク",
+      LANDED: r => `${r.taker} 取り込み成功`,
+    },
+    ishidai_rig: {
+      DROPPING: () => "ガンガゼ投入… 着底待ち",
+      DANGLING: r => (r.near < 420 ? `${r.taker || "イシダイ"}が餌を砕く…` : null),
+      TAKEN: r => struck(r, `ヒット！ ${r.taker}`),
+      BROKE_OFF: () => "根ズレ・ラインブレイク",
+      LANDED: r => `${r.taker} 取り込み成功`,
+    },
   };
+  // From the moment the hook has gone home, the hold is the news.
+  function struck(r, first) { return HOOKS[r.hook] ? `${HOOKS[r.hook].label}！ ${r.taker}` : first; }
   // The same rod in the hands of a player.
   const PLAYED = {
     CASTING: () => "キャスト！",
     BITE: () => "アタリ！",
-    FIGHTING: g => `ヒット！ ${g.name}`,
+    FIGHTING: g => HOOKS[g.hook] ? `${HOOKS[g.hook].label}！ ${g.name}` : `ヒット！ ${g.name}`,
     LANDED: g => `${g.name} ${g.cm.toFixed(1)}cm${g.record ? " 新記録！" : ""}`,
-    BROKE_OFF: () => "ラインブレイク",
+    BROKE_OFF: g => g.why === "teeth_cut" ? "歯で糸を切られた" : "ラインブレイク",
+    HOOK_OUT: () => "口切れ・ハリ外れ",
     ESCAPED: () => "バレた…",
     MISS: () => "アワセ遅れ…",
   };
@@ -377,8 +629,8 @@
       return;
     }
     if (rig) {
-      const stage = rig.st === "STRIKE" && !rig.bait ? "TAKEN" : rig.st;
-      key = STORY[rig.lure]?.[stage]?.(rig) ?? captionFor;
+      const stage = (rig.st === "STRIKE" || rig.st === "FIGHTING") && !rig.bait ? "TAKEN" : rig.st;
+      key = rig.st === "HOOK_OUT" ? "口切れ・ハリ外れ" : STORY[rig.lure]?.[stage]?.(rig) ?? captionFor;
     }
     if (key === captionFor) return;
     captionFor = key;
@@ -389,9 +641,9 @@
     const v = meta.screens[SCREEN];
     return wx >= v.x && wx < v.x + v.w;
   }
-  // Only the monitor where it happens tells the story; the neighbours stay calm.
+  // Only the monitor where it happens tells the story; the neighbours stay calm. null: it happens everywhere.
   function announce(text, wx) {
-    if (IOS || !inView(wx)) return;
+    if (IOS || (wx !== null && !inView(wx))) return;
     caption.textContent = text;
     caption.classList.add("on");
     clearTimeout(captionTimer);
@@ -412,12 +664,13 @@
     return p0 * (2 * k3 - 3 * k2 + 1) + v0 * h * (k3 - 2 * k2 + k) + p1 * (3 * k2 - 2 * k3) + v1 * h * (k3 - k2);
   };
 
-  const LEVEL_SPECIES = new Set(["ammonite", "crystal_jelly", "comb_jelly", "starfish", "crab", "iseebi", "cleaner_shrimp"]);
+  const CRAWLERS = new Set(["starfish", "crab", "iseebi", "cleaner_shrimp", "haze"]);
+  const LEVEL_SPECIES = new Set(["ammonite", "crystal_jelly", "comb_jelly", ...CRAWLERS]);
   const FLAT_SPECIES = new Set(["hirame", "karei"]);
   const EEL_SPECIES = new Set(["utsubo", "anago", "unagi"]);
 
   function sceneAt(t, dt) {
-    const scene = { time: t, dt, fish: [], foods: [], ripples: [], bursts: [], rig: null, tank: null, game: null };
+    const scene = { time: t, dt, fish: [], foods: [], ripples: [], bursts: [], rig: null, tank: null, game: null, tide: null };
     if (!meta || !snapshots.length) return scene;
     let i = snapshots.length - 1;
     while (i > 0 && snapshots[i].t > t) i--;
@@ -454,7 +707,9 @@
       if (h > 0) {
         // Beat frequency relative to the species' cruise tells how hard the fish is working.
         const hz = Math.max(0, dPhase) / TAU / h;
-        const want = Math.min(1.8, hz / (renderer?.beatHz(c.sp) || 1));
+        // Legs are different: they step only as fast as the animal gets on, and stand still when it does.
+        const want = CRAWLERS.has(c.sp) ? Math.min(1.6, Math.max(0, Math.hypot(vx, vy) / Math.max(12, c.sz * 0.55) - 0.06))
+          : Math.min(1.8, hz / (renderer?.beatHz(c.sp) || 1));
         m.effort += (want - m.effort) * (1 - Math.exp(-dt / 0.16));
       }
       const facing = Math.abs(Math.cos(yaw));
@@ -467,6 +722,7 @@
           : LEVEL_SPECIES.has(c.sp) ? 0.10
           : FLAT_SPECIES.has(c.sp) ? 0.20
           : c.sp === "polar_bear" ? 0.24
+          : c.sp === "mola" ? 0.30
           : EEL_SPECIES.has(c.sp) ? 0.55 : 0.75;
         m.pitch += (Math.max(-limit, Math.min(limit, climb)) * 0.9 - m.pitch) * (1 - Math.exp(-dt / 0.14));
       }
@@ -481,7 +737,7 @@
       scene.fish.push({
         id, sp: c.sp, size: c.sz, x, y, z: mix(a[3], b[3], k),
         phase, bend: mix(a[7], b[7], k), yaw, pitch: m.pitch, effort: m.effort, frenzy: m.frenzy,
-        puff, clear: m.clear,
+        puff, clear: m.clear, mat: c.mat ?? 0.5, jaw: mix(a[10] || 0, b[10] || 0, k), name: c.name,
       });
     }
     for (const [id, p] of A.f) {
@@ -491,6 +747,7 @@
     scene.tank = tankAt(A, B, k, t);
     scene.rig = rigAt(scene, A, B, k, t);
     scene.game = A.game;
+    scene.tide = A.tide || meta.tide || null;
     for (let j = ripples.length - 1; j >= 0; j--) {
       const age = t + DELAY - ripples[j].t;   // the splash answers the click immediately
       if (age > 1.8 || age < -2) ripples.splice(j, 1);
@@ -528,7 +785,7 @@
     adaptQuality((now - lastTs) / 1000);
     lastTs = now;
     for (const key in meta?.species_names) renderer.ensureSprite(key);
-    if (meta?.lure) renderer.ensureSprite(meta.lure);
+    for (const lure of [meta?.lure, snapshots[snapshots.length - 1]?.rig?.lure]) if (LURE_BODY[lure]) renderer.ensureSprite(LURE_BODY[lure]);
     if (snapshots[snapshots.length - 1]?.game) for (const key of ["aoriika", "streamer_fly"]) renderer.ensureSprite(key);   // the player's tackle where nobody else fishes
     renderer.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2));
     const scene = sceneAt(clock.time(dt), dt);
@@ -537,11 +794,113 @@
     scene.bursts = dueMoments(scene.time);
     renderer.draw(scene);
     if (meta) narrate(scene.rig, scene.game);
+    if (meta && !IOS) film(scene, dt, now);
     if (meta && renderer.tankTexture) {
       if (IOS && !document.body.classList.contains("ready")) tell({ type: "ready" });
       document.body.classList.add("ready");
     }
   }
+
+  // ------------------------------------------------------------------ the close-up camera
+  // A lens over the finished picture: it enlarges what #reef has just drawn, so it costs no second renderer. It opens by
+  // itself for the bite and the fight, and stays on any animal picked in the guide.
+  const macro = $("macro-cam"), macroView = $("macro-view"), macroPen = macroView.getContext("2d");
+  macroPen.imageSmoothingQuality = "high";
+  function film(scene, dt, now) {
+    const shot = fightShot(scene, now) || watchShot(scene, now);
+    const open = !!shot;
+    if (macro.classList.contains("open") !== open) {
+      macro.classList.toggle("open", open);
+      macro.inert = !open;
+      closeUp.x = null;
+    }
+    if (!shot) return;
+    const at = shot.wx === undefined ? null : renderer.projectWorld(shot.wx, shot.wy, shot.z);
+    if (at) {
+      const k = closeUp.x === null || closeUp.on !== shot.on ? 1 : 1 - Math.exp(-dt / shot.lag);
+      closeUp.x = k === 1 ? at.cx : mix(closeUp.x, at.cx, k);
+      closeUp.y = k === 1 ? at.cy : mix(closeUp.y, at.cy, k);
+      closeUp.on = shot.on;
+      const ratio = canvas.width / innerWidth, w = 288 * ratio / shot.zoom, h = 208 * ratio / shot.zoom;
+      const x = Math.min(canvas.width - w, Math.max(0, closeUp.x - w / 2)), y = Math.min(canvas.height - h, Math.max(0, closeUp.y - h / 2));
+      macroPen.drawImage(canvas, x, y, w, h, 0, 0, macroView.width, macroView.height);
+    }
+    put($("macro-label"), shot.label);
+    macro.style.setProperty("--tone", shot.tone || "var(--text)");
+    const bar = $("macro-hold"), held = shot.hold !== undefined;
+    bar.hidden = !held;
+    if (held) {
+      const pct = Math.round(Math.min(1, Math.max(0, shot.hold)) * 100);
+      macro.style.setProperty("--hold", (pct / 100).toFixed(2));
+      put(bar.querySelector("output"), `${pct}%`);
+      bar.setAttribute("aria-valuenow", String(pct));
+    }
+  }
+  const onCanvas = (wx, wy, z) => { const p = renderer.projectWorld(wx, wy, z); return p.cx > 0 && p.cx < canvas.width && p.cy > 0 && p.cy < canvas.height; };
+
+  const ENDED = { HOOK_OUT: "口切れ・ハリ外れ", LANDED: "取り込み成功", BROKE_OFF: "ラインブレイク" };
+  const LINGER = 2400;      // ms the camera stays on after the fight is decided
+  function fightShot(scene, now) {
+    const r = scene.rig;
+    if (r) {
+      const ended = !!ENDED[r.st];
+      if (r.st !== closeUp.st) {
+        if (ended) closeUp.until = now + LINGER;
+        closeUp.st = r.st;
+      }
+      const hooked = !r.bait && (r.st === "STRIKE" || r.st === "FIGHTING"), live = r.st === "STRIKE" || hooked || (r.bait && !ended && (r.panic || 0) > 0.35);
+      if (r.kid) closeUp.fish = r.kid;
+      if (live) closeUp.until = now + LINGER;
+      if (HOOKS[r.hook] && !r.bait) readHook(r.hook, r.hold);
+      const fish = scene.fish.find(f => f.id === (r.kid || closeUp.fish));
+      let at = r.exit ? [...r.exit, r.z] : [r.x, r.y, r.z];
+      if (ended && fish && !fish.held) at = [...window.ReefRenderer.hookPoint(fish, r.hook || closeUp.hook), fish.z];      // stays with the mouth it slipped from
+      const hook = HOOKS[r.hook || (ended ? closeUp.hook : "")];
+      if (r.hook) closeUp.hook = r.hook;
+      closeUp.shot = {
+        on: "rig", wx: at[0], wy: at[1], z: at[2], lag: 0.05, zoom: 3.2,
+        label: ended ? ENDED[r.st] : hook && !r.bait ? hook.label : r.bait && r.st !== "STRIKE" ? "前アタリ" : "ヒット",
+        tone: ended && r.st !== "LANDED" ? "var(--bad)" : hook?.tone, hold: hook && !r.bait && r.st !== "BROKE_OFF" ? (r.st === "HOOK_OUT" ? 0 : r.hold) : undefined,
+      };
+    } else {
+      closeUp.st = "";
+      closeUp.hook = "";
+      const s = closeUp.shot, fish = s && scene.fish.find(f => f.id === closeUp.fish);
+      if (fish) { [s.wx, s.wy] = window.ReefRenderer.mouth(fish); s.z = fish.z; }
+    }
+    const s = closeUp.shot;
+    if (!s || now > closeUp.until || !onCanvas(s.wx, s.wy, s.z)) return null;
+    return s;
+  }
+  let hookText = "";
+  function readHook(hook, hold) {
+    const text = `直近の掛かり: ${HOOKS[hook].label}（耐久 ${Math.round(Math.min(1, Math.max(0, hold)) * 100)}%）`;
+    if (text !== hookText) put($("hook-readout"), hookText = text);
+  }
+
+  // Stays with one animal while it can be seen, then looks for the next one of its kind.
+  function watchShot(scene, now) {
+    if (!closeUp.watch) return null;
+    const alike = scene.fish.filter(f => f.sp === closeUp.watch && f.id >= 0), head = f => window.ReefRenderer.bodyPoint(f, Math.min(0.30, 30 / Math.max(60, window.ReefRenderer.drawnLength(f)) + 0.12), 0.01);
+    const seen = f => { const [x, y] = head(f); return onCanvas(x, y, f.z); };
+    let f = alike.find(q => q.id === closeUp.id);
+    if (f && seen(f)) closeUp.lost = now;
+    else if (!f || now - closeUp.lost > 900) {
+      const best = alike.filter(seen).sort((a, b) => b.z * Math.sqrt(b.size) - a.z * Math.sqrt(a.size))[0];
+      f = best;
+      closeUp.id = best?.id ?? null;
+      closeUp.lost = now;
+    }
+    const name = meta.species_names?.[closeUp.watch] || alike[0]?.name || "";
+    if (!f) return { on: "none", zoom: 3.4, lag: 0.1, label: `${name}は隣の画面を泳いでいます` };
+    const [wx, wy] = head(f), long = window.ReefRenderer.drawnLength(f);
+    return { on: f.id, wx, wy, z: f.z, lag: 0.10, zoom: long > 260 ? 3.0 : 3.4, label: f.name && f.name !== name ? `${name.replace(/（.+）$/, "")}（${stageOf(f.name, name)}）` : name };
+  }
+  $("macro-close").addEventListener("click", () => {
+    closeUp.watch = null;
+    closeUp.until = 0;
+    markWatched();
+  });
 
   // ------------------------------------------------------------------ the phone's window
   // A phone has other proportions than the monitors. It shows an undistorted part of one of them, a little
@@ -584,10 +943,10 @@
 
   function openDrawer(on) {
     const open = on && meta?.habitat === "amazon";
+    if (open) openGuide(false);
     drawer.classList.toggle("open", open);
     drawer.inert = !open;
     document.body.classList.toggle("drawer-open", open);
-    btnCare.classList.toggle("active", open);
     btnCare.setAttribute("aria-expanded", String(open));
     if (open) { shownAt = 0; showCare(care); }
   }
@@ -600,7 +959,7 @@
     temp_c: v => v.toFixed(1), ph: v => v.toFixed(2), no2: v => v.toFixed(2),
     o2: v => v.toFixed(0), clarity: v => v.toFixed(0), filter_health: v => v.toFixed(0),
   };
-  const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+  function put(el, text) { if (el.textContent !== text) el.textContent = text; }
 
   const cards = [];
   function buildCards(fish) {
@@ -649,12 +1008,9 @@
     put($("tank-status"), calm);
     $("tank-status").classList.toggle("warn", !!tank.warning);
     drawer.querySelectorAll("[data-food]").forEach(b => {
-      const on = b.dataset.food === tank.feed_mode;
-      b.classList.toggle("active", on);
-      b.setAttribute("aria-pressed", String(on));
+      b.setAttribute("aria-pressed", String(b.dataset.food === tank.feed_mode));
     });
     put($("btn-air"), tank.aeration ? "エア ON" : "エア OFF");
-    $("btn-air").classList.toggle("active", tank.aeration);
     $("btn-air").setAttribute("aria-pressed", String(tank.aeration));
     if (cards.length !== fish.length) buildCards(fish);
     fish.forEach((f, i) => {
@@ -662,9 +1018,9 @@
       put(c.stage, f.stage);
       put(c.cm, f.length_cm.toFixed(1));
       put(c.max, `cm / ${f.max_cm}`);
-      c.grow.style.width = `${f.length_cm / f.max_cm * 100}%`;
+      c.grow.style.transform = `scaleX(${Math.min(1, f.length_cm / f.max_cm)})`;
       [f.hunger, f.health, f.bond].forEach((v, n) => {
-        c.bars[n].style.width = `${v}%`;
+        c.bars[n].style.transform = `scaleX(${Math.min(1, v / 100)})`;
         c.bars[n].classList.toggle("low", n < 2 && v < 25);
         put(c.values[n], v.toFixed(0));
       });
@@ -681,6 +1037,78 @@
     }
   }
 
+  // ------------------------------------------------------------------ the guide: this water and who lives in it
+  const guide = $("guide"), guideList = $("guide-list");
+  let shelf = "";
+  function openGuide(on) {
+    if (on) openDrawer(false);
+    guide.classList.toggle("open", on);
+    guide.inert = !on;
+    document.body.classList.toggle("guide-open", on);
+    btnGuide.setAttribute("aria-expanded", String(on));
+    if (on) showGuide();
+    else closeUp.watch = null;
+  }
+  // 銀ワサ（老成イシダイ） reads 銀ワサ; サケ（銀毛） of the species サケ reads 銀毛.
+  const stageOf = (name, species) => {
+    const [, head, note] = /^(.+?)（(.+)）$/.exec(name) || [null, name, ""];
+    return name === species ? name : note && head === species.replace(/（.+）$/, "") ? note : head;
+  };
+  const lengthText = cm => cm >= 300 ? `${(cm / 100).toFixed(cm % 100 ? 1 : 0)}m` : `${cm}cm`;
+  function showGuide() {
+    if (!meta) return;
+    const world = WORLDS[meta.habitat] || { title: meta.habitat, note: "" };
+    put($("guide-title"), world.title);
+    put($("guide-note"), world.note);
+    const kinds = new Map();
+    for (const c of info.values()) {
+      if (!kinds.has(c.sp)) kinds.set(c.sp, { sp: c.sp, name: meta.species_names?.[c.sp] || c.name, n: 0, size: 0, stages: new Map() });
+      const k = kinds.get(c.sp);
+      k.n++;
+      k.size = Math.max(k.size, c.sz || 0);
+      const s = k.stages.get(c.name) || { sum: 0, n: 0 };
+      s.sum += c.mat ?? 0.5;
+      s.n++;
+      k.stages.set(c.name, s);
+    }
+    const rows = [...kinds.values()].sort((a, b) => b.size - a.size).map(k => {
+      const names = [...k.stages].sort((a, b) => a[1].sum / a[1].n - b[1].sum / b[1].n).map(([name]) => stageOf(name, k.name));
+      return { ...k, ages: names.length > 1 || names[0] !== k.name ? [...new Set(names)].join(" / ") : "" };
+    });
+    const key = JSON.stringify(rows.map(r => [r.sp, r.n, r.ages]));
+    if (key !== shelf) {
+      shelf = key;
+      guideList.replaceChildren(...rows.map(r => {
+        const [young, big, tip] = LOCAL[r.name] || BOOK[r.sp] || [], li = document.createElement("li"), b = document.createElement("button");
+        b.type = "button";
+        b.className = "specimen";
+        b.dataset.species = r.sp;
+        b.title = `${r.name}を接写カメラで見る`;
+        const add = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; el.textContent = text; b.append(el); };
+        add("b", "", r.name);
+        add("span", "count", `${r.n}匹`);
+        if (r.ages) add("span", "wide", r.ages);
+        if (big) add("span", "wide", `大きさ ${lengthText(young)}〜${lengthText(big)}`);
+        if (tip) add("span", "wide tip", tip);
+        li.append(b);
+        return li;
+      }));
+    }
+    markWatched();
+  }
+  function markWatched() {
+    guideList.querySelectorAll(".specimen").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.species === closeUp.watch)));
+  }
+  btnGuide.addEventListener("click", () => openGuide(!guide.classList.contains("open")));
+  $("guide-close").addEventListener("click", () => openGuide(false));
+  guideList.addEventListener("click", e => {
+    const b = e.target.closest(".specimen");
+    if (!b) return;
+    closeUp.watch = closeUp.watch === b.dataset.species ? null : b.dataset.species;
+    closeUp.id = null;
+    markWatched();
+  });
+
   btnCare.addEventListener("click", () => openDrawer(!drawer.classList.contains("open")));
   $("drawer-close").addEventListener("click", () => openDrawer(false));
   drawer.addEventListener("click", e => {
@@ -692,14 +1120,44 @@
   });
 
   // ------------------------------------------------------------------ controls
-  let hideTimer = 0;
+  let hideTimer = 0, openPop = null, opener = null;
+  // One popover at a time, above the button that opened it and never beyond the edge of the screen.
+  function showPop(id, from) {
+    const next = id ? $(id) : null;
+    if (openPop && openPop !== next) {
+      openPop.classList.remove("open");
+      openPop.inert = true;
+    }
+    openPop = next;
+    opener = next ? from : null;
+    document.querySelectorAll("[data-pop]").forEach(b => b.setAttribute("aria-expanded", String(!!next && b.dataset.pop === id)));
+    if (!next) return reveal();
+    next.inert = false;
+    next.classList.add("open");
+    placePop();
+    reveal();
+  }
+  function placePop() {
+    if (!openPop || !opener) return;
+    const b = opener.getBoundingClientRect(), w = openPop.offsetWidth;
+    openPop.style.left = `${Math.round(Math.min(innerWidth - w - 12, Math.max(12, b.left + b.width / 2 - w / 2)))}px`;
+  }
+  document.querySelectorAll("[data-pop]").forEach(b => b.addEventListener("click", () => showPop(openPop?.id === b.dataset.pop ? null : b.dataset.pop, b)));
+  addEventListener("resize", placePop);
+  // A press outside closes the popover and does nothing else: no fish is fed by accident.
+  document.addEventListener("pointerdown", e => {
+    if (!openPop || openPop.contains(e.target) || e.target.closest?.("[data-pop]")) return;
+    showPop(null);
+    if ($("stage").contains(e.target)) e.stopPropagation();
+  }, true);
+
   function reveal() {
     dock.classList.remove("hidden");
     document.body.classList.remove("idle");
     clearTimeout(hideTimer);
     if (HOLD_DOCK) return;
     hideTimer = setTimeout(() => {
-      if (dock.matches(":hover") || drawer.matches(":hover")) return;
+      if (openPop || [dock, drawer, guide].some(el => el.matches(":hover")) || dock.contains(document.activeElement) && document.activeElement.matches(":focus-visible")) return;
       dock.classList.add("hidden");
       document.body.classList.add("idle");
     }, 3800);
@@ -738,6 +1196,7 @@
   }, { passive: true });
   dock.addEventListener("mouseleave", reveal);
   drawer.addEventListener("mouseleave", reveal);
+  guide.addEventListener("mouseleave", reveal);
   dock.addEventListener("focusin", reveal);
 
   // The app decides what a tap means: a cast, the hookset, food or a fright for the pufferfish.
@@ -752,21 +1211,31 @@
     btn.addEventListener("click", () => send({ action: "lighting", lighting: btn.dataset.light }));
   });
   document.querySelectorAll("[data-habitat]").forEach(btn => {
-    btn.addEventListener("click", () => send({ action: "habitat", habitat: btn.dataset.habitat }));
+    btn.addEventListener("click", () => { send({ action: "habitat", habitat: btn.dataset.habitat }); if (openPop) showPop(null); });
   });
   document.querySelectorAll("[data-sound]").forEach(btn => {
     btn.addEventListener("click", () => send({ action: "sound", sound: btn.dataset.sound }));
   });
-  btnCast.addEventListener("click", () => send({ action: "cast_fly" }));
+  document.querySelectorAll("[data-lure]").forEach(btn => {
+    btn.addEventListener("click", () => send({ type: "set_lure", lure: btn.dataset.lure }));
+  });
+  document.querySelectorAll("[data-tide]").forEach(btn => {
+    btn.addEventListener("click", () => send({ type: "set_tide", tide: btn.dataset.tide }));
+  });
+  btnCast.addEventListener("click", () => send(Array.isArray(meta?.lures) ? { type: "cast_lure" } : { action: "cast_fly" }));
+  const startShow = () => { send({ type: "feeding_show" }); if (openPop) showPop(null); };
+  btnShow.addEventListener("click", startShow);
+  document.querySelector("[data-show]").addEventListener("click", startShow);
+  document.querySelector("[data-scatter]").addEventListener("click", () => btnFeed.click());
   btnHunt.addEventListener("click", () => send({ type: "mosasaurus_hunt" }));
   btnMermaid.addEventListener("click", () => send({ action: "mermaid" }));
   btnOrder.addEventListener("click", () => send({ action: "cycle_order" }));
   btnFeed.addEventListener("click", () => feed(innerWidth * (0.3 + 0.4 * Math.random()), innerHeight * 0.16));
 
   function showAudio() {
-    btnAudio.classList.toggle("active", audio.enabled);
     btnAudio.setAttribute("aria-pressed", String(audio.enabled));
-    btnAudio.textContent = audio.enabled ? "音・入" : "音・切";
+    put(btnAudio, audio.enabled ? "音" : "消音中");
+    btnAudio.title = audio.enabled ? "このMacの音を切る (M)" : "このMacの音を入れる (M)";
   }
   btnAudio.addEventListener("click", () => { audio.setEnabled(!audio.enabled); showAudio(); });
 
@@ -784,7 +1253,6 @@
   const host = window.webkit?.messageHandlers?.aquariumHost;
   btnPin.addEventListener("click", () => host?.postMessage({ action: "togglePin" }));
   window.__setPinned = on => {
-    btnPin.classList.toggle("active", !!on);
     btnPin.setAttribute("aria-pressed", String(!!on));
     btnPin.textContent = on ? "固定中" : "固定";
   };
@@ -798,10 +1266,14 @@
     if (e.key === "m" || e.key === "M") btnAudio.click();
     else if (e.key === "f" || e.key === "F") btnFeed.click();
     else if (e.key === "n" || e.key === "N") btnMermaid.click();
-    else if (e.key === "i" || e.key === "I") (btnHunt.hidden ? btnCast : btnHunt).click();
+    else if (e.key === "i" || e.key === "I") ([btnHunt, btnShow].find(b => !b.hidden) || btnCast).click();
+    else if (e.key === "g" || e.key === "G") btnGuide.click();
     else if ((e.key === "k" || e.key === "K") && !btnCare.hidden) btnCare.click();
     else if (e.key === "Escape") {
-      if (drawer.classList.contains("open")) openDrawer(false);
+      if (openPop) { const back = opener; showPop(null); back?.focus({ preventScroll: true }); }
+      else if (guide.classList.contains("open")) openGuide(false);
+      else if (closeUp.watch) $("macro-close").click();
+      else if (drawer.classList.contains("open")) openDrawer(false);
       else btnQuit.click();
     }
   });

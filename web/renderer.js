@@ -94,7 +94,7 @@
     cleaner_shrimp: { mode: 9, perch: 0.18, thick: 0.11,  amp: [0, 0.03, 3.2, 1.4],      pec: [0.15, 0.10, 0, 1], gloss: 0.62, beat: 1.15, vivid: 1.24 },
     crab:           { mode: 9, perch: 0.18, thick: 0.16,  amp: [0, 0.01, 2.0, 1.2],      pec: [0.25, 0.02, 0, 2], gloss: 0.42, beat: 0.55, vivid: 1.08 },
     starfish:       { mode: 9, perch: 0.18, thick: 0.09,  amp: [0, 0.005, 1.5, 1.2],     pec: [0, 0.01, 0, 3],    gloss: 0.24, beat: 0.18, vivid: 1.20 },
-    // Wave 2 — Arctic, sharks, eels, pufferfish, lionfish & salmonids
+    // Wave 2: Arctic, sharks, eels, pufferfish, lionfish & salmonids
     whale_shark:    { mode: 0, thick: 0.11,  amp: [0.004, 0.095, 3.8, 2.3], pec: [0.64, 0.72, 0.18, 0.015], gloss: 0.34, beat: 0.24, bank: 0.24, glow: 0.22, vivid: 1.04 },
     narwhal:        { mode: 5, thick: 0.095, amp: [0.000, 0.088, 3.0, 2.8], pec: [0.56, 0.72, 0.12, 0.025], lift: 0.05, gloss: 0.48, beat: 0.55, glow: 0.16 },
     polar_bear:     { mode: 12, thick: 0.15, amp: [0.000, 0.025, 2.4, 1.8], pec: [0, 0, 0, 0],              gloss: 0.22, beat: 0.48, glow: 0.30, vivid: 1.02 },
@@ -112,6 +112,21 @@
     sake:           { mode: 0, thick: 0.098, amp: [0.009, 0.128, 5.4, 2.2], pec: [0.70, 0.66, 0.10, 0.026], gloss: 0.58, beat: 1.15, vivid: 1.16, bank: 0.20 },
     brown_trout:    { mode: 0, thick: 0.096, amp: [0.010, 0.130, 5.5, 2.2], pec: [0.70, 0.66, 0.10, 0.028], gloss: 0.56, beat: 1.30, vivid: 1.14, bank: 0.22 },
     kawamasu:       { mode: 0, thick: 0.096, amp: [0.011, 0.132, 5.5, 2.1], pec: [0.70, 0.66, 0.10, 0.030], gloss: 0.54, beat: 1.35, vivid: 1.20, bank: 0.22 },
+    // Offshore rock, polar seas and the great aquariums. A tuna is a stiff spindle that beats only its tail;
+    // the penguin flies on its flippers; the sunfish sculls with dorsal and anal fin.
+    bluefin_tuna:   { mode: 0, thick: 0.128, amp: [0.002, 0.105, 5.4, 3.7], pec: [0.68, 0.56, 0.10, 0.006], gloss: 1.85, beat: 2.10, bank: 0.34 },
+    buri:           { mode: 0, thick: 0.105, amp: [0.006, 0.122, 5.6, 3.0], pec: [0.70, 0.58, 0.09, 0.012], gloss: 1.60, beat: 1.75, bank: 0.28 },
+    kanpachi:       { mode: 0, thick: 0.108, amp: [0.006, 0.120, 5.5, 2.9], pec: [0.70, 0.58, 0.09, 0.012], gloss: 1.50, beat: 1.60, bank: 0.26 },
+    aji:            { mode: 0, thick: 0.090, amp: [0.010, 0.135, 5.5, 2.3], pec: [0.70, 0.58, 0.10, 0.014], gloss: 1.65, beat: 2.30, bank: 0.26 },
+    emperor_penguin: { mode: 2, thick: 0.150, amp: [0.000, 0.00, 1.0, 1.0], pec: [0, 0, 0.1, 0],            gloss: 0.42, beat: 0.95, bank: 0.30 },
+    beluga:         { mode: 5, thick: 0.118, amp: [0.004, 0.088, 2.8, 2.30], pec: [0.66, 0.72, 0.14, 0.028], gloss: 0.64, beat: 0.50, lift: 0.05, glow: 0.20 },
+    mola:           { mode: 3, thick: 0.090, amp: [0.000, 0.028, 2.6, 3.20], pec: [0.62, 0.52, 0.10, 0.020], gloss: 0.48, beat: 0.36, bank: 0.08 },
+    eagle_ray:      { mode: 1, thick: 0.060, amp: [0.000, 0.05, 3.2, 2.6], pec: [0, 0, 0.1, 0],            gloss: 0.42, beat: 0.42 },
+    // Two more the simulation knows. Until they have bodies of their own they borrow one (see stand in MODELS_3D).
+    humpback:       { mode: 5, thick: 0.110, amp: [0.004, 0.078, 2.6, 2.00], pec: [0.66, 0.74, 0.20, 0.030], gloss: 0.34, beat: 0.24, lift: 0.050 },
+    napoleon:       { mode: 0, thick: 0.092, amp: [0.006, 0.105, 4.7, 2.3], pec: [0.68, 0.60, 0.13, 0.036], gloss: 0.42, beat: 0.70 },
+    // pec.w 4: a goby, which props itself on its pelvic disc and sculls only when it hops
+    haze:           { mode: 9, perch: 1, thick: 0.095, amp: [0, 0.05, 5.2, 1.8], pec: [0, 0.03, 0, 4],      gloss: 0.36, beat: 1.10 },
   };
 
   // Colours are display-space; the shaders square them into approximate linear light.
@@ -189,7 +204,7 @@
     cleaner_shrimp: { bump: 0.40, gloss: 0.62, vivid: 1.24 },
     crab:           { bump: 0.64, gloss: 0.42, vivid: 1.08 },
     starfish:       { bump: 0.68, gloss: 0.24, vivid: 1.20 },
-    // Wave 2 — Arctic, sharks, eels, pufferfish, lionfish & salmonids (all 17 in full 3D)
+    // Wave 2: Arctic, sharks, eels, pufferfish, lionfish & salmonids (all 17 in full 3D)
     whale_shark:    { bump: 0.45, gloss: 0.34, bank: 0.24, glow: 0.22, vivid: 1.04 },
     narwhal:        { fore: [0.02, 0.18, 0.11], bump: 0.40, gloss: 0.48, glow: 0.16 },
     polar_bear:     { fore: [0.04, 0.28, 0.26], hind: [-0.48, -0.24, 0.20], bump: 0.50, gloss: 0.22, glow: 0.30, vivid: 1.02 },
@@ -207,6 +222,48 @@
     sake:           { bump: 0.44, gloss: 0.58, vivid: 1.16, bank: 0.20 },
     brown_trout:    { bump: 0.42, gloss: 0.56, vivid: 1.14, bank: 0.22 },
     kawamasu:       { bump: 0.42, gloss: 0.54, vivid: 1.20, bank: 0.22 },
+    // Offshore rock, polar seas and the great aquariums
+    bluefin_tuna:   { bump: 0.30, gloss: 1.85, vivid: 1.02, bank: 0.34, glow: 0.55 },
+    buri:           { bump: 0.34, gloss: 1.60, vivid: 1.00, bank: 0.28 },
+    kanpachi:       { bump: 0.34, gloss: 1.50, vivid: 1.00, bank: 0.26 },
+    aji:            { bump: 0.32, gloss: 1.65, vivid: 1.02, bank: 0.26 },
+    emperor_penguin: { fore: [-0.02, 0.22, 0.24], hind: [-0.50, -0.36, 0.09], bump: 0.40, gloss: 0.42, vivid: 1.04, glow: 0.14 },
+    beluga:         { fore: [0.06, 0.26, 0.13], bump: 0.22, gloss: 0.64, vivid: 0.96, glow: 0.20 },
+    mola:           { bump: 0.46, gloss: 0.48, vivid: 0.94, glow: 0.45 },
+    eagle_ray:      { bump: 0.40, gloss: 0.42, vivid: 1.02, glow: 0.35 },
+    humpback:       { stand: "blue_whale", fore: [0.04, 0.24, 0.16], bump: 0.50, gloss: 0.34, glow: 0.12 },
+    napoleon:       { stand: "bera", bump: 0.42, gloss: 0.42, vivid: 1.04 },
+    haze:           { bump: 0.48, gloss: 0.36, vivid: 1.00 },
+  };
+
+  // How a species changes with age (uMorphKind). 1 ishidai: bars fade to silver.  2 ishigakidai: spots fade to slate.
+  // 3: deeper body and richer patina.  4 salmon: sea-run chrome, later the colours and the hooked jaw of the spawning run.
+  const MORPH = {
+    ishidai: 1, ishigakidai: 2, kue: 3, buri: 3, kanpachi: 3, suzuki: 3, chinu: 3, bluefin_tuna: 3, sake: 4, benizake: 4, sakuramasu: 4,
+  };
+  // Modes whose mouth opens; an octopus arm or a crab has no jaw to drop.
+  const JAWED = new Set([0, 3, 5, 8, 11]);
+  // Animals that rest on the ground, and how they do it: crawlers grip whatever they stand on, the others lie on the bottom.
+  const BENTHIC = { crab: 2, iseebi: 2, cleaner_shrimp: 2, starfish: 2, kajika: 1, haze: 1, kasago: 1, hirame: 1, karei: 1 };
+  // What hangs between main line and hook of each method: its length, how thick it looks, and its colour if it is no plain nylon.
+  const LEADER = {
+    aoriika:     { length: 27 },
+    dry_fly:     { length: 27 },
+    streamer_fly: { length: 27 },
+    fukase:      { length: 34, width: 0.72, tint: [0.62, 0.50, 0.50, 0.35] },      // thin fluorocarbon below the split shot
+    live_aji:    { length: 58, width: 1.05, tint: [0.55, 0.56, 0.58, 0.40] },
+    metal_jig:   { length: 46, width: 1.20, tint: [0.62, 0.52, 0.56, 0.45] },
+    ishidai_rig: { length: 70, width: 1.35, tint: [0.035, 0.038, 0.042, 0.97] },      // stainless wire: a parrot beak cuts anything else
+  };
+  // Where each hook hold sits on a fish: along the body (nose +0.5), height, and how far toward the flank, in body lengths.
+  const HOOK_SPOTS = {
+    kannuki:     [0.370, -0.012, 0.034],      // corner of the jaw
+    upper_jaw:   [0.440, 0.022, 0.010],
+    swallow:     [0.290, -0.015, 0.000],
+    lip_tip:     [0.485, 0.006, 0.004],
+    lower_jaw:   [0.455, -0.038, 0.008],
+    foul_dorsal: [0.030, 0.125, 0.004],
+    foul_tail:   [-0.370, 0.000, 0.006],
   };
   const BODY_FLOATS = 11;    // per vertex of a 3D body: position, normal, uv, two flippers, thinness
   // Perspective: how large something at depth z (0.18 far .. 1.05 at the lens) is drawn. The server uses the same formula.
@@ -319,6 +376,34 @@
     biolum:    { grade: [0.84, 0.94, 1.12], sat: 1.22, scatter: [0.007, 0.038, 0.105], sun: [0.36, 0.44, 0.62], ambient: [0.30, 0.48, 0.68], caustic: 0.08, ray: [0.026, 0.044, 0.066], bio: 1.50, murk: 0.82 },
   };
 
+  // Offshore rock washed by the Kuroshio: hard cobalt light and white water overhead.
+  const OKIAI_LOOK = {
+    day:       { scatter: [0.016, 0.205, 0.345], sun: [1.04, 1.01, 0.92], ambient: [0.76, 0.93, 1.02], ray: [0.115, 0.180, 0.205], caustic: 1.08, murk: 0.62 },
+    sunset:    { scatter: [0.185, 0.195, 0.300], ray: [0.215, 0.140, 0.085], caustic: 0.80, murk: 0.68 },
+    deepnight: { scatter: [0.010, 0.056, 0.145], murk: 0.80 },
+    biolum:    { scatter: [0.008, 0.062, 0.138], murk: 0.80 },
+  };
+  // Weddell Sea beneath shelf ice: the clearest water on Earth, blue to violet.
+  const ANTARCTIC_LOOK = {
+    day:       { scatter: [0.022, 0.255, 0.470], sun: [0.98, 1.02, 1.08], ambient: [0.78, 0.95, 1.10], ray: [0.130, 0.205, 0.260], caustic: 0.82, murk: 0.46 },
+    sunset:    { scatter: [0.175, 0.225, 0.410], ray: [0.200, 0.150, 0.150], caustic: 0.66, murk: 0.54 },
+    deepnight: { scatter: [0.010, 0.060, 0.190], murk: 0.70 },
+    biolum:    { scatter: [0.008, 0.070, 0.176], murk: 0.70 },
+  };
+  // Filtered sea water behind acrylic under skylights and lamps: clear, and tinted a little by every tank's own light.
+  const tankLook = (scatter, sun, murk) => ({
+    day:       { scatter, sun, ambient: [0.78, 0.95, 1.04], ray: [0.120, 0.185, 0.215], caustic: 1.02, murk },
+    sunset:    { scatter: [scatter[0] + 0.12, scatter[1] * 0.82, scatter[2] * 0.80], caustic: 0.78, murk: murk + 0.06 },
+    deepnight: { scatter: [scatter[0] * 0.5, scatter[1] * 0.27, scatter[2] * 0.36], murk: murk + 0.16 },
+    biolum:    { scatter: [scatter[0] * 0.4, scatter[1] * 0.30, scatter[2] * 0.34], murk: murk + 0.16 },
+  });
+  const CHURAUMI_LOOK = tankLook([0.012, 0.235, 0.420], [1.00, 1.01, 0.96], 0.48);
+  const HAKKEIJIMA_LOOK = tankLook([0.014, 0.225, 0.385], [1.02, 1.00, 0.94], 0.52);
+  const KASAI_LOOK = tankLook([0.010, 0.195, 0.425], [0.99, 1.00, 0.99], 0.50);
+  const KAIYUKAN_LOOK = tankLook([0.012, 0.205, 0.375], [0.98, 1.00, 0.98], 0.56);
+  const GEORGIA_LOOK = tankLook([0.014, 0.245, 0.435], [1.01, 1.01, 0.96], 0.46);
+  const ATLANTIS_LOOK = tankLook([0.022, 0.275, 0.390], [1.05, 1.00, 0.88], 0.50);
+
   // Everything tied to the backdrop photo, in screen-local world units.
   // vents: where air escapes from the rocks.  surf: x, y, spread of the foam under breaking waves.
   // cave: x, y, radii of picard's cave, whose shade swallows whatever waits inside.
@@ -329,6 +414,7 @@
   // curtain: x range, foot and top of the wall of air bubbles.
   // depthMap: how assets/depth/<tank>_<screen>.png (0 open water .. 1 nearest rock) translates into the depth z of the
   // animals: everything below floor is open water, floor lies at z = min, the nearest foreground at z = near.
+  // world3d: built of polygons by world3d.js; no photograph is ever shown (tank names a stand-in for WebGL1 only).
   const HABITATS = {
     reef: {
       depthMap: { min: 0.30, near: 0.94, floor: 0.20 },
@@ -380,6 +466,7 @@
       surf: {}, cave: null, snow: 1.45, food: "krill",
     },
     arctic: {
+      world3d: true,
       depthMap: { min: 0.38, near: 0.94, floor: 0.20 },
       tank: "arctic", still: "webp", look: ARCTIC_LOOK, horizon: { landscape: 0.68, portrait: 0.72 },
       vents: {}, surf: {}, cave: null, snow: 0.85, food: "krill",
@@ -404,6 +491,38 @@
       surf: {}, cave: null, snow: 1.55, food: "krill",
       curtain: { screen: "picard", x0: 420, x1: 920, foot: 1640, top: 220 },
     },
+    okiai: {
+      world3d: true, depthMap: null, tank: "kelp", look: OKIAI_LOOK, horizon: { landscape: 0.66, portrait: 0.71 },
+      vents: {}, surf: {}, cave: null, snow: 1.15, food: "krill",
+    },
+    antarctic: {
+      world3d: true, depthMap: null, tank: "kelp", look: ANTARCTIC_LOOK, horizon: { landscape: 0.66, portrait: 0.71 },
+      vents: {}, surf: {}, cave: null, snow: 0.70, food: "krill",
+    },
+    churaumi: {
+      world3d: true, depthMap: null, tank: "kelp", look: CHURAUMI_LOOK, horizon: { landscape: 0.66, portrait: 0.71 },
+      vents: {}, surf: {}, cave: null, snow: 0.45, food: "krill",
+    },
+    hakkeijima: {
+      world3d: true, depthMap: null, tank: "kelp", look: HAKKEIJIMA_LOOK, horizon: { landscape: 0.66, portrait: 0.71 },
+      vents: {}, surf: {}, cave: null, snow: 0.45, food: "krill",
+    },
+    kasai: {
+      world3d: true, depthMap: null, tank: "kelp", look: KASAI_LOOK, horizon: { landscape: 0.66, portrait: 0.71 },
+      vents: {}, surf: {}, cave: null, snow: 0.45, food: "krill",
+    },
+    kaiyukan: {
+      world3d: true, depthMap: null, tank: "kelp", look: KAIYUKAN_LOOK, horizon: { landscape: 0.66, portrait: 0.71 },
+      vents: {}, surf: {}, cave: null, snow: 0.55, food: "krill",
+    },
+    georgia: {
+      world3d: true, depthMap: null, tank: "kelp", look: GEORGIA_LOOK, horizon: { landscape: 0.66, portrait: 0.71 },
+      vents: {}, surf: {}, cave: null, snow: 0.40, food: "krill",
+    },
+    atlantis: {
+      world3d: true, depthMap: null, tank: "kelp", look: ATLANTIS_LOOK, horizon: { landscape: 0.66, portrait: 0.71 },
+      vents: {}, surf: {}, cave: null, snow: 0.50, food: "krill",
+    },
   };
 
   // How the water of each habitat moves. Speeds are world units / s and point away from picard's waterfall.
@@ -425,6 +544,14 @@
     mangrove: { waves: 34, drift: 18, cycle: 2.3,  falls: [0, 0], refract: 0.82, shimmer: 0.48, foam: 0.0, weed: 4.0,  weedHz: 0.20, bed: 18, web: 0.82, swell: 6,  veins: 0.25, specks: 90, streaks: 0, froth: 0 },
     kelp:     { waves: 44, drift: 17, cycle: 2.7,  falls: [0, 0], refract: 1.05, shimmer: 0.54, foam: 0.0, weed: 10.5, weedHz: 0.16, bed: 15, web: 0.76, swell: 18, veins: 0, specks: 48, streaks: 0, froth: 0 },
     trench:   { waves: 28, drift: 10, cycle: 3.1,  falls: [0, 0], refract: 0.85, shimmer: 0.24, foam: 0.0, weed: 0.0,  weedHz: 0.12, bed: 6,  web: 0.08, swell: 7,  veins: 0.45, specks: 110, streaks: 0, froth: 0 },
+    okiai:      { waves: 58, drift: 24, cycle: 2.4, falls: [0, 0], refract: 1.1, shimmer: 0.56, foam: 0.0, weed: 0.0, weedHz: 0.14, bed: 16, web: 0.7, swell: 24, veins: 0, specks: 0, streaks: 0, froth: 0 },
+    antarctic:  { waves: 34, drift: 11, cycle: 3.0, falls: [0, 0], refract: 0.9, shimmer: 0.4, foam: 0.0, weed: 0.0, weedHz: 0.14, bed: 9, web: 0.5, swell: 12, veins: 0, specks: 0, streaks: 0, froth: 0 },
+    churaumi:   { waves: 26, drift: 9, cycle: 2.8, falls: [0, 0], refract: 0.7, shimmer: 0.36, foam: 0.0, weed: 0.0, weedHz: 0.14, bed: 8, web: 0.62, swell: 5, veins: 0, specks: 0, streaks: 0, froth: 0 },
+    hakkeijima: { waves: 26, drift: 9, cycle: 2.8, falls: [0, 0], refract: 0.7, shimmer: 0.36, foam: 0.0, weed: 0.0, weedHz: 0.14, bed: 8, web: 0.62, swell: 5, veins: 0, specks: 0, streaks: 0, froth: 0 },
+    kasai:      { waves: 30, drift: 12, cycle: 2.7, falls: [0, 0], refract: 0.74, shimmer: 0.38, foam: 0.0, weed: 0.0, weedHz: 0.14, bed: 9, web: 0.62, swell: 6, veins: 0, specks: 0, streaks: 0, froth: 0 },
+    kaiyukan:   { waves: 24, drift: 8, cycle: 2.9, falls: [0, 0], refract: 0.7, shimmer: 0.34, foam: 0.0, weed: 0.0, weedHz: 0.14, bed: 7, web: 0.55, swell: 5, veins: 0, specks: 0, streaks: 0, froth: 0 },
+    georgia:    { waves: 24, drift: 8, cycle: 2.9, falls: [0, 0], refract: 0.7, shimmer: 0.34, foam: 0.0, weed: 0.0, weedHz: 0.14, bed: 7, web: 0.6, swell: 4, veins: 0, specks: 0, streaks: 0, froth: 0 },
+    atlantis:   { waves: 26, drift: 9, cycle: 2.8, falls: [0, 0], refract: 0.72, shimmer: 0.4, foam: 0.0, weed: 0.0, weedHz: 0.14, bed: 8, web: 0.66, swell: 5, veins: 0, specks: 0, streaks: 0, froth: 0 },
   };
 
   // Which parts of each photo move, outlined in image fractions as [weight, x, y, x, y, ...].
@@ -1153,6 +1280,9 @@
 
   // ------------------------------------------------------------------ 3D bodies
   const W3D_PROJECT = window.KelpWorld3D?.PROJECT_GLSL || `
+    const float FOCAL3D = 1800.0;
+    const float X0_3D = 2200.0;
+    const float Y0_3D = 820.0;
     uniform vec3 uCam3D;
     vec4 project3D(vec3 P, vec4 view, out vec2 wScreen, out float dZ) { dZ = 1800.0; wScreen = P.xy; return vec4(0.0, 0.0, 0.0, 1.0); }
   `;
@@ -1164,6 +1294,14 @@
   const W3D_SHADOW = window.KelpWorld3D?.SHADOW_SAMPLE_GLSL || `
     uniform sampler2D uShadowMap;
     float sampleShadow3D(vec4 sc) { return 1.0; }
+  `;
+  // A point of the picture at depth z, as a place in the 3D world: the inverse of the camera at rest.
+  const W3D_PLACE = `
+    vec3 place3D(vec2 w, float z) {
+      float ds = mix(0.34, 1.28, clamp((z - 0.18) / 0.87, 0.0, 1.0));
+      float k = 1.0 / max(0.28, ds);
+      return vec3(X0_3D + (w.x - X0_3D) * k, Y0_3D + (w.y - Y0_3D) * k, FOCAL3D * k);
+    }
   `;
   const IDENTITY4 = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
 
@@ -1183,6 +1321,10 @@
     uniform vec3 uPos3D;
     uniform mat4 uLightVP;
     uniform vec4 uSway;        // slow phases of the shared clock
+    uniform float uJaw;        // 0 shut .. 1 mouth thrown open to engulf
+    uniform float uAge, uMorphKind, uKype;   // 0 juvenile .. 1 old; see MORPH; 1 = a male that grows a hooked jaw
+    varying vec3 vRest;        // the point on the body at rest
+    varying float vMaw;        // 0 upper jaw .. 1 lower jaw
     varying vec2 vLimb;        // aLimb, for the skin
     varying vec2 vTex;
     varying vec2 vWorld;
@@ -1297,19 +1439,31 @@
       }
       // Benthic crawlers (spiny lobster, cleaner shrimp, crab, starfish): solidly grounded with subtle micro-motion.
       if (uSwimMode > 8.5 && uSwimMode < 9.5) {
-        if (uPec.w < 1.5) {
+        // Legs move only while the animal does; at rest every foot stays planted where it was put down.
+        float walk = clamp(uSpeedNorm * 1.6, 0.0, 1.0);
+        if (uPec.w > 3.5) {
+          // Goby: the front half is propped on the pelvic disc, the rear sculls in a hop; the pectorals fan now and then.
+          float s = 0.5 - p.x, rear = smoothstep(0.30, 1.0, s);
+          p.z += rear * rear * (0.085 * walk * sin(5.2 * s - uPhase) - uBend * 0.22);
+          float fan = smoothstep(0.045, 0.12, abs(p.z)) * smoothstep(0.02, 0.10, p.x) * smoothstep(0.34, 0.22, p.x);
+          p.y += fan * uPec.y * (0.25 + 0.75 * walk) * sin(uPhase * 1.6 + (p.z > 0.0 ? 0.0 : 1.2)) * step(0.0, p.y + 0.04);
+        } else if (uPec.w < 1.5) {
           float ant = smoothstep(uPec.x, 0.48, p.x) * smoothstep(-0.02, 0.18, p.y);
           p.z += ant * uPec.y * sin(uPhase + p.x * 6.0);
           p.y += ant * uPec.y * 0.45 * cos(uPhase * 1.1 + p.z * 8.0);
           float tailTip = smoothstep(-0.22, -0.48, p.x);
           p.y += tailTip * 0.012 * sin(uPhase * 0.8 + p.x * 5.0);
-          float legs = smoothstep(-0.04, -0.22, p.y);
-          p.x += legs * 0.010 * sin(uPhase * 2.4 + p.x * 18.0 + (p.z > 0.0 ? 0.0 : 3.14159));
-          p.y += legs * 0.006 * cos(uPhase * 2.4 + p.x * 18.0);
+          // Each leg swings forward through the air for half its cycle and pushes, flat on the ground, for the other half.
+          float legs = smoothstep(-0.02, -0.10, p.y) * smoothstep(0.03, 0.09, abs(p.z)) * walk;
+          float gait = uPhase * 2.4 + p.x * 18.0 + (p.z > 0.0 ? 0.0 : 3.14159);
+          p.x -= legs * 0.014 * cos(gait);
+          p.y += legs * 0.022 * max(0.0, sin(gait));
         } else if (uPec.w < 2.5) {
-          float outer = smoothstep(0.18, 0.48, length(p.xz));
-          p.y += outer * uPec.y * 0.65 * sin(uPhase * 1.8 + p.x * 10.0 + p.z * 9.0);
-          p.z += outer * uPec.y * 0.45 * cos(uPhase * 1.4 + p.x * 8.0);
+          // Crab: four pairs step sideways in alternating tetrads, lifted only on the way forward.
+          float outer = smoothstep(0.18, 0.48, length(p.xz)) * walk;
+          float gait = uPhase * 2.2 + floor((p.x + 0.5) * 9.0) * 3.14159 + (p.z > 0.0 ? 0.0 : 1.5708);
+          p.y += outer * 0.030 * max(0.0, sin(gait));
+          p.z -= outer * 0.018 * cos(gait);
         } else {
           p.y += uPec.y * 0.35 * sin(uPhase) * smoothstep(-0.05, 0.08, p.y);
         }
@@ -1478,13 +1632,44 @@
                    + vec3(-sin(b), 0.0, cos(b)) * p.z;
     }
 
+    // What the years do to the outline, before anything moves.
+    vec3 ripen(vec3 p) {
+      if (uMorphKind < 0.5) return p;
+      if (uMorphKind < 1.5) {              // old ishidai: a hump rises behind the head
+        p.y += 0.022 * smoothstep(0.58, 0.88, uAge) * smoothstep(-0.02, 0.12, p.x) * smoothstep(0.34, 0.20, p.x) * smoothstep(0.02, 0.10, p.y);
+      } else if (uMorphKind > 2.5 && uMorphKind < 3.5) {
+        p.yz *= 1.0 + 0.09 * smoothstep(0.65, 0.90, uAge) * smoothstep(-0.42, -0.18, p.x) * smoothstep(0.52, 0.30, p.x);
+      } else if (uMorphKind > 3.5) {       // cock salmon: the snout lengthens and bends down over the lower jaw, which curves up to meet it
+        float k = uKype * smoothstep(0.65, 0.92, uAge), snout = smoothstep(0.34, 0.48, p.x), lower = smoothstep(0.006, -0.022, p.y);
+        p.y += k * (1.0 - lower) * 0.018 * (sin(snout * 3.14159) - 1.5 * snout * snout * snout);
+        p.x += k * (1.0 - lower) * 0.020 * snout * snout;
+        p.y += k * lower * 0.016 * snout * snout * snout;
+      }
+      return p;
+    }
+    // The strike: the lower jaw drops on its hinge, the upper lip is thrust forward and the gill covers flare, and all of it sucks.
+    float mandible(vec3 p) { return smoothstep(0.006, -0.022, p.y) * (1.0 - aLimb.x); }      // the gape opens at y = -0.008
+    vec3 gape(vec3 p) {
+      if (uJaw < 0.004) return p;
+      float lower = mandible(p), jawMask = lower * smoothstep(0.20, 0.47, p.x);
+      p.y -= uJaw * 0.095 * jawMask;
+      p.x -= uJaw * 0.030 * jawMask;
+      float lip = (1.0 - lower) * smoothstep(0.30, 0.48, p.x) * smoothstep(0.11, 0.03, p.y);
+      p.x += uJaw * 0.024 * lip;
+      p.y += uJaw * 0.013 * lip;
+      float gill = smoothstep(0.10, 0.16, p.x) * smoothstep(0.28, 0.20, p.x) * smoothstep(0.03, 0.05, abs(p.z)) * (1.0 - aLimb.x);
+      p.z += uJaw * 0.038 * gill * sign(p.z);
+      return p;
+    }
+    vec3 live(vec3 p) { return swim(gape(ripen(p))); }
+
     void main() {
       // The normal follows whatever the body does: two short steps along the skin are carried through the motion.
       const float STEP = 0.004;
       vec3 t1 = normalize(cross(aNormal, abs(aNormal.y) < 0.8 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
       vec3 t2 = cross(aNormal, t1);
-      vec3 p = swim(aPoint);
-      vec3 n = cross(swim(aPoint + t1 * STEP) - p, swim(aPoint + t2 * STEP) - p);
+      vec3 p = live(aPoint);
+      vec3 n = cross(live(aPoint + t1 * STEP) - p, live(aPoint + t2 * STEP) - p);
 
       #define POSE(q) q.yz = turn(q.yz, uRoll); q.xy = turn(q.xy, uPitch); q.xz = turn(q.xz, uYaw);
       POSE(p) POSE(n)
@@ -1493,6 +1678,8 @@
       vTex = aUv;
       vThin = aThin;
       vLimb = aLimb;
+      vRest = aPoint;
+      vMaw = mandible(aPoint);
       vPlace = vec2(0.5 - aPoint.x, 0.5 - 0.5 * aNormal.y);
 
       if (uWorld3D > 0.5) {
@@ -1538,8 +1725,12 @@
     uniform vec3 uPos, uSun, uAmbient;
     uniform float uCaustic, uBio, uGloss, uGround, uSat, uTilt, uBumpiness, uGlow;
     uniform float uSwimMode, uPhase, uGlowKind;
+    uniform float uJaw, uAge, uMorphKind, uGroundContact;
+    uniform vec2 uBelly;       // lowest and highest point of the body at rest
     uniform vec4 uPec;
     uniform vec4 uSway, uWebShift;
+    varying vec3 vRest;
+    varying float vMaw;
 
     // Tangent-space relief without stored tangents: the frame comes from screen derivatives.
     vec3 bumped(vec3 N, float strength) {
@@ -1653,6 +1844,64 @@
       OUT = vec4(disp(mix(water, c, 0.35 + 0.65 * uFade)) * alpha, alpha);
     }
 
+    const vec3 LUMA = vec3(0.30, 0.55, 0.15);
+    float grit(vec2 p) { return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453); }
+
+    // The dress of each age. shine: how much more the scales mirror. BODY_FS only exists in WebGL2, so textureLod is safe.
+    vec3 dressed(vec3 albedo, inout float shine) {
+      float young, old, lum = dot(albedo, LUMA), side = smoothstep(0.80, 0.25, vPlace.y);
+      // Scale relief without the pattern: the skin against its own blur.
+      vec3 relief = clamp(albedo / max(lin(textureLod(uSkin, vTex, 1.8).rgb), vec3(0.018)), 0.55, 1.75);
+      vec3 tone = lin(textureLod(uSkin, vTex, 4.2).rgb);
+      float toneLum = max(dot(tone, LUMA), 0.012);
+      float eye = smoothstep(0.050, 0.030, length((vRest.xy - vec2(0.352, 0.034)) * vec2(1.0, 1.1))) * smoothstep(0.045, 0.012, lum);
+      float muzzle = vRest.x - 0.62 * max(0.0, vRest.y + 0.012) - 0.25 * max(0.0, -0.045 - vRest.y);      // white climbs from the lips, not over the eye
+      if (uMorphKind < 1.5) {
+        young = smoothstep(0.30, 0.10, uAge);
+        float pale = smoothstep(0.030, 0.150, lum);
+        albedo = mix(albedo, mix(albedo * 0.38, albedo * vec3(1.30, 1.10, 0.66) + vec3(0.026, 0.016, 0.000), pale), young);
+        old = smoothstep(0.58, 0.86, uAge);
+        // Silver of an old male: the bars are levelled out of the blurred skin, only a breath of them is left.
+        vec3 flat_ = tone * mix(1.0, 0.120 / toneLum, 0.88);
+        vec3 pewter = mix(vec3(0.172, 0.160, 0.132), vec3(0.058, 0.057, 0.050), smoothstep(-0.05, 0.15, vRest.y));
+        vec3 silver = mix(flat_, pewter, 0.74) * relief;
+        albedo = mix(albedo, silver, old * (1.0 - eye));
+        shine += 0.55 * old;
+        float snout = old * smoothstep(0.355, 0.430, muzzle) * (1.0 - eye);
+        albedo = mix(albedo, vec3(0.016, 0.017, 0.020) * mix(vec3(1.0), relief, 0.45), snout);
+        shine -= 0.45 * snout;
+      } else if (uMorphKind < 2.5) {
+        young = smoothstep(0.30, 0.10, uAge);
+        albedo = mix(albedo, mix(albedo * 0.45, albedo * vec3(1.18, 1.10, 0.86), smoothstep(0.03, 0.15, lum)), young);
+        old = smoothstep(0.58, 0.86, uAge);
+        vec3 slate = mix(vec3(0.092, 0.098, 0.080), vec3(0.036, 0.042, 0.036), side) * mix(1.0, toneLum / 0.10, 0.12);
+        albedo = mix(albedo, slate * relief, old * (1.0 - eye) * 0.94);
+        float snout = old * smoothstep(0.350, 0.415, muzzle) * (1.0 - eye);
+        albedo = mix(albedo, vec3(0.80, 0.79, 0.75) * mix(vec3(1.0), relief, 0.5), snout);
+        shine -= 0.5 * snout;
+      } else if (uMorphKind < 3.5) {
+        old = smoothstep(0.65, 0.92, uAge);
+        // The patina follows the fish: blue backs turn to indigo steel, brown ones to bronze, the flanks take olive gold.
+        vec3 patina = mix(vec3(1.22, 0.98, 0.66), vec3(0.72, 0.86, 1.34), smoothstep(-0.004, 0.030, tone.b - tone.r));
+        patina = mix(vec3(1.16, 1.08, 0.72), patina, side);
+        albedo = mix(albedo, albedo * patina * mix(1.0, 0.80, side), old * 0.72 * (1.0 - eye));
+        shine += 0.18 * old;
+      } else {
+        young = smoothstep(0.40, 0.18, uAge);
+        // Fresh from the sea: every colour hides under guanine silver, only the back stays steel blue.
+        vec3 chrome = mix(vec3(0.430, 0.465, 0.480), vec3(0.050, 0.092, 0.120), smoothstep(0.005, 0.080, vRest.y)) * mix(1.0, dot(relief, LUMA), 0.8);
+        albedo = mix(albedo, chrome, young * 0.95 * (1.0 - eye) * (1.0 - vThin * 0.6));
+        shine += 0.95 * young;
+        old = smoothstep(0.65, 0.92, uAge);
+        float trunk = smoothstep(0.30, 0.18, vRest.x) * (1.0 - 0.5 * vThin), blotch = 0.5 + 0.5 * sin(vRest.x * 38.0 + 3.0 * sin(vRest.y * 26.0));
+        vec3 bride = mix(vec3(0.360, 0.028, 0.026), vec3(0.150, 0.016, 0.034), blotch * 0.65) * mix(0.75, 1.25, clamp(toneLum * 5.0, 0.0, 1.0));
+        vec3 head = mix(albedo, vec3(0.060, 0.085, 0.050) * relief, 0.55);
+        albedo = mix(albedo, mix(head, bride * relief, trunk), old * 0.80 * (1.0 - eye));
+        shine -= 0.45 * old;
+      }
+      return albedo;
+    }
+
     void main() {
       // A giant seen end-on reaches deep into the water: its far end is veiled more than its near end.
       float far = clamp((1.02 - uDepth) / 0.82 - vBody.z * uPos.z / 2600.0, 0.0, 1.0);
@@ -1662,7 +1911,25 @@
       if (uMermaid > 0.5) { princess(far, rock); return; }
       vec3 albedo = lin(texture2D(uSkin, vTex, far * 1.15 - 0.45).rgb);
       vec3 orm = texture2D(uOrm, vTex).rgb;
-      float ao = mix(0.35, 1.0, orm.r), rough = clamp(orm.g, 0.12, 0.95);
+      float shine = 1.0, maw = 0.0;
+      if (uMorphKind > 0.5) albedo = dressed(albedo, shine);
+      // Inside the open mouth: the skin stretched between the jaws is no skin but the throat behind it.
+      if (uJaw > 0.05) {
+        float gap = 4.0 * vMaw * (1.0 - vMaw), wide = smoothstep(0.05, 0.28, uJaw);
+        // Seen from the side the front of the gape is simply open; further back the cheek is stretched across it.
+        if (gap > 0.34 && vRest.x > mix(0.470, 0.395, wide) && vRest.y < 0.010) discard;
+        maw = smoothstep(0.335, 0.380, vRest.x) * smoothstep(0.30, 0.70, gap) * wide * step(vRest.y, 0.010);
+        if (!gl_FrontFacing) maw = 1.0;                    // the lining of mouth and throat (p.x > 0.28 is all that shows)
+        albedo = mix(albedo, vec3(0.24, 0.05, 0.06), maw);
+        shine *= 1.0 - 0.7 * maw;
+      }
+      // Whatever lies on the bottom wears some of it: sand settles on the fringe of a flatfish.
+      if (uGroundContact > 0.0 && uSwimMode > 7.5 && uSwimMode < 8.5) {
+        float fringe = smoothstep(0.10, 0.30, abs(vRest.z)) * smoothstep(-0.02, 0.01, vRest.y + 0.02);
+        float grains = 0.45 + 0.55 * grit(vRest.xz * 420.0);
+        albedo = mix(albedo, vec3(0.46, 0.40, 0.29) * (0.7 + 0.5 * grit(vRest.zx * 610.0)), 0.22 * uGroundContact * fringe * grains * 1.6);
+      }
+      float ao = mix(0.35, 1.0, orm.r) * (1.0 - 0.66 * maw * smoothstep(0.50, 0.30, vRest.x)), rough = clamp(orm.g, 0.12, 0.95);
 
       vec3 G = normalize(vNormal), N = bumped(G, uBumpiness);
       vec3 V = normalize(vec3(0.0, uTilt, 1.0));
@@ -1681,6 +1948,10 @@
       light += ambient * vec3(0.95, 1.0, 0.92) * uGround * (1.0 - sky) * 0.45 * ao;
       light *= mix(0.66, 1.0, smoothstep(-0.75, 0.25, G.y));    // ventral shade
       light += (ambient * 0.09 + water * 0.55) * (1.0 - 0.5 * sky) * uGlow;      // water glows from every side: no belly goes black
+      // Where the belly meets the ground no light gets in between.
+      float sole = uGroundContact * smoothstep(0.22, 0.0, (vRest.y - uBelly.x) / max(0.02, uBelly.y - uBelly.x));
+      light *= 1.0 - 0.62 * sole;
+      ao *= 1.0 - 0.5 * sole;
       vec3 skin = mix(vec3(dot(albedo, vec3(0.3, 0.55, 0.15))), albedo, uSat);
       vec3 c = skin * light;
 
@@ -1703,11 +1974,12 @@
       // Wet skin: a broad sheen and a glint, both as tight as the skin is smooth, and the water mirrored at grazing angles.
       float nh = max(dot(N, normalize(L + V)), 0.0), smooth_ = 1.0 - rough;
       float sheen = pow(nh, mix(6.0, 16.0, smooth_)) * 0.24 + pow(nh, mix(22.0, 90.0, smooth_)) * mix(0.18, 0.60, smooth_) * (0.6 + web);
-      c += sun * vec3(0.86, 0.97, 1.0) * sheen * uGloss * ao * sh;
+      float gloss = uGloss * max(0.0, shine);
+      c += sun * vec3(0.86, 0.97, 1.0) * sheen * gloss * ao * sh;
       // Silver scales are small mirrors: a flank that banks toward the light throws the bright surface back.
       float mirror = max(dot(reflect(-V, N), L), 0.0);
-      float silver = smoothstep(0.35, 0.90, uGloss) * smoothstep(0.02, 0.30, dot(albedo, vec3(0.33)));
-      c += sun * mix(vec3(0.90, 0.98, 1.0), skin * 2.0, 0.35) * (pow(mirror, 12.0) * 0.20 + pow(mirror, 48.0) * 0.34 * (0.5 + web)) * silver * max(1.0, uGloss) * ao * sh;
+      float silver = smoothstep(0.35, 0.90, gloss) * smoothstep(0.02, 0.30, dot(albedo, vec3(0.33)));
+      c += sun * mix(vec3(0.90, 0.98, 1.0), skin * 2.0, 0.35) * (pow(mirror, 12.0) * 0.20 + pow(mirror, 48.0) * 0.34 * (0.5 + web)) * silver * max(1.0, gloss) * ao * sh;
       float rimward = 1.0 - max(clamp(dot(N, V), 0.0, 1.0), body);
       float graze = pow(rimward, 5.0);
       c += (water * 1.3 + ambient * 0.06 * sky) * graze * mix(0.10, 0.45, smooth_) * ao;
@@ -1779,7 +2051,7 @@
     }
   `;
 
-  const PARTICLE_VS = W3D_PROJECT + `
+  const PARTICLE_VS = W3D_PROJECT + W3D_PLACE + `
     attribute vec2 aCorner;
     attribute vec4 aBox;       // world x, y, half width, half height
     attribute vec4 aInfo;      // kind, opacity, seed, depth
@@ -1793,12 +2065,8 @@
       vInfo = aInfo;
       vWorld = aBox.xy + aCorner * aBox.zw;
       if (uWorld3D > 0.5) {
-        float ds = mix(0.34, 1.28, clamp((aInfo.w - 0.18) / 0.87, 0.0, 1.0));
-        float d = FOCAL3D / max(0.28, ds);
-        float k = d / FOCAL3D;
-        vec3 P = vec3(X0_3D + (vWorld.x - X0_3D) * k, Y0_3D + (vWorld.y - Y0_3D) * k, d);
         vec2 ws; float dZ;
-        gl_Position = project3D(P, uView, ws, dZ);
+        gl_Position = project3D(place3D(vWorld, aInfo.w), uView, ws, dZ);
         return;
       }
       vec2 n = (vWorld - uView.xy) / uView.zw;
@@ -1819,6 +2087,103 @@
       if (uWorld3D > 0.5) return mix(lin(uScatter), lin(uAmbient), 0.35);
       vec2 s = clamp((world - uView.xy) / uView.zw, 0.002, 0.998);
       return lin(texture2D(uTank, s * uCover.xy + uCover.zw, bias).rgb);
+    }
+    // The tackle box: everything of kind 15 and up. w is always the depth, z an angle (whole turns carry a second value).
+    vec2 spun(vec2 p, float a) { float ca = cos(a), sa = sin(a); return vec2(ca * p.x + sa * p.y, ca * p.y - sa * p.x); }
+    float bar(vec2 p, vec2 a, vec2 b, float w) {       // a rod from a to b
+      vec2 d = b - a;
+      return smoothstep(w, w * 0.45, length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)));
+    }
+    float hookShape(vec2 p, float w) {                 // eye at the origin, shank along +x, bend and point below
+      float arc = abs(length(p - vec2(0.62, 0.26)) - 0.26);
+      float bend = smoothstep(w, w * 0.45, arc) * step(0.60, p.x);
+      return max(max(bar(p, vec2(0.05, 0.0), vec2(0.62, 0.0), w), bend), max(bar(p, vec2(0.62, 0.52), vec2(0.40, 0.50), w), bar(p, vec2(0.40, 0.50), vec2(0.50, 0.40), w)));
+    }
+    vec4 gear(float kind, vec2 p, float r, float alpha) {
+      vec3 sun = lin(uSun), amb = lin(uAmbient);
+      float ang = mod(vInfo.z, 6.2831853), extra = floor(vInfo.z / 6.2831853) / 64.0;
+      vec2 q = spun(p, ang);
+      if (kind < 15.5) {                       // water rushing into a mouth: a tapering streak along x
+        float body = exp(-pow((q.y - 0.10 * (1.0 - q.x * q.x)) * (9.0 + 7.0 * (q.x + 1.0)), 2.0)) * smoothstep(-1.0, -0.2, q.x) * smoothstep(0.98, 0.55, q.x);
+        float a = body * alpha;
+        return vec4(disp(amb * 0.80 + sun * 0.45) * a, a * 0.55);
+      }
+      if (kind < 16.5) {                       // cone float: yellow top above the water, vermilion body, dark foot
+        float h = p.y * 0.5 + 0.5;             // 0 top .. 1 foot
+        float width = mix(0.60, 0.12, smoothstep(0.42, 1.0, h)) * smoothstep(-0.02, 0.18, h) + 0.02;
+        float body = smoothstep(width + 0.05, width - 0.05, abs(q.x)) * step(0.02, h) * step(h, 0.985);
+        vec3 paint = h < 0.30 ? vec3(0.95, 0.74, 0.04) : h < 0.74 ? vec3(0.90, 0.13, 0.03) : vec3(0.05, 0.05, 0.06);
+        paint = mix(paint, vec3(0.86), smoothstep(0.018, 0.008, abs(h - 0.74)));
+        float round = sqrt(max(0.0, 1.0 - pow(q.x / max(width, 0.05), 2.0)));
+        vec3 c = paint * (amb * 0.55 + sun * (0.30 + 0.75 * round)) + sun * pow(max(0.0, 1.0 - length((q - vec2(-0.18, -0.38)) * vec2(2.6, 1.7))), 3.0) * 0.75;
+        float a = body * alpha;
+        return vec4(disp(c) * a, a);
+      }
+      if (kind < 17.5) {                       // metal jig, tied at x = -0.92: a slanted, faceted slab of foil with twin assist hooks at its head
+        float s = (q.x + 0.42) / 1.30, w = 0.175 * sqrt(max(0.0, 1.0 - pow((s - 0.55) / 0.60, 2.0))) + 0.004;
+        float body = smoothstep(w, w - 0.035, abs(q.y)) * step(-0.05, s) * step(s, 1.05);
+        float facet = floor((q.y / max(w, 0.03) + 1.0) * 1.5), turn = extra * 6.2831853;
+        float flash = pow(max(0.0, sin(turn * 3.0 + facet * 1.9 + s * 2.2)), 6.0);
+        vec3 foil = mix(vec3(0.10, 0.24, 0.52), vec3(0.66, 0.72, 0.76), smoothstep(-0.7, 0.4, q.y / max(w, 0.03)));
+        foil = mix(foil, 0.5 + 0.5 * cos(6.2831853 * (vec3(0.0, 0.33, 0.67) + s * 1.7 + turn * 0.5 + facet * 0.21)) * vec3(0.8, 0.95, 1.1), 0.20);
+        foil *= 0.82 + 0.18 * step(0.5, fract(s * 15.0 + q.y * 6.0));
+        float eye = length(q - vec2(-0.27, -0.02));
+        foil = mix(foil, vec3(0.92, 0.90, 0.70), smoothstep(0.060, 0.045, eye));
+        foil = mix(foil, vec3(0.01), smoothstep(0.034, 0.022, eye));
+        vec3 c = foil * (amb * 0.60 + sun * 0.62) + (sun * 1.1 + amb * 0.3) * flash;
+        float ring = smoothstep(0.022, 0.010, abs(length(q - vec2(-0.60, 0.0)) - 0.055)), knot = bar(q, vec2(-0.92, 0.0), vec2(-0.64, 0.0), 0.022);
+        float swing = 0.45 * sin(turn * 2.0);
+        float hooks = max(hookShape(spun(q - vec2(-0.60, 0.02), 0.85 + swing) * 1.9, 0.075), hookShape(spun(q - vec2(-0.60, -0.02), -0.55 + swing) * vec2(1.9, -1.9), 0.075));
+        float metal = max(max(ring, knot), hooks);
+        c = mix(c, vec3(0.42, 0.46, 0.50) * (amb * 0.6 + sun * 0.9), metal * (1.0 - body));
+        float a = max(body, metal) * alpha;
+        return vec4(disp(c) * a, a);
+      }
+      if (kind < 18.5) {                       // long-spined sea urchin, a ball of needles
+        float th = atan(p.y, p.x), n = 34.0, cell = floor(th / 6.2831853 * n), off = fract(th / 6.2831853 * n) - 0.5;
+        float len = 0.62 + 0.36 * fract(sin(cell * 12.99) * 43758.5), wag = 0.16 * sin(vInfo.z + cell * 2.4) * r;
+        float wide = 0.034 * (1.0 - 0.72 * r / len) / (max(r, 0.12) * 6.2831853 / n);
+        float spine = smoothstep(wide * 1.5, wide * 0.6, abs(off + wag * 0.5)) * smoothstep(len + 0.03, len - 0.03, r);
+        float test = smoothstep(0.35, 0.30, r);
+        float shell = sqrt(max(0.0, 1.0 - pow(r / 0.35, 2.0)));
+        vec3 c = mix(vec3(0.016, 0.010, 0.026), vec3(0.020, 0.012, 0.028), test) * (amb * 0.8 + sun * (0.5 + 0.8 * max(0.0, -p.y)));
+        c += test * sun * pow(max(0.0, dot(normalize(vec3(p, shell * 0.4 + 0.01)), normalize(vec3(-0.3, -0.7, 0.6)))), 18.0) * 0.12;
+        c += spine * (1.0 - test) * sun * vec3(0.050, 0.036, 0.060) * smoothstep(0.35, 0.9, r);
+        float a = max(test, spine * 0.92) * alpha;
+        return vec4(disp(c) * a, a);
+      }
+      if (kind < 19.5) {                       // forged hook
+        float a = hookShape(q * 1.06 + vec2(0.10, 0.18), 0.085) * alpha;
+        return vec4(disp(vec3(0.46, 0.50, 0.54) * (amb * 0.6 + sun * 0.95)) * a, a);
+      }
+      if (kind < 20.5) {                       // where a body touches the ground
+        float a = (exp(-r * r * 3.4) - 0.033) * alpha;
+        return vec4(vec3(0.006, 0.030, 0.045) * max(0.0, a), max(0.0, a));
+      }
+      if (kind < 21.5) {                       // cloud of fine sediment
+        float lump = 0.70 + 0.30 * sin(q.x * 4.0 + vInfo.z * 3.0) * sin(q.y * 5.0 - vInfo.z * 2.0);
+        float a = max(0.0, exp(-r * r * 2.6) - 0.075) * lump * alpha;
+        return vec4(disp(vec3(0.40, 0.35, 0.26) * (amb * 0.62 + sun * 0.34)) * a, a * 0.92);
+      }
+      if (kind < 22.5) {                       // milky water full of air, under a breaking wave
+        float curd = 0.62 + 0.38 * sin(q.x * 5.0 + 2.0 * sin(q.y * 4.0 + vInfo.z)) * sin(q.y * 6.0 - vInfo.z * 1.3);
+        float a = max(0.0, exp(-r * r * 2.4) - 0.09) * curd * alpha;
+        return vec4(disp(amb * vec3(0.70, 0.86, 0.92) + sun * 0.18) * a, a * 0.80);
+      }
+      if (kind < 23.5) {                       // pear-shaped bottom sinker
+        float h = p.y * 0.5 + 0.5, w = 0.70 * smoothstep(0.0, 0.70, h) * sqrt(max(0.0, 1.0 - pow(max(0.0, (h - 0.62) / 0.38), 2.0))) + 0.05;
+        float body = smoothstep(w + 0.05, w - 0.06, abs(p.x)) * step(0.02, h) * step(h, 0.99);
+        float round = sqrt(max(0.0, 1.0 - pow(p.x / max(w, 0.06), 2.0)));
+        vec3 c = vec3(0.10, 0.115, 0.13) * (amb * 0.6 + sun * (0.25 + 1.1 * round * (1.0 - 0.6 * h))) + sun * pow(max(0.0, 1.0 - length((p - vec2(-0.20, -0.05)) * vec2(3.0, 1.8))), 3.0) * 0.30;
+        float a = body * alpha;
+        return vec4(disp(c) * a, a);
+      }
+      // barrel swivel: two rings and a brass barrel
+      float rings = max(smoothstep(0.13, 0.06, abs(length(q - vec2(-0.62, 0.0)) - 0.25)), smoothstep(0.13, 0.06, abs(length(q - vec2(0.62, 0.0)) - 0.25)));
+      float barrel = smoothstep(0.26, 0.18, abs(q.y)) * smoothstep(0.42, 0.34, abs(q.x));
+      vec3 c = mix(vec3(0.44, 0.47, 0.50), vec3(0.62, 0.46, 0.16), barrel) * (amb * 0.55 + sun * (0.55 + 0.5 * smoothstep(0.2, -0.2, q.y)));
+      float a = max(rings, barrel) * alpha;
+      return vec4(disp(c) * a, a);
     }
     void main() {
       float r2 = dot(vCorner, vCorner);
@@ -1851,12 +2216,14 @@
         vec3 c = vec3(0.50, 0.24, 0.085) * lump * (d * lin(uSun) + 0.30 * lin(uAmbient));
         float a = smoothstep(1.0, 0.80, r) * vInfo.y;
         OUT = vec4(disp(c) * a, a);
-      } else if (vInfo.x > 13.5) {             // scale torn loose: a silver or red flake that flashes as it spins
+      } else if (vInfo.x > 14.75) {
+        OUT = gear(vInfo.x, vCorner, r, vInfo.y);
+      } else if (vInfo.x > 13.5) {             // scale torn loose: a silver (14) or red (14.4) flake that flashes as it spins
         float ca = cos(vInfo.z), sa = sin(vInfo.z), face = abs(sin(vInfo.z * 2.3));
         vec2 q = vec2(ca * vCorner.x - sa * vCorner.y, (sa * vCorner.x + ca * vCorner.y) / (0.18 + 0.42 * face));
         float flake = smoothstep(0.70, 0.52, length(q));
         float star = 0.7 * pow(face, 16.0) * exp(-abs(vCorner.x) * 9.0 - abs(vCorner.y) * 4.0);
-        vec3 c = mix(vec3(0.70, 0.76, 0.74), vec3(0.62, 0.10, 0.05), vInfo.w) * (0.30 + 0.85 * pow(face, 4.0)) * lin(uSun);
+        vec3 c = mix(vec3(0.70, 0.76, 0.74), vec3(0.62, 0.10, 0.05), step(14.2, vInfo.x)) * (0.30 + 0.85 * pow(face, 4.0)) * lin(uSun);
         float a = min(1.0, flake * 0.88 + star) * vInfo.y;
         OUT = vec4(disp(c + star * 0.6 * lin(uSun)) * a, a);
       } else if (vInfo.x > 12.5) {             // strip of squid: pale, translucent, softly folding
@@ -1959,14 +2326,20 @@
 
   // Fishing line: a ribbon about one monofilament wide with soft edges. A fly line starts as a thick
   // golden-olive cord and tapers through the leader into a tippet that is barely there.
-  const LINE_VS = `
+  const LINE_VS = W3D_PROJECT + W3D_PLACE + `
     attribute vec4 aPoint;     // world x, y, side (-1 / +1), distance along the line
     uniform vec4 uView;
+    uniform float uWorld3D, uLineZ;
     varying vec2 vSide;
     varying vec2 vWorld;
     void main() {
       vSide = aPoint.zw;
       vWorld = aPoint.xy;
+      if (uWorld3D > 0.5) {
+        vec2 ws; float dZ;
+        gl_Position = project3D(place3D(aPoint.xy, uLineZ), uView, ws, dZ);
+        return;
+      }
       vec2 n = (aPoint.xy - uView.xy) / uView.zw;
       gl_Position = vec4(n.x * 2.0 - 1.0, 1.0 - n.y * 2.0, 0.0, 1.0);
     }
@@ -1978,6 +2351,7 @@
     uniform vec3 uSun, uAmbient;
     uniform float uAlpha, uTaut, uShine;
     uniform vec2 uFly;         // 1 / length, share of the length that is fly line (0 = plain nylon)
+    uniform vec4 uTint;        // colour of a leader that is no nylon (wire, pink fluorocarbon) and how much of it shows
     void main() {
       float core = smoothstep(1.0, 0.15, abs(vSide.x));
       // Nylon catches the sun in short stretches; under load they run along the line.
@@ -1985,6 +2359,10 @@
       float shine = 0.30 + 0.70 * g * g + 0.35 * uTaut;
       vec3 c = lin(uAmbient) * vec3(0.70, 0.90, 0.96) + lin(uSun) * 0.35 * shine;
       float a = core * uAlpha * (0.34 + 0.34 * shine);
+      if (uTint.a > 0.0) {
+        c = mix(c, uTint.rgb * (lin(uAmbient) * 0.7 + lin(uSun) * (0.3 + 0.7 * shine)), uTint.a);
+        a = mix(a, core * uAlpha * 0.94, uTint.a);
+      }
       if (uFly.y > 0.0) {
         float s = vSide.y * uFly.x;
         float cord = smoothstep(uFly.y + 0.05, uFly.y - 0.05, s);
@@ -2298,7 +2676,10 @@
       const loose = looseHair({ position: P, uv: T, indices, images }, weld, make.hair);
       for (let i = 0; i < count; i++) vertices[i * BODY_FLOATS + 9] = loose[i];
     }
-    return { vertices, roots };
+    // The sole: the lowest skin of the trunk and legs, leaving out the few vertices of a trailing fin tip.
+    const heights = Float32Array.from({ length: count }, (_, i) => P[i * 3 + 1]).sort();
+    const belly = [heights[Math.floor(count * 0.015)], heights[Math.floor(count * 0.985)]];
+    return { vertices, roots, belly };
   }
 
   // Hair is told from skin by its darkness. How freely a lock may drift is the way over its surface to the nearest
@@ -2376,6 +2757,8 @@
       this.surf = [];
       this.plume = [];         // bubbles stirred up by the fishing
       this.plumeClock = null;
+      this.silt = [];          // sediment raised by animals that hop on the bottom
+      this.treads = new Map(); // id -> where a bottom dweller stood last
       this.tank = null;        // state of the raised tank: { clarity, aeration, surge }
       this.haze = 0;           // drawn turbidity, 0 .. 1
       this.air = { on: true, since: -Infinity, level: 1 };
@@ -2389,7 +2772,7 @@
 
       const opts = { alpha: false, antialias: true, depth: true, stencil: false, powerPreference: "high-performance" };
       this.gl = canvas.getContext("webgl2", opts);
-      this.gl2 = !!this.gl;
+      this.gl2 = ReefRenderer.webgl2 = !!this.gl;
       if (!this.gl) this.gl = canvas.getContext("webgl", opts);
       if (!this.gl) throw new Error("WebGL is not available");
 
@@ -2398,7 +2781,7 @@
       canvas.addEventListener("webglcontextrestored", () => {
         this._setup();
         if (this.world3d) this.world3d = new window.KelpWorld3D(this.gl, this);
-        if (HABITATS[this.habitat]?.world3d) this.world3d?.ensureAssets();
+        if (HABITATS[this.habitat]?.world3d) { this.world3d?.setTheme?.(this.habitat); this.world3d?.ensureAssets(); }
         if (this.tankImage) this._uploadTank();
         for (const s of this.sprites.values()) if (s.source) this._uploadSprite(s);
         this.models.clear();     // fetched again on the next frame
@@ -2531,6 +2914,7 @@
     }
     static still(habitat, screen) {
       const h = HABITATS[habitat] || HABITATS.genryu;
+      if (h.world3d && window.KelpWorld3D && ReefRenderer.webgl2) return null;      // no photograph of a world made of polygons
       return `assets/${h.tank}_${screen}.${h.still || "webp"}`;
     }
 
@@ -2544,10 +2928,16 @@
       this.pendingTank = true;
       try {
         if (HABITATS[key].world3d && this.world3d) {
+          // From one world to the next: let the view sink into open water before the ground changes under it.
+          if (this.is3D && this.habitat !== key && this.veil < 0.9) await new Promise(done => setTimeout(done, 260));
+          if (this.tankKey !== key || this.screen !== screen) return;
+          const themed = this.world3d.setTheme?.(key);
           await this.world3d.ensureAssets();
+          await themed;
           if (this.tankKey !== key || this.screen !== screen) return;
           this.habitat = key;
-          this.plume.length = 0;
+          this.world3d.setTheme?.(this.habitat);      // another switch may have come and gone while the assets loaded
+          this._clearTraces();
           if (!this.tankTexture) {
             this.tankTexture = this._dataTexture(new Uint8Array([12, 42, 44, 255]), 1, 1, this.gl.CLAMP_TO_EDGE);
             this.maskTexture = this._dataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, this.gl.CLAMP_TO_EDGE);
@@ -2569,7 +2959,7 @@
         this.tankImage = img;
         this.terrainImage = terrain;
         this.habitat = key;
-        this.plume.length = 0;
+        this._clearTraces();
         this._aim(!this.tankTexture);
         this._place();
         if (!this.lost) this._uploadTank();
@@ -2578,6 +2968,13 @@
         if (this.tankKey === key) { this.tankKey = null; this.pendingTank = false; }
         throw err;
       }
+    }
+    // Whatever hung in the water of the last place stays there.
+    _clearTraces() {
+      this.plume.length = 0;
+      this.silt.length = 0;
+      this.shocks = [];
+      this.treads.clear();
     }
     _uploadTank() {
       if (this.tankTexture) this.gl.deleteTexture(this.tankTexture);
@@ -2594,11 +2991,12 @@
     async ensureSprite(key) {
       this._ensureModel(key);
       const known = this.sprites.get(key);
+      if (known && !known.source && this.models.get(key)?.ready) return;      // the body is here, nobody misses the photo
       if (known && (known.source || known.loading || performance.now() < known.retryAt)) return;
       const sprite = { key, spec: SPECIES[key] || SPECIES.blue_tang, loading: true, source: null, retryAt: 0 };
       this.sprites.set(key, sprite);
       try {
-        const img = await loadImage(`assets/fish/${key}.png`);
+        const img = await loadImage(`assets/fish/${MODELS_3D[key]?.stand || key}.png`);
         const cut = sprite.spec.matte ? smoothEdge(img, sprite.spec.matte, sprite.spec.trim) : img;
         this._sculpt(sprite, cut);
         sprite.source = cut;
@@ -2618,10 +3016,11 @@
       const model = { key, make, loading: true, ready: false, retryAt: 0 };
       this.models.set(key, model);
       try {
-        const res = await fetch(`assets/models/${key}.glb`);
+        let res = await fetch(`assets/models/${key}.glb`);
+        if (!res.ok && make.stand) res = await fetch(`assets/models/${make.stand}.glb`);
         if (!res.ok) throw new Error(`cannot load ${key}.glb (${res.status})`);
         const glb = await parseGLB(await res.arrayBuffer());
-        const { vertices, roots } = rigBody(glb, make);
+        const { vertices, roots, belly } = rigBody(glb, make);
         if (this.lost || this.models.get(key) !== model) return;     // the context went away meanwhile
         const gl = this.gl, buffer = (target, data) => {
           const b = gl.createBuffer();
@@ -2640,7 +3039,7 @@
         this._attribute(a.aThin, 1, stride, 40);
         gl.bindVertexArray(null);
         Object.assign(model, {
-          roots, vao, vbo, ebo, spec: { ...SPECIES[key], ...make },
+          roots, belly, vao, vbo, ebo, spec: { ...SPECIES[key], ...make },
           count: glb.indices.length, indexType: glb.indices.BYTES_PER_ELEMENT === 4 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
           skin: texture(glb.images.base, [150, 150, 150, 255]), orm: texture(glb.images.orm, [255, 140, 0, 255]),
           bump: texture(glb.images.normal, [128, 128, 255, 255]), ready: true,
@@ -2817,14 +3216,67 @@
       this.lookTarget = { ...LIGHTING[this.lighting], ...HABITATS[this.habitat].look[this.lighting] };
       if (instant) this.look = structuredClone(this.lookTarget);
     }
-    // Snout of a drawn fish, for attaching the line. Matches the pose built in the vertex shader.
-    static mouth(f, reach = 0.415) {
-      const len = ReefRenderer.drawnLength(f), c = Math.cos(f.pitch), z = c * Math.sin(f.yaw) * reach;
-      const persp = 1 / (1 - z * 0.24);
-      const tilt = 0.10 + Math.max(-0.16, Math.min(0.16, (f.y - 1000) / 4200));
-      const low = -0.045;                      // the jaw sits a little below the axis
-      const px = (c * reach - Math.sin(f.pitch) * low) * Math.cos(f.yaw), py = Math.sin(f.pitch) * reach + c * low;
-      return [f.x + len * px * persp, f.y - len * (py * persp - z * tilt)];
+    // Where a point of the body is drawn: x nose +0.5 .. tail -0.5, y back, z right flank, in body lengths. It follows the
+    // same spine, pose and perspective as the vertex shader, so a hook set in a tail beats with it.
+    static bodyPoint(f, x, y, z = 0) {
+      const spec = { ...(SPECIES[f.sp] || SPECIES.blue_tang), ...MODELS_3D[f.sp] }, len = ReefRenderer.drawnLength(f), PIVOT = 0.42;
+      const cetacean = spec.mode === MODE.CETACEAN, eel = spec.mode === MODE.ANGUILLIFORM, bends = spec.mode === MODE.CARANGIFORM || spec.mode === MODE.GLIDER || cetacean || eel;
+      let q = [x - (0.5 - PIVOT), y, z];
+      if (bends) {
+        const effort = f.effort || 0, [sweep, reach, waves, power] = spec.amp, bend = (f.bend || 0) * (spec.flex ?? 1), lift = spec.lift || 0;
+        const gain = (lerp(0.30, 1, Math.min(1, Math.max(0, effort))) + 0.30 * Math.max(0, effort - 1)) * (1 + 0.55 * (f.frenzy || 0));
+        const angles = s => {
+          const e = Math.max(s, 1e-4) ** power, w = waves * s - (f.phase || 0), head = eel ? Math.min(1, Math.max(0, (s - 0.08) / 0.14)) : 1;
+          const slope = (reach * power * e / Math.max(s, eel ? 0.05 : 0.02) * Math.sin(w) + (sweep + reach * e) * waves * Math.cos(w)) * gain * head;
+          const back = Math.max(0, s - PIVOT) / (1 - PIVOT), front = Math.max(0, PIVOT - s) / PIVOT;
+          if (cetacean) return [-Math.atan(slope + lift * 2 * back / (1 - PIVOT)), -bend * (s - PIVOT)];
+          return [0, -Math.atan(slope) - bend * (eel ? 1.15 * back ** 1.25 - 0.18 * front : 1.05 * back ** 1.35 - 0.20 * front)];
+        };
+        const s = 0.5 - x, ds = (s - PIVOT) / 12, joint = [0, 0, 0];
+        for (let i = 0; i < 12; i++) {
+          const [a, b] = angles(PIVOT + (i + 0.5) * ds);
+          joint[0] -= Math.cos(a) * Math.cos(b) * ds; joint[1] -= Math.sin(a) * ds; joint[2] -= Math.cos(a) * Math.sin(b) * ds;
+        }
+        const [a, b] = angles(s), sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b);
+        q = [joint[0] - sa * cb * y - sb * z, joint[1] + ca * y, joint[2] - sa * sb * y + cb * z];
+      }
+      const roll = (f.bend || 0) * (spec.bank || 0.10), cr = Math.cos(roll), sr = Math.sin(roll), cp = Math.cos(f.pitch), sp = Math.sin(f.pitch), cy = Math.cos(f.yaw), sy = Math.sin(f.yaw);
+      let [px, py, pz] = [q[0], cr * q[1] - sr * q[2], sr * q[1] + cr * q[2]];
+      [px, py] = [cp * px - sp * py, sp * px + cp * py];
+      [px, pz] = [cy * px - sy * pz, sy * px + cy * pz];
+      if (ReefRenderer.world3D) {      // true perspective: the nearer end of a long body is drawn larger
+        const k = 1 / (1 - pz * len / 1800);
+        return [f.x + ((f.x - 2200) * (k - 1)) + len * px * k, f.y + ((f.y - 820) * (k - 1)) - len * py * k];
+      }
+      const persp = 1 / (1 - pz * 0.24), tilt = 0.10 + Math.max(-0.16, Math.min(0.16, (f.y - 1000) / 4200));
+      return [f.x + len * px * persp, f.y - len * (py * persp - pz * tilt)];
+    }
+    // Snout of a drawn fish, for attaching the line; the jaw sits a little below the axis.
+    static mouth(f, reach = 0.415) { return ReefRenderer.bodyPoint(f, reach + 0.08, -0.045); }
+    // Where a hook of the given hold sits on the drawn fish. hside: which corner of the mouth (+1 / "R" its right, -1 / "L" its left).
+    static hookPoint(fish, hookSpot, hside = 0) {
+      const spot = HOOK_SPOTS[hookSpot];
+      if (!spot) return ReefRenderer.mouth(fish);
+      const side = ReefRenderer.hookSide(fish, hside), jaw = fish.jaw || 0;
+      const drop = hookSpot === "lower_jaw" ? 0.075 * jaw : hookSpot === "kannuki" ? 0.030 * jaw : 0;
+      return ReefRenderer.bodyPoint(fish, spot[0], spot[1] - drop, spot[2] * side);
+    }
+    // +1 the fish's right flank, -1 its left; without word from the server, the one we can see.
+    static hookSide(fish, hside) {
+      const named = { L: -1, R: 1 }[String(hside)[0]?.toUpperCase()] ?? Math.sign(Number(hside) || 0);
+      return named || (Math.cos(fish.yaw) >= 0 ? 1 : -1);
+    }
+    // Where a point of the world lands on the canvas, in its own pixels, and how many of them one world unit takes there.
+    projectWorld(wx, wy, z = 0.88) {
+      const v = this.view, px = this.canvas.width / v.w, py = this.canvas.height / v.h, cam = this.shared?.uCam3D;
+      let x = wx, y = wy, near = 1;
+      if (this.is3D && cam) {
+        const k = 1 / Math.max(0.28, depthScale(z)), d = 1800 * k, away = Math.max(620, d - cam[2]);
+        near = d / away;
+        x = 2200 + cam[0] + ((wx - 2200) * k - cam[0]) * 1800 / away;
+        y = 820 + cam[1] + ((wy - 820) * k - cam[1]) * 1800 / away;
+      }
+      return { cx: (x - v.x) * px, cy: (y - v.y) * py, scale: px * near };
     }
     beatHz(key) { return (SPECIES[key] || SPECIES.blue_tang).beat; }
 
@@ -2849,10 +3301,11 @@
     }
 
     // ---------------------------------------------------------------- drawing
-    // scene: { time, dt, fish: [{sp,x,y,z,size,yaw,pitch,bend,phase,effort,frenzy}], foods: [[id,x,y]],
+    // scene: { time, dt, fish: [{sp,x,y,z,size,yaw,pitch,bend,phase,effort,frenzy,mat,jaw}], foods: [[id,x,y]],
     //          ripples: [{x,y,age}], bursts: [{kind,x,y}] that begin this frame,
+    //          tide: null | { st, label, lv, flow, act, sarashi },
     //          tank: null | { clarity, aeration, surge: seconds since the water change began },
-    //          rig: null | { st, lure, age, tx, ty, x, y, z, ten, bait, body: {x,y,len,yaw} | null } }
+    //          rig: null | { st, lure, age, tx, ty, x, y, z, ten, bait, hook, hside, hold, panic, jaw, fy, body: {x,y,len,yaw} | null } }
     draw(scene) {
       const gl = this.gl;
       if (this.lost || !this.tankTexture) return;
@@ -2878,7 +3331,7 @@
         ripples.set([r.x, r.y, 14 + r.age * 150 * power, k < 1 ? (1 - k) * (1 - k) * Math.min(1, r.age * 9) * (0.3 + 0.7 * power) : 0], i * 4);
       });
       const L = this.look;
-      this.is3D = !!(HABITATS[this.habitat].world3d && this.world3d?.ready);
+      this.is3D = ReefRenderer.world3D = !!(HABITATS[this.habitat].world3d && this.world3d?.ready);
       const cam3D = this.camOverride ? this.camOverride : [
         42.0 * Math.sin(t * 0.21) + 15.0 * Math.sin(t * 0.53 + 1.2) - 240.0 * this.gyro.x + 48.0 * this.pointer.x,
         22.0 * Math.cos(t * 0.17 + 0.6) + 8.0 * Math.sin(t * 0.47) - 180.0 * this.gyro.y + 30.0 * this.pointer.y,
@@ -2906,16 +3359,34 @@
       };
       if (this.is3D) {
         // Pure Full-3D Polygon World: shadow map + water dome + triplanar seabed + Snell's-window ceiling + TRELLIS 2 rocks + interactive kelp!
+        this.world3d.setSarashi?.(scene.tide?.sarashi || 0);
         this.world3d.beginFrame(scene, cam3D);
         this.shared.uLightVP = this.world3d.lightVP;
         gl.activeTexture(gl.TEXTURE7);
         gl.bindTexture(gl.TEXTURE_2D, this.world3d.shadowTex);
+        // Contact shadows lie on the ground, so they are laid down before anything stands on them.
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthMask(false);
+        this._particles(this._benthicFootprints(scene.fish));
+        gl.depthMask(true);
         // Save real hardware Z-buffer for unified fish/rock/kelp occlusion.
         this._fish(scene.fish);
         this.world3d.drawShafts(cam3D, t);
+        // Everything thin or translucent: tested against the solid world, never written into it.
         gl.enable(gl.DEPTH_TEST);
         gl.depthMask(false);
+        this._particles(this._sarashi(t, scene.tide));
+        this._particles(this._benthicSilt(t, scene.fish));
+        if (scene.rig) {
+          this._line(scene.rig, t);
+          this._particles(this._tackle(scene.rig, t));
+        }
+        this._suctionVortex(t, scene.rig, scene.fish);
         this._particles(this._ambient(t, scene.foods));
+        this._wake(t, scene.fish);
+        this._penguinWake(t, scene.fish);
+        this._mermaidWake(t, scene.fish);
+        this._bearWake(t, scene.fish);
         this._particles(this._stir(t, scene.rig, scene.bursts || []));
         gl.depthMask(true);
         gl.disable(gl.DEPTH_TEST);
@@ -2934,7 +3405,9 @@
 
       this._screenPass(this.programs.backdrop);
       if (!HABITATS[this.habitat].abyss && !HABITATS[this.habitat].afloat) this._particles(this._shadows(scene.fish));
+      this._particles(this._benthicFootprints(scene.fish));
       this._particles(this._current(t, false));
+      this._particles(this._sarashi(t, scene.tide));
       this._particles(this._shock(t, scene.bursts || []));
       const rig = scene.rig;
       if (rig) {
@@ -2946,11 +3419,14 @@
       } else {
         this._fish(scene.fish);
       }
+      this._particles(this._benthicSilt(t, scene.fish));
+      this._suctionVortex(t, rig, scene.fish);
       this._particles(this._current(t, true));
       this._particles(this._ambient(t, scene.foods));
       this._particles(this._curtain(t));
       if (HABITATS[this.habitat].abyss) this._wake(t, scene.fish);
       if (this.habitat === "cretaceous") this._chase(t, scene.fish);
+      this._penguinWake(t, scene.fish);
       this._mermaidWake(t, scene.fish);
       this._bearWake(t, scene.fish);
       this._particles(this._stir(t, rig, scene.bursts || []));
@@ -3057,7 +3533,7 @@
     _fish(fish) {
       const gl = this.gl, prog = this.programs.fish, u = prog.u;
       const list = fish.filter(f => {
-        return (this.models.get(f.sp)?.ready || this.sprites.get(f.sp)?.skin) && this._visible(f.x, f.y, ReefRenderer.drawnLength(f) * 0.95);
+        return (this.models.get(f.sp)?.ready || this.sprites.get(f.sp)?.skin) && this._visible(f.x, f.y, ReefRenderer.drawnLength(f) * 0.95 + (this.is3D ? 160 : 0));
       }).sort((a, b) => a.z - b.z || a.id - b.id);
 
       let bound = null;        // the sprite whose buffers are set; null while the sprite program is not in use
@@ -3125,15 +3601,55 @@
       gl.disable(gl.CULL_FACE);
     }
 
+    // Only the cock grows a hooked jaw. The server may say so in the name of the stage; otherwise every other fish is one.
+    static isMale(f) {
+      const name = f.name || "";
+      return /鼻曲|雄|オス/.test(name) || (!/雌|メス/.test(name) && f.id % 2 === 0);
+    }
+
+    // How a bottom dweller stands: height at which its sole lies on the ground, lie of the land under it, and how firmly
+    // it touches (0 afloat .. 1 planted). Worked out once per animal and frame; null for whatever swims or hangs on the line.
+    _footing(f) {
+      const how = BENTHIC[f.sp];
+      if (!how || f.held || f.id < 0) return null;
+      if (f.footing !== undefined) return f.footing;
+      const len = ReefRenderer.drawnLength(f), scale = depthScale(f.z), belly = this.models.get(f.sp)?.belly, sole = belly ? -belly[0] : 0.10;
+      const clampTo = (v, m) => Math.max(-m, Math.min(m, v)), cy = Math.cos(f.yaw), sy = Math.sin(f.yaw);
+      const here = this.is3D ? this.world3d.groundContactAt?.(f.x, f.z) : null;
+      let ground, pitch = 0, roll = 0;
+      if (here) {
+        ground = Number.isFinite(here.simY) ? here.simY : 820 + (here.metricY - 820) * scale;
+        // slopePitch: climb toward the right of the picture, slopeRoll: climb away from the lens; turned here into the animal's own axes.
+        const gx = -Math.tan(here.slopePitch || 0), gd = -Math.tan(here.slopeRoll || 0);
+        pitch = clampTo(Math.atan(-(gx * cy - gd * sy)), 0.62);
+        roll = clampTo(Math.atan(-gx * sy - gd * cy), 0.62);
+      } else {
+        // The ground of a photograph is only known as a height for each depth; across a monitor it is level.
+        ground = this._sandY(f.x, f.z);
+        const gx = clampTo((this._sandY(f.x + 40, f.z) - this._sandY(f.x - 40, f.z)) / 80, 0.25);
+        const rise = clampTo((this._sandY(f.x, f.z + 0.05) - this._sandY(f.x, f.z - 0.05)) / 900, 0.12);
+        pitch = clampTo(Math.atan(-(gx * cy)) + rise * sy * 0.5, 0.30);
+        roll = clampTo(Math.atan(-gx * sy) + rise * cy * 0.5, 0.30);
+      }
+      const rest = ground - sole * len, gap = rest - f.y, k = Math.min(1, Math.max(0, (gap - 40 * scale) / (80 * scale)));
+      let hold = 1 - k * k * (3 - 2 * k);
+      if (!here && gap < -60) hold = 0;                     // lies on a ledge of the photo that the ground table does not know
+      // A crawler clings to whatever it is on, also to a ledge far above the sand.
+      const contact = how === 2 ? Math.max(hold, 0.85) : hold;
+      const level = how === 2 && hold < 0.5;
+      return f.footing = { y: lerp(f.y, rest, hold), sole, ground: level ? f.y + sole * len : ground, pitch: level ? 0 : pitch, roll: level ? 0 : roll, contact };
+    }
+
     // Where an animal is, which way it faces and how it is swimming: the same for a photograph and a 3D body.
     _pose(u, f, spec) {
       const gl = this.gl;
       const bank = spec.mode === MODE.RAJIFORM ? 0.42 : spec.mode === MODE.CHELONIAN ? 0.30 : spec.mode === MODE.CETACEAN ? 0.34 : (spec.mode === MODE.BENTHIC || spec.mode === MODE.MEDUSA) ? 0.02 : spec.mode === MODE.QUADRUPED ? 0.16 : spec.bank || 0.10;
       const g = this.gyro, free = f.held || f.id < 0 ? 0 : 1;      // whatever is tied to the line stays with it
       const [px, py] = free ? this._parallax(f.z) : [0, 0];
-      gl.uniform3f(u.uPos, f.x + px, f.y + py, ReefRenderer.drawnLength(f));
+      const foot = this._footing(f), y = foot ? foot.y : f.y, contact = foot ? foot.contact : 0;
+      gl.uniform3f(u.uPos, f.x + px, y + py, ReefRenderer.drawnLength(f));
       if (this.is3D && u.uPos3D && window.KelpWorld3D) {
-        const [X3, Y3, D3] = window.KelpWorld3D.simToMetric(f.x, f.y, f.z);
+        const [X3, Y3, D3] = window.KelpWorld3D.simToMetric(f.x, y, f.z);
         gl.uniform3f(u.uPos3D, X3, Y3, D3);
         gl.uniform1f(u.uSize3D, ReefRenderer.drawnLength(f) * (D3 / window.KelpWorld3D.FOCAL));
       }
@@ -3143,13 +3659,23 @@
       gl.uniform1f(u.uFrenzy, f.frenzy || 0);
       gl.uniform1f(u.uLift, spec.lift || 0);
       gl.uniform1f(u.uYaw, f.yaw + g.x * free);
-      gl.uniform1f(u.uPitch, f.pitch);
-      gl.uniform1f(u.uRoll, f.bend * bank);
+      gl.uniform1f(u.uPitch, foot ? lerp(f.pitch, foot.pitch, contact) : f.pitch);
+      gl.uniform1f(u.uRoll, foot ? lerp(f.bend * bank, foot.roll, contact) : f.bend * bank);
+      if (u.uAge) {
+        const kind = MORPH[f.sp] || 0;
+        gl.uniform1f(u.uAge, f.mat ?? 0.5);
+        gl.uniform1f(u.uMorphKind, kind);
+        gl.uniform1f(u.uKype, kind === 4 && ReefRenderer.isMale(f) ? 1 : 0);
+        gl.uniform1f(u.uJaw, JAWED.has(spec.mode) ? Math.min(1, Math.max(0, f.jaw || 0)) : 0);
+      }
+      gl.uniform1f(u.uGroundContact, contact);
+      const belly = this.models.get(f.sp)?.belly;
+      if (belly) gl.uniform2f(u.uBelly, belly[0], belly[1]);
       const eye = Math.max(-0.16, Math.min(0.16, (f.y - 1000) / 4200));
       gl.uniform1f(u.uTilt, (spec.mode === MODE.RAJIFORM ? 0.40 : 0.10 + eye) + g.y * free);
       gl.uniform1f(u.uDepth, f.z);
       gl.uniform1f(u.uClear, f.id < 0 || f.held ? 1 : Math.max(f.clear || 0, spec.perch || 0));
-      const gap = this._sandY(f.x, f.z) - f.y;
+      const gap = (foot?.ground ?? this._sandY(f.x, f.z)) - y;
       gl.uniform1f(u.uGround, HABITATS[this.habitat].abyss ? 0 : Math.exp(-Math.max(0, gap) / 230));
     }
 
@@ -3237,6 +3763,8 @@
           if (spec.mode === MODE.MERMAID) gl.uniform1f(u.uFade, 1 - (f.puff || 0));      // she comes and goes softly
           if (spec.ball) gl.uniform2f(u.uPuff, f.puff || 0, spec.ball);
           if (spec.glint && !spec.ball) gl.uniform1f(u.uGloss, spec.gloss * (1 + spec.glint * (f.frenzy || 0) * (0.5 + 0.5 * Math.sin(this.time * 9 + f.id * 2.4))));
+          const agape = JAWED.has(spec.mode) && f.jaw > 0.04;      // one looks into the mouth: its lining has to be there
+          if (agape) gl.disable(gl.CULL_FACE);
           if (!this.is3D) gl.depthRange(1 - (slab + 1) / DEPTH_SLABS, 1 - slab / DEPTH_SLABS);
           if ((spec.mode === MODE.MERMAID && f.puff > 0) || spec.mode === MODE.MEDUSA) {      // translucent: only outermost skin may show
             gl.colorMask(false, false, false, false);
@@ -3245,6 +3773,7 @@
             gl.depthFunc(gl.LEQUAL);
           }
           gl.drawElements(gl.TRIANGLES, model.count, model.indexType, 0);
+          if (agape) gl.enable(gl.CULL_FACE);
           gl.depthFunc(gl.LESS);
         }
       }
@@ -3288,6 +3817,148 @@
         if (this._visible(f.x, sand, rx)) out.push(f.x + gap * 0.10, sand, rx, len * 0.115 * spread, 3, strength / spread, 0, f.z);
       }
       return out;
+    }
+
+    // Tight, dark patches right under whatever stands on the ground. Crawlers get one for every leg that carries them.
+    _benthicFootprints(fish) {
+      const out = [];
+      for (const f of fish) {
+        const foot = this._footing(f);
+        if (!foot || foot.contact < 0.12) continue;
+        const len = ReefRenderer.drawnLength(f), c = Math.cos(f.yaw), s = Math.sin(f.yaw), y = foot.y + foot.sole * len, z = Math.min(1.05, f.z + 0.012);
+        if (!this._visible(f.x, y, len + 160)) continue;
+        const flat = SPECIES[f.sp].mode === MODE.FLATFISH, a = foot.contact;
+        const rx = len * (0.13 + (flat ? 0.33 : 0.27) * Math.abs(c)), ry = Math.max(2, len * (flat ? 0.085 : 0.050));
+        out.push(f.x, y + ry * 0.12, rx, ry, 20, 0.62 * a, 0, z, f.x, y, rx * 0.62, ry * 0.55, 20, 0.50 * a, 0, z);
+        if (BENTHIC[f.sp] === 2 && f.sp !== "starfish") for (let i = 0; i < 6; i++) {
+          const u = 0.20 - 0.17 * (i % 3), side = i < 3 ? -1 : 1, w = 0.24 * side;
+          out.push(f.x + (u * c - w * s) * len, y + (u * s + w * c) * len * 0.12, len * 0.045, len * 0.016, 20, 0.60 * a, 0, z);
+        }
+      }
+      return out;
+    }
+
+    // Fine sediment leaps up where a bottom dweller lands or darts away, hangs, and settles again.
+    _benthicSilt(t, fish) {
+      const seen = this.treads;
+      for (const f of fish) {
+        const foot = this._footing(f);
+        if (!foot) continue;
+        const last = seen.get(f.id), dt = last ? t - last.t : 0;
+        if (!last || dt < 0 || dt > 0.5) { seen.set(f.id, { x: f.x, y: f.y, t, v: 0, contact: foot.contact, puff: -Infinity }); continue; }
+        if (dt < 0.03) continue;
+        const len = ReefRenderer.drawnLength(f), v = Math.hypot(f.x - last.x, f.y - last.y) / dt;
+        const landed = foot.contact > 0.6 && last.contact < 0.35, darted = foot.contact > 0.3 && v > Math.max(70, len * 0.9) && last.v < v * 0.45;
+        if ((landed || darted) && t - last.puff > 0.9 && len > 12) {
+          last.puff = t;
+          for (let i = 0; i < 12 && this.silt.length < 360; i++) {
+            const h = k => hash(f.id * 3.1 + i * 7.7 + k * 13.3 + Math.floor(t * 4) % 997);
+            this.silt.push({ x: f.x + (h(1) - 0.5) * len * 0.7, y: foot.y + foot.sole * len, z: f.z + 0.02 * (h(2) - 0.3), t0: t, r: len * (0.05 + 0.07 * h(3)), life: 1.5 + 1.7 * h(4),
+              vx: (h(5) - 0.5) * len * 0.8 - (darted ? Math.sign(f.x - last.x) * len * 0.35 : 0), up: len * (0.04 + 0.13 * h(6)), seed: h(7) * TAU });
+          }
+        }
+        Object.assign(last, { x: f.x, y: f.y, t, v, contact: foot.contact });
+      }
+      if (this.frame % 600 === 0) for (const [id, s] of seen) if (t - s.t > 5) seen.delete(id);
+      const out = [];
+      this.silt = this.silt.filter(s => t >= s.t0 && t - s.t0 < s.life);
+      for (const s of this.silt) {
+        const age = t - s.t0, k = age / s.life, ease = 1 - Math.exp(-age * 3), r = s.r * (0.6 + 2.6 * Math.sqrt(k));
+        const x = s.x + s.vx * ease * 0.5 + this.flow * 0.5 * age, y = s.y - s.up * Math.sin(Math.min(1, k * 1.4) * Math.PI * 0.5) - r * 0.15;
+        if (this._visible(x, y, r + 100)) out.push(x, y, r * 1.25, r * 0.80, 21, 0.46 * Math.min(1, age * 9) * (1 - k) ** 1.5, s.seed, Math.min(1.04, s.z));
+      }
+      return out;
+    }
+
+    // Sarashi: the white apron a swell leaves along a rock. Air is driven under in clots, hangs as milk and fizzes away.
+    _sarashi(t, tide) {
+      const level = Math.min(1, Math.max(0, tide?.sarashi || 0)), out = [];
+      if (level < 0.03 || (!this.is3D && !this.surf.length)) return out;
+      const SPAN = 4400, carry = (Number(tide.flow) || 0) * 24, beat = 0.72 + 0.28 * Math.sin(t * 0.74);      // the swell breathes
+      const top = (x, z) => {
+        const s = this.screens?.find(q => x >= q.x && x < q.x + q.w), edge = (s?.y ?? 0) - 24;
+        return this.is3D ? Math.max(edge, 820 - 1060 * depthScale(z)) : edge + (s?.h ?? 1000) * 0.10;
+      };
+      const spots = this.surf, place = (h, spread) => {
+        if (!this.is3D && h(1) < 0.75) { const s = spots[Math.floor(h(2) * spots.length)]; return [s.x + (h(3) - 0.5) * s.r * 3.4 * spread, s.y - s.r * 0.6]; }
+        const clump = Math.floor(h(2) * 7), x = mod((clump + 0.5) / 7 * SPAN + (h(3) + h(4) - 1) * 330 * spread + carry * t, SPAN);
+        return [x, null];
+      };
+      for (let i = 0, n = Math.round(20 * level) + 3; i < n; i++) {
+        const cycle = 5 + 4 * hash(i + 0.7), clock = t / cycle + hash(i + 5.1), lap = Math.floor(clock), k = clock - lap, h = q => hash(i * 2.7 + q * 11.9 + (lap % 997) * 0.61);
+        const z = 0.36 + 0.48 * h(5), [x, y0] = place(h, 1), r = (80 + 130 * h(6)) * (0.7 + 0.6 * k), y = (y0 ?? top(x, z)) + 30 + 150 * h(7) * (1 - Math.exp(-k * 3)) - 60 * k * k;
+        if (this._visible(x, y, r * 1.7)) out.push(x, y, r * 1.7, r * 0.72, 22, 0.40 * level * beat * Math.sin(Math.PI * k) ** 0.8, h(8) * TAU, z);
+      }
+      for (let i = 0, n = Math.round(760 * level); i < n; i++) {
+        const cycle = 2.2 + 3.0 * hash(i + 0.7), clock = t / cycle + hash(i + 5.1), lap = Math.floor(clock), k = clock - lap, h = q => hash(i * 1.37 + q * 9.3 + (lap % 997) * 0.77);
+        const z = 0.34 + 0.56 * h(5), [x0, y0] = place(h, 1.15), plunge = 1 - Math.exp(-k * 5.5), r = 1.0 + 3.4 * h(6) ** 2.6;
+        const x = x0 + 16 * Math.sin(t * 0.9 + i) * k + carry * cycle * k * 0.4, y = (y0 ?? top(x0, z)) + plunge * (40 + 330 * h(7) ** 1.7) * (0.5 + 0.5 * level) - k * k * (70 + r * 18);
+        if (this._visible(x, y, r + 60)) out.push(x, y, r, r * (r > 3 ? 0.86 : 1), r > 3.2 ? 1 : 7, (r > 3.2 ? 0.8 : 0.58) * beat * Math.min(1, k * 9) * (1 - k) ** 0.8, i, z);
+      }
+      return out;
+    }
+
+    // A mouth thrown open drags the water in with it: streaks converge on the gape, torn scales glint, spent water leaves by the gills.
+    _suctionVortex(t, rig, fish) {
+      const out = [];
+      let shown = 0;
+      for (const f of fish) {
+        const jaw = Math.min(1, f.jaw || 0);
+        if (jaw <= 0.25 || f.id < 0 || shown > 7) continue;
+        const len = ReefRenderer.drawnLength(f), [mx, my] = ReefRenderer.bodyPoint(f, 0.485, -0.028 - 0.03 * jaw), [bx, by] = ReefRenderer.bodyPoint(f, 0.20, -0.028);
+        const dx = mx - bx, dy = my - by, reach = Math.min(210, 26 + len * 0.38), power = (jaw - 0.25) / 0.75, z = Math.min(1.05, f.z + 0.015);
+        if (!this._visible(mx, my, reach + 160)) continue;
+        shown++;
+        const heading = Math.atan2(dy, dx), facing = Math.min(1, Math.hypot(dx, dy) / (0.28 * len));
+        for (let i = 0; i < 12; i++) {
+          const h = hash(i * 3.3 + f.id), k = fract(t * (2.1 + 0.9 * h) + h * 7), fan = ((i + 0.5) / 12 - 0.5) * (4.2 - 2.2 * facing) * (1 - 0.42 * k);
+          const a = heading + fan, r = reach * 0.72 * (1 - k) ** 1.35 + 0.02 * len, size = reach * (0.055 + 0.095 * Math.sin(Math.PI * k));
+          out.push(mx + Math.cos(a) * r, my + Math.sin(a) * r, size, size, 15, (0.06 + 0.11 * h) * power * Math.sin(Math.PI * k), mod(a + Math.PI + 0.35 * (1 - k) * Math.sign(fan), TAU), z);
+        }
+        const flakes = 3 + Math.round(3 * power);
+        for (let i = 0; i < flakes; i++) {
+          const h = q => hash(i * 5.9 + f.id * 1.7 + q * 3.1), k = fract(t * 0.8 + h(1)), a = heading + (h(2) - 0.5) * 3.4, r = reach * (0.10 + 0.62 * k);
+          out.push(mx + Math.cos(a) * r, my + Math.sin(a) * r + 14 * k * k, 3.4 + 3.2 * h(3), 3.4 + 3.2 * h(3), 14, power * Math.sin(Math.PI * k), (t * (5 + 3 * h(4)) + i) % TAU, z);
+        }
+        for (const side of [-1, 1]) {
+          const [gx, gy] = ReefRenderer.bodyPoint(f, 0.17, -0.02, 0.055 * side);
+          for (let i = 0; i < 9; i++) {
+            const h = q => hash(i * 4.1 + side * 2.3 + f.id + q * 6.7), k = fract(t * 1.7 + h(1)), back = len * 0.26 * k;
+            const r = (0.8 + 1.9 * h(2) ** 2) * depthScale(f.z);
+            out.push(gx - Math.cos(heading) * back + (h(3) - 0.5) * 9, gy - Math.sin(heading) * back + (h(4) - 0.5) * len * 0.05 - 12 * k, r, r, 7, 0.75 * power * (1 - k) * Math.min(1, k * 8), i, z);
+          }
+        }
+        // Crumbs of the bait go in with the water.
+        if (rig?.bait && rig.kid === f.id) for (let i = 0; i < 4; i++) {
+          const k = fract(t * 2.3 + i * 0.27), h = hash(i + 9.3);
+          out.push(lerp(rig.x, mx, k) + (h - 0.5) * 18 * (1 - k), lerp(rig.y, my, k) + (hash(i + 2.2) - 0.5) * 16 * (1 - k), 1.6, 1.6, 7, power * (1 - k), i, z);
+        }
+      }
+      this._particles(out);
+      return out;
+    }
+
+    // Air pressed out of the plumage: silver threads of the finest bubbles run off a penguin's wingtips and shoulders.
+    _penguinWake(t, fish) {
+      if (this.plumeClock === null || t < this.plumeClock || t - this.plumeClock > 1) return;
+      const LATTICE = 1 / 60, from = Math.floor(this.plumeClock / LATTICE) + 1, end = Math.floor(t / LATTICE);
+      const flock = Math.max(1, fish.filter(f => f.sp === "emperor_penguin").length);
+      let birds = 0;
+      for (const f of fish) {
+        if (f.sp !== "emperor_penguin" || birds >= 9) continue;
+        const len = ReefRenderer.drawnLength(f);
+        if (!this._visible(f.x, f.y, len + 200)) continue;
+        birds++;
+        const cy = Math.cos(f.yaw), back = -cy * (16 + 26 * Math.min(1.4, f.effort || 0));
+        for (let n = from; n <= end; n++) for (const side of [-1, 1]) {
+          const h = k => hash((n % 99991) * 1.93 + k * 12.7 + side * 3.1 + f.id * 0.77);
+          if (h(0) > (0.22 + 0.42 * Math.min(1.2, f.effort || 0)) * Math.min(1, 4 / flock) || this.plume.length >= 900) continue;      // leaves room for other bubbles
+          // The tip follows the same stroke as the flipper in the vertex shader.
+          const beat = (f.phase || 0) - 0.75, up = 0.08 + 0.17 * Math.sin(beat), tip = h(1) < 0.72;
+          const [x, y] = tip ? ReefRenderer.bodyPoint(f, 0.02 + 0.05 * h(2), up * 0.9, side * (0.20 + 0.03 * h(3))) : ReefRenderer.bodyPoint(f, 0.05 - 0.40 * h(2), 0.05 + 0.04 * h(3), side * 0.05);
+          this.plume.push({ x, y, seed: n % 997, t0: n * LATTICE, z: Math.min(1.05, f.z + 0.01), r: (0.55 + 1.15 * h(4) ** 2.2) * depthScale(f.z), life: 0.9 + 1.5 * h(5), down: 8 * (h(6) - 0.5), vx: back });
+        }
+      }
     }
 
     _ambient(t, foods) {
@@ -3540,8 +4211,8 @@
     // ---------------------------------------------------------------- fishing
     // Slack line bows with the current; past half tension it straightens and starts to sing.
     _line(rig, t) {
-      const gl = this.gl, prog = this.programs.line;
-      const N = 56, x0 = rig.tx, y0 = rig.ty - 6, x1 = rig.x, y1 = rig.y;
+      this.sinker = this.floats = null;
+      const N = 56, x0 = rig.tx, y0 = rig.ty - 6, [x1, y1] = rig.exit || [rig.x, rig.y];      // a swallowed hook: the line leaves by the mouth
       const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
       if (len < 4) return;
       const k = Math.min(1, Math.max(0, (rig.ten - 0.5) / 0.3)), slack = 1 - k * k * (3 - 2 * k);
@@ -3568,52 +4239,127 @@
         px.push(x0 + dx * s + off * dy / len);
         py.push(y0 + dy * s - off * dx / len * 0.6);
       }
+      // A float rides where the line passes through the film; when it is pulled under, that place goes down with it.
+      if (rig.lure === "fukase") {
+        const fy = Number.isFinite(rig.fy) && rig.fy > 0 ? rig.fy : rig.ty;
+        let i = 1;
+        while (i < N - 2 && py[i] < fy) i++;
+        const s = Math.min(1, Math.max(0, (fy - py[i - 1]) / (py[i] - py[i - 1] || 1)));
+        this.floats = [lerp(px[i - 1], px[i], s), fy];
+      }
       // About 1.9 physical pixels wide at any display scale.
       const fine = Math.max(0.95, 1.25 * this.view.w / this.canvas.width);
       const cord = dry ? 0.42 : 0.60;          // the rest is leader and tippet
-      const data = new Float32Array((N + 1) * 8);
-      let q = 0, run = 0;
-      for (let i = 0; i <= N; i++) {
-        const a = Math.max(0, i - 1), b = Math.min(N, i + 1);
-        const tx = px[b] - px[a], ty = py[b] - py[a], tl = Math.hypot(tx, ty) || 1;
-        if (i) run += Math.hypot(px[i] - px[i - 1], py[i] - py[i - 1]);
-        const half = !fly ? fine : fine * lerp(2.1, 0.72, Math.min(1, Math.max(0, (i / N - cord + 0.10) / 0.30)));
-        for (const side of [-1, 1]) {
-          data[q++] = px[i] - ty / tl * half * side;
-          data[q++] = py[i] + tx / tl * half * side;
-          data[q++] = side;
-          data[q++] = run;
-        }
-      }
-      this._use(prog);
-      gl.uniform1f(prog.u.uAlpha, broke ? Math.max(0, 1 - rig.age / 2.3) : 1);
-      gl.uniform1f(prog.u.uTaut, 1 - slack);
-      gl.uniform2f(prog.u.uFly, 1 / Math.max(1, run), fly ? cord : 0);
-      gl.uniform1f(prog.u.uShine, phase(t, 1.1 + 5 * (1 - slack)));
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-      this._attribute(prog.a.aPoint, 4, 0, 0);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, (N + 1) * 2);
-      this._release(prog);
-      // The sinker rides on the line 27 units above the hook, also where the line is slack and curls.
-      let e = N, left = 27;
+      const alpha = broke ? Math.max(0, 1 - rig.age / 2.3) : 1, load = 1 - slack;
+      this._ribbon(px, py, 0, N, t, { alpha, load, cord: fly ? cord : 0, z: this._before(rig), half: s => !fly ? fine : fine * lerp(2.1, 0.72, Math.min(1, Math.max(0, (s - cord + 0.10) / 0.30))) });
+      // The sinker rides on the line a fixed way above the hook, also where the line is slack and curls.
+      const above = LEADER[rig.lure] || LEADER.aoriika;
+      let e = N, left = above.length;
       while (e > 1) {
         const piece = Math.hypot(px[e] - px[e - 1], py[e] - py[e - 1]);
         if (piece >= left) break;
         left -= piece;
         e--;
       }
-      const share = left / (Math.hypot(px[e] - px[e - 1], py[e] - py[e - 1]) || 1);
+      const share = Math.min(1, left / (Math.hypot(px[e] - px[e - 1], py[e] - py[e - 1]) || 1));
       this.sinker = [lerp(px[e], px[e - 1], share), lerp(py[e], py[e - 1], share)];
+      if (above.tint) {      // wire or fluorocarbon between sinker and hook
+        const lx = [this.sinker[0], ...px.slice(e)], ly = [this.sinker[1], ...py.slice(e)];
+        this._ribbon(lx, ly, 0, lx.length - 1, t, { alpha, load, cord: 0, z: Math.min(1.05, this._before(rig) + 0.004), half: () => fine * above.width, tint: above.tint });
+      }
     }
 
+    // Draws the polyline from..to as a ribbon; half gives half its width at each share of the way.
+    _ribbon(px, py, from, to, t, { alpha, load, cord, z, half, tint }) {
+      const gl = this.gl, prog = this.programs.line, n = to - from + 1;
+      if (n < 2) return;
+      const data = new Float32Array(n * 8);
+      let q = 0, run = 0;
+      for (let i = from; i <= to; i++) {
+        const a = Math.max(from, i - 1), b = Math.min(to, i + 1), w = half((i - from) / (to - from));
+        const tx = px[b] - px[a], ty = py[b] - py[a], tl = Math.hypot(tx, ty) || 1;
+        if (i > from) run += Math.hypot(px[i] - px[i - 1], py[i] - py[i - 1]);
+        for (const side of [-1, 1]) {
+          data[q++] = px[i] - ty / tl * w * side;
+          data[q++] = py[i] + tx / tl * w * side;
+          data[q++] = side;
+          data[q++] = run;
+        }
+      }
+      this._use(prog);
+      gl.uniform1f(prog.u.uAlpha, alpha);
+      gl.uniform1f(prog.u.uTaut, load);
+      gl.uniform2f(prog.u.uFly, 1 / Math.max(1, run), cord);
+      gl.uniform1f(prog.u.uShine, phase(t, 1.1 + 5 * load));
+      gl.uniform1f(prog.u.uLineZ, z);
+      gl.uniform4fv(prog.u.uTint, tint || [0, 0, 0, 0]);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+      this._attribute(prog.a.aPoint, 4, 0, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, n * 2);
+      this._release(prog);
+    }
+
+    // Depth at which the line and its hook are drawn: in front of the flank they are fixed to, unless that flank is turned away.
+    _before(rig) {
+      if (!rig.body || rig.bait) return rig.z;
+      return Math.min(1.06, rig.z + (rig.away ? 0 : 0.012 + 0.00008 * rig.body.len));
+    }
+
+    // The hardware on the line. Squid, horse mackerel and flies are bodies of their own; everything else is drawn here.
     _tackle(rig, t) {
-      if (rig.lure === "dry_fly") return this._rings(rig, t);
-      if (rig.st === "BROKE_OFF" || rig.lure === "streamer_fly") return [];
-      const [sx, sy] = this.sinker || [rig.x, rig.y - 27];
+      const out = [], z = this._before(rig), near = Math.min(1.07, z + 0.012), g = depthScale(z) / 1.1, held = !rig.bait;
+      const wet = rig.st === "DROPPING" || rig.st === "DANGLING" || rig.st === "STRIKE" || (rig.bait && rig.st !== "BROKE_OFF" && rig.st !== "LANDED");
+      if (rig.lure === "dry_fly") out.push(...this._rings(rig, t));
+      if (rig.st === "BROKE_OFF" || (rig.st === "HOOK_OUT" && held)) return out;
+      const [sx, sy] = this.sinker || [rig.x, rig.y - 27], panic = rig.panic || 0;
       const glint = 0.45 + 0.55 * Math.max(0, Math.sin(t * 5.3)) ** 3;
-      const out = [sx, sy, 4.6, 6.4, 4, 1, 0, rig.z];
-      out.push(rig.x, rig.y - 1, 11, 11, 5, glint * (rig.bait ? 0.95 : 0.55), 0, rig.z);
+      // Along the line, away from the bait: the way a hook is pulled.
+      const pull = Math.atan2(sy - rig.y, sx - rig.x);
+
+      if (rig.lure === "aoriika") {
+        out.push(sx, sy, 4.6, 6.4, 4, 1, 0, z, rig.x, rig.y - 1, 11, 11, 5, glint * (held ? 0.55 : 0.95), 0, near);
+      } else if (rig.lure === "fukase") {
+        if (this.floats && rig.st !== "LANDED") {
+          const [fx, fy] = this.floats, tilt = 0.10 * Math.sin(t * 1.9) + 0.05 * Math.sin(t * 3.7), film = rig.film ?? rig.ty, sunk = Math.max(0, fy - film);
+          for (let n = Math.floor(t / 0.9); n * 0.9 > t - 2.4 && wet && sunk < 24; n--) {      // rings spread over the film each time it bobs
+            const k = (t - n * 0.9) / 2.4, r = 20 + 74 * k ** 0.7;
+            out.push(fx, film + 3, r, r * 0.25, 9, 0.62 * (1 - k) ** 1.3 * Math.min(1, k * 9), n, z);
+          }
+          out.push(fx, fy + 1.6 * Math.sin(t * 2.6), 19, 23, 16, 1, mod(tilt, TAU), near);
+        }
+        out.push(sx, sy, 3.3, 3.3, 4, 1, 0, z);
+        if (!held) {
+          const sway = 0.35 * Math.sin(t * 1.7) + 0.5 * panic * Math.sin(t * 23);
+          out.push(rig.x, rig.y + 4, 9 * g, 9 * g, 19, 0.95, mod(Math.PI / 2 + sway * 0.4, TAU), z, rig.x + 1, rig.y + 7, 15 * g, 15 * g, 6, 1, mod(0.9 + sway, TAU), near);
+        }
+      } else if (rig.lure === "live_aji") {
+        out.push(sx, sy, 7.5, 7.5, 24, 1, mod(pull, TAU), z);
+        if (!held) {
+          out.push(rig.x, rig.y - 2, 8 * g, 8 * g, 19, 0.9, mod(pull + Math.PI, TAU), near);
+          if (panic > 0.2) for (let i = 0; i < 4; i++) {      // its flank flashes with every beat of a tail that wants away
+            const beat = Math.max(0, Math.sin(t * (21 + 3 * i) + i * 2)) ** 6 * Math.min(1, (panic - 0.2) * 2.2);
+            if (beat > 0.05) out.push(rig.x - 8 + 22 * i * Math.cos(t * 3 + i), rig.y + (hash(i + 0.4) - 0.5) * 26, 9 + 9 * beat, 9 + 9 * beat, 5, beat, 0, near);
+          }
+        }
+      } else if (rig.lure === "metal_jig") {
+        // Jerked, it shoots up head first; let go, it falls flat and flutters like a dying fish.
+        const jerk = held ? 1 : Math.min(1, Math.max(0, ((rig.ten || 0) - 0.22) / 0.34)), flat = rig.x >= rig.tx ? 0.30 : Math.PI - 0.30;
+        const hang = held ? Math.PI / 2 + 0.30 * Math.sin(t * 4.3) : lerp(flat + 0.55 * Math.sin(t * 6.1), Math.PI / 2 + 0.28 * Math.sin(t * 9.0), jerk);
+        const r = 37 * g, spin = Math.floor(mod(t * (held ? 14 : 44 + 30 * jerk), 64));
+        out.push(rig.x + Math.cos(hang) * r * 0.92, rig.y + Math.sin(hang) * r * 0.92, r, r, 17, 1, mod(hang, TAU) + TAU * spin, near);
+        out.push(sx, sy, 6, 6, 24, 0.9, mod(pull, TAU), z);
+      } else if (rig.lure === "ishidai_rig") {
+        out.push(sx, sy + 9, 9, 13, 23, 1, 0, z);
+        if (!held) {
+          const r = 33 * g, roll = 0.16 * Math.sin(t * 1.1) + (rig.st === "DROPPING" ? t * 1.6 : 0) + 0.3 * panic * Math.sin(t * 17);
+          out.push(rig.x, rig.y + r * 0.30, r, r, 18, 1, mod(roll, TAU), near);
+        }
+      }
+      if (held && rig.body && rig.hook !== "swallow") {      // the hook, home in the jaw: its bend catches the light
+        const r = 8.5 * g;
+        out.push(rig.x, rig.y, r, r, 19, 0.95, mod(pull + Math.PI, TAU), near, rig.x, rig.y, 9, 9, 5, 0.55 * glint, 0, near);
+      }
       return out;
     }
 
@@ -3640,10 +4386,10 @@
         if (this.plume.length < 1200) this.plume.push({ x, y, seed, t0: o.t0 ?? t, r: o.r, life: o.life, down: o.down || 0, vx: o.vx || 0, scale: o.scale });
       };
       if (this.plumeClock === null || t < this.plumeClock || t - this.plumeClock > 1) this.plumeClock = t;
-      const rates = { DROPPING: 38, DANGLING: 7, STRIKE: 300, FIGHTING: 270, LANDED: 210, BROKE_OFF: 70 };
-      const flyRates = { DROPPING: 12, DANGLING: 0, STRIKE: 230, FIGHTING: 130, LANDED: 26, BROKE_OFF: 40 };
+      const rates = { DROPPING: 38, DANGLING: 7, STRIKE: 300, FIGHTING: 270, LANDED: 210, BROKE_OFF: 70, HOOK_OUT: 90 };
+      const flyRates = { DROPPING: 12, DANGLING: 0, STRIKE: 230, FIGHTING: 130, LANDED: 26, BROKE_OFF: 40, HOOK_OUT: 60 };
       if (rig && rig.lure !== "aoriika") Object.assign(rates, flyRates);
-      const rate = rig ? rates[rig.st] * (rig.st === "BROKE_OFF" ? Math.exp(-rig.age * 1.6) : 1) : 0;
+      const rate = rig ? (rates[rig.st] || 0) * (rig.st === "BROKE_OFF" || rig.st === "HOOK_OUT" ? Math.exp(-rig.age * 1.6) : 1) : 0;
       const LATTICE = 1 / 300;
       for (let n = Math.floor(this.plumeClock / LATTICE) + 1, end = Math.floor(t / LATTICE); n <= end; n++) {
         const h = k => hash((n % 99991) * 1.13 + k * 17.7);
@@ -3661,7 +4407,8 @@
       this.plumeClock = t;
       for (const b of bursts) {
         // A rise breaks the surface; a take in midwater only stirs it.
-        if (b.kind === "water_change") continue;
+        if (b.kind === "water_change" || b.kind === "feeding_show" || b.kind === "drag_run") continue;
+        if (b.kind === "predation" || b.kind === "hook_out") { this._breathe({ ...b, kind: "frenzy" }, born); continue; }
         if (b.kind === "gulp" || b.kind === "puff" || b.kind === "frenzy") { this._breathe(b, born); continue; }
         if (b.kind === "mosasaurus_strike" || b.kind === "mosasaurus_prey") { this._breach(b, born); continue; }
         const rise = b.kind === "fly_take" && !b.big, splash = b.kind === "splash" || rise;
@@ -3678,7 +4425,7 @@
         const age = Math.max(0, t - p.t0), ease = 1 - Math.exp(-age * 3.2);
         if (p.scale !== undefined) {           // a scale tumbles away and sinks
           const x = p.x + p.vx * ease * 0.6 + 7 * Math.sin(age * 4 + p.seed), y = p.y + p.down * ease * 0.6 + 22 * age;
-          if (this._visible(x, y, p.r)) out.push(x, y, p.r, p.r, 14, Math.min(1, (p.life - age) * 1.8), (age * (5 + p.seed % 5) + p.seed) % TAU, p.scale);
+          if (this._visible(x, y, p.r)) out.push(x, y, p.r, p.r, p.scale ? 14.4 : 14, Math.min(1, (p.life - age) * 1.8), (age * (5 + p.seed % 5) + p.seed) % TAU, p.z ?? 1.05);
           continue;
         }
         const rise = (46 + p.r * 17) * Math.max(0, age - 0.18 * (1 - Math.exp(-age * 5)));
