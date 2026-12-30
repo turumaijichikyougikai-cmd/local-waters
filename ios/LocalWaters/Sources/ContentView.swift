@@ -118,8 +118,24 @@ private struct TopBar: View {
     @ViewBuilder
     private var barContent: some View {
         HabitatPills()
-        HStack(spacing: 10) {
-            if !isLandscape { ConnectionPill { sheet = .connection }; Spacer(minLength: 0) }
+        HStack(spacing: 8) {
+            if !isLandscape { ConnectionPill { sheet = .connection } }
+            if !model.tideLabel.isEmpty, !model.habitat.isAquarium, model.habitat != .amazon {
+                Button { model.cycleTide() } label: {
+                    Text(model.tideLabel)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 11)
+                        .frame(minHeight: 36)
+                        .glass(Capsule(), interactive: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("潮汐 \(model.tideLabel)。タップで切替")
+            }
+            Spacer(minLength: 0)
+            IconButton(symbol: "sparkles", label: model.isMermaidOn ? "人魚姫を見送る" : "人魚姫を呼ぶ", isDimmed: !model.isMermaidOn) {
+                model.toggleMermaid()
+            }
             IconButton(symbol: model.isAudioOn ? "speaker.wave.2.fill" : "speaker.slash.fill", label: model.isAudioOn ? "音を消す" : "音を出す") {
                 model.isAudioOn.toggle()
             }
@@ -140,14 +156,19 @@ private struct HabitatPills: View {
                     ForEach(Habitat.allCases) { place in
                         let isOn = place == model.habitat
                         Button { model.choose(place) } label: {
-                            Text(place.title)
-                                .font(.subheadline.weight(isOn ? .bold : .medium))
-                                .foregroundStyle(isOn ? Color.black.opacity(0.85) : .white)
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: 36)
-                                .background(isOn ? Color.aqua : .clear, in: Capsule())
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
+                            HStack(spacing: 5) {
+                                if place.isAquarium {
+                                    Image(systemName: "building.columns.fill").font(.caption2)
+                                }
+                                Text(place.title)
+                                    .font(.subheadline.weight(isOn ? .bold : .medium))
+                            }
+                            .foregroundStyle(isOn ? Color.black.opacity(0.85) : .white)
+                            .padding(.horizontal, 13)
+                            .frame(minHeight: 36)
+                            .background(isOn ? Color.aqua : (place.isAquarium ? Color.white.opacity(0.10) : .clear), in: Capsule())
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(isOn ? .isSelected : [])

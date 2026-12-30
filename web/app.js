@@ -261,6 +261,11 @@
       type: "meta", habitat: meta.habitat, lighting: meta.lighting, screen: SCREEN,
       view: meta.screens[SCREEN],
       total: meta.total_catches ?? -1,         // -1: a server that does not know the game yet
+      lure: meta.lure || "",
+      lures: meta.lures || [],
+      mermaid: !!meta.mermaid,
+      tide: meta.tide?.label || "",
+      tideState: meta.tide?.st || "",
     });
     renderer?.setLighting(meta.lighting, first);
     renderer?.setTank(SCREEN, meta.habitat).catch(err => console.error(err));   // applyMeta runs again on reconnect

@@ -22,7 +22,7 @@ enum ScreenRole: String, CaseIterable, Identifiable {
 @MainActor
 final class AppModel: ObservableObject {
     enum Toast: Equatable {
-        case brokeOff, escaped, miss
+        case brokeOff, escaped, hookOut(HookSpotInfo?), miss
     }
 
     // MARK: What the views show
@@ -30,8 +30,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var isReady = false
     @Published private(set) var isOnline = false
     @Published private(set) var failure: String?
-    @Published private(set) var habitat = Habitat(rawValue: UserDefaults.standard.string(forKey: "habitat") ?? "") ?? .iso
+    @Published private(set) var habitat = Habitat(rawValue: UserDefaults.standard.string(forKey: "habitat") ?? "") ?? .churaumi
     @Published private(set) var lighting = "day"
+    @Published private(set) var activeLure = ""
+    @Published private(set) var availableLures: [LureOption] = []
+    @Published private(set) var tideLabel = ""
+    @Published private(set) var isMermaidOn = false
     @Published private(set) var game = GameState()
     @Published private(set) var isGameAvailable = true      // false: a Mac server that does not know the game yet
     @Published private(set) var isReeling = false
@@ -299,6 +303,34 @@ final class AppModel: ObservableObject {
         Task { await send(["action": "habitat", "habitat": next.rawValue]) }
     }
 
+    func selectLure(_ lure: LureOption) {
+        guard !game.phase.isBusy else { return }
+        haptics.select(isHapticsOn)
+        activeLure = lure.rawValue
+        Task { await send(["type": "set_lure", "lure": lure.rawValue]) }
+    }
+
+    func feedingShow() {
+        haptics.hit(.soft, 0.9, isHapticsOn)
+        Task { await send(["type": "feeding_show"]) }
+    }
+
+    func mosasaurusHunt() {
+        haptics.hit(.heavy, 1.0, isHapticsOn)
+        Task { await send(["type": "mosasaurus_hunt"]) }
+    }
+
+    func toggleMermaid() {
+        haptics.select(isHapticsOn)
+        isMermaidOn.toggle()
+        Task { await send(["type": "mermaid", "enabled": isMermaidOn]) }
+    }
+
+    func cycleTide() {
+        haptics.select(isHapticsOn)
+        Task { await send(["type": "cycle_tide"]) }
+    }
+
     func setLighting(_ value: String) {
         lighting = value
         Task { await send(["action": "lighting", "lighting": value]) }
@@ -387,6 +419,14 @@ final class AppModel: ObservableObject {
             if let raw = message["habitat"] as? String, let next = Habitat(rawValue: raw) { habitat = next }
             lighting = message["lighting"] as? String ?? lighting
             isGameAvailable = message.number("total", -1) >= 0
+            activeLure = message["lure"] as? String ?? ""
+            if let rawLures = message["lures"] as? [String] {
+                availableLures = rawLures.compactMap(LureOption.init(rawValue:))
+            } else {
+                availableLures = habitat.defaultLures
+            }
+            if let m = message["mermaid"] as? Bool { isMermaidOn = m }
+            if let t = message["tide"] as? String { tideLabel = t }
             if let v = message["view"] as? [String: Any] {
                 feedingSpot = CGPoint(x: v.number("x") + v.number("w") * 0.43, y: v.number("y") + v.number("h") * 0.17)
             }
@@ -402,7 +442,7 @@ final class AppModel: ObservableObject {
 
     private func tap(_ m: [String: Any]) {
         let world = CGPoint(x: m.number("wx"), y: m.number("wy"))
-        if habitat == .amazon, m["puffer"] as? Bool == true {
+        if m["puffer"] as? Bool == true {
             haptics.hit(.rigid, 0.7, isHapticsOn)
             Task { await send(["action": "puff", "x": world.x, "y": world.y]) }
         } else if !canFish {
@@ -436,6 +476,7 @@ final class AppModel: ObservableObject {
             Task { await refreshRecords() }
         case .brokeOff: haptics.notify(.error, isHapticsOn); show(.brokeOff)
         case .escaped: haptics.notify(.error, isHapticsOn); show(.escaped)
+        case .hookOut: haptics.notify(.error, isHapticsOn); show(.hookOut(next.hookSpot))
         case .miss: haptics.hit(.soft, 1, isHapticsOn); show(.miss)
         case .idle: followScreen()
         case .casting, .waiting: break
@@ -458,6 +499,10 @@ final class AppModel: ObservableObject {
         switch kind {
         case "splash", "fly_cast": haptics.hit(.soft, 0.9, isHapticsOn)
         case "struggle" where game.phase == .fighting: haptics.hit(.light, 0.6, isHapticsOn)
+        case "bait_panic": haptics.hit(.rigid, 0.5, isHapticsOn)
+        case "drag_run": haptics.hit(.heavy, 1.0, isHapticsOn)
+        case "hook_out": haptics.hit(.rigid, 0.9, isHapticsOn)
+        case "feeding_show": haptics.hit(.soft, 0.8, isHapticsOn)
         case "mosasaurus_strike": haptics.hit(.heavy, 1, isHapticsOn)
         default: break
         }

@@ -21,7 +21,7 @@ struct BottomControls: View {
                 case .bite: HooksetButton().frame(maxWidth: .infinity, alignment: isLandscape ? .trailing : .center)
                 case .fighting: FightPanel(isLandscape: isLandscape)
                 case .landed: EmptyView()
-                case .idle, .brokeOff, .escaped, .miss: if model.toast == nil { idle }
+                case .idle, .brokeOff, .escaped, .hookOut, .miss: if model.toast == nil { idle }
                 }
             }
         }
@@ -29,17 +29,51 @@ struct BottomControls: View {
         .animation(.easeOut(duration: 0.25), value: model.canFish)
     }
 
+    private var currentLureTitle: String {
+        if let opt = LureOption(rawValue: model.activeLure) { return opt.shortTitle }
+        return model.habitat.tackle
+    }
+
     private var idle: some View {
-        adaptive {
-            Text("水面の狙いたい場所をタップしてキャスト")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 38)
+        VStack(spacing: 8) {
+            if model.availableLures.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(model.availableLures) { lure in
+                            let isOn = lure.rawValue == model.activeLure
+                            Button { model.selectLure(lure) } label: {
+                                Text(lure.shortTitle)
+                                    .font(.caption.weight(isOn ? .bold : .medium))
+                                    .foregroundStyle(isOn ? Color.black.opacity(0.86) : .white)
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: 32)
+                                    .background(isOn ? Color.white.opacity(0.92) : .clear, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(4)
+                }
+                .clipShape(Capsule())
                 .glass(Capsule())
-                .allowsHitTesting(false)
-            Button { model.cast() } label: { Label("\(model.habitat.tackle)をキャスト", systemImage: "scope") }
-                .buttonStyle(GlassButtonStyle(tint: Color.aqua.opacity(0.85), foreground: .black.opacity(0.85)))
+            }
+            adaptive {
+                Text("水面の狙いたい場所をタップしてキャスト")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 38)
+                    .glass(Capsule())
+                    .allowsHitTesting(false)
+                HStack(spacing: 8) {
+                    if model.habitat == .cretaceous {
+                        Button { model.mosasaurusHunt() } label: { Label("急襲", systemImage: "bolt.fill") }
+                            .buttonStyle(GlassButtonStyle(tint: Color.gold.opacity(0.88), foreground: .black.opacity(0.85)))
+                    }
+                    Button { model.cast() } label: { Label("\(currentLureTitle)をキャスト", systemImage: "scope") }
+                        .buttonStyle(GlassButtonStyle(tint: Color.aqua.opacity(0.85), foreground: .black.opacity(0.85)))
+                }
+            }
         }
     }
 
@@ -67,6 +101,10 @@ struct BottomControls: View {
                 .glass(RoundedRectangle(cornerRadius: 22, style: .continuous))
         } else {
             HStack(spacing: 10) {
+                if model.habitat.isAquarium {
+                    Button { model.feedingShow() } label: { Label("給餌ショー", systemImage: "sparkles") }
+                        .buttonStyle(GlassButtonStyle(tint: Color.aqua.opacity(0.88), foreground: .black.opacity(0.88)))
+                }
                 Button { model.feed() } label: { Label(model.habitat == .amazon ? "餌やり" : "撒き餌", systemImage: "drop.fill") }
                     .buttonStyle(GlassButtonStyle())
                 if model.habitat == .amazon {
@@ -165,12 +203,29 @@ private struct FightGauges: View {
         return t < 0.55 ? .calm : t < 0.80 ? .gold : .alarm
     }
 
+    private func hookColor(_ spot: HookSpotInfo) -> Color {
+        switch spot.tone {
+        case .safe: .calm
+        case .caution: .gold
+        case .danger: .alarm
+        }
+    }
+
     var body: some View {
         let g = model.game
-        VStack(spacing: 11) {
-            HStack {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Text(g.name).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-                Spacer(minLength: 8)
+                if let spot = g.hookSpot {
+                    Text(spot.label)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.black.opacity(0.86))
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 22)
+                        .background(hookColor(spot), in: Capsule())
+                        .fixedSize()
+                }
+                Spacer(minLength: 4)
                 Text(g.isRunning ? "走ってる！緩めて！" : "いまだ、巻け！")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(g.isRunning ? .white : Color.calm)
@@ -181,6 +236,9 @@ private struct FightGauges: View {
             }
             .foregroundStyle(.white)
             Gauge(label: "テンション", value: g.tension, color: tensionColor, height: 16, limit: 0.80)
+            if g.hookSpot != nil {
+                Gauge(label: "ホールド", value: max(0, min(1, g.hold)), color: g.hold > 0.45 ? .calm : .alarm, height: 6)
+            }
             Gauge(label: "取り込み", value: g.progress, color: .aqua, height: 8)
         }
     }
@@ -335,6 +393,7 @@ private struct ToastBanner: View {
         switch toast {
         case .brokeOff: "ラインブレイク！"
         case .escaped: "バレてしまった…"
+        case .hookOut(let spot): spot.map { "ハリ外れ（\($0.label)）" } ?? "口切れ・ハリ外れ！"
         case .miss: "アワセ遅れ…"
         }
     }
@@ -342,6 +401,7 @@ private struct ToastBanner: View {
         switch toast {
         case .brokeOff: "走っている間は指を離してください"
         case .escaped: "糸が緩みきる前に巻いてください"
+        case .hookOut(let spot): spot?.advice ?? "強引な巻き上げとテンション抜けに注意"
         case .miss: "光ったらすぐにアワセ"
         }
     }

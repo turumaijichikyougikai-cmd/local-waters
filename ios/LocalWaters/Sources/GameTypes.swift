@@ -32,23 +32,23 @@ enum Habitat: String, CaseIterable, Identifiable {
         case .atlantis: "アトランティス"
         }
     }
-    /// SF Symbol shown beside the title.
+    /// SF Symbol shown beside the title (universal iOS 15.0+ symbols).
     var symbol: String {
         switch self {
-        case .genryu: "mountain.2.fill"
+        case .genryu: "triangle.lefthalf.filled"
         case .kushiro: "wind"
         case .mangrove: "tree.fill"
         case .amazon: "leaf.fill"
-        case .iso: "water.waves"
+        case .iso: "waveform.path"
         case .okiai: "triangle.fill"
-        case .kelp: "laurel.leading"
+        case .kelp: "leaf.arrow.triangle.circlepath"
         case .reef: "fish.fill"
-        case .ocean: "globe.asia.australia.fill"
+        case .ocean: "globe"
         case .night: "moon.stars.fill"
         case .arctic: "snowflake"
         case .antarctic: "thermometer.snowflake"
         case .trench: "flame.fill"
-        case .cretaceous: "fossil.shell.fill"
+        case .cretaceous: "sparkles"
         case .churaumi: "sun.max.fill"
         case .hakkeijima: "circle.hexagongrid.fill"
         case .kasai: "arrow.triangle.2.circlepath"
@@ -84,11 +84,11 @@ enum Habitat: String, CaseIterable, Identifiable {
     /// What can be caught here, in the order of the encyclopedia.
     var quarry: [Species] {
         switch self {
-        case .iso: [.init("kue", "クエ"), .init("hiramasa", "ヒラマサ"), .init("ishidai", "イシダイ"),
-                    .init("ishigakidai", "イシガキダイ"), .init("gure", "グレ（メジナ）"), .init("kasago", "カサゴ"),
-                    .init("suzuki", "スズキ"), .init("chinu", "チヌ（クロダイ）"), .init("hirame", "ヒラメ"),
-                    .init("karei", "カレイ"), .init("kisu", "キス"), .init("bera", "ベラ"), .init("bora", "ボラ"),
-                    .init("utsubo", "ウツボ"), .init("anago", "アナゴ"), .init("nekozame", "ネコザメ"),
+        case .iso: [.init("kue", "クエ"), .init("buri", "ブリ"), .init("kanpachi", "カンパチ"), .init("hiramasa", "ヒラマサ"),
+                    .init("ishidai", "イシダイ"), .init("ishigakidai", "イシガキダイ"), .init("gure", "グレ（メジナ）"),
+                    .init("aji", "マアジ"), .init("kasago", "カサゴ"), .init("suzuki", "スズキ"), .init("chinu", "チヌ（クロダイ）"),
+                    .init("hirame", "ヒラメ"), .init("karei", "カレイ"), .init("kisu", "キス"), .init("bera", "ベラ"),
+                    .init("bora", "ボラ"), .init("utsubo", "ウツボ"), .init("anago", "アナゴ"), .init("nekozame", "ネコザメ"),
                     .init("minokasago", "ミノカサゴ")]
         case .genryu: [.init("iwana", "イワナ"), .init("yamame", "ヤマメ"), .init("rainbow_trout", "ニジマス"),
                        .init("sakuramasu", "サクラマス"), .init("kawamasu", "カワマス"),
@@ -104,9 +104,9 @@ enum Habitat: String, CaseIterable, Identifiable {
         case .night: [.init("suzuki", "スズキ"), .init("hirame", "ヒラメ"), .init("anglerfish", "チョウチンアンコウ")]
         case .mangrove: [.init("barramundi", "アカメ（バラマンディ）"), .init("suzuki", "ヒラスズキ"),
                          .init("chinu", "ミナミクロダイ（チヌ）"), .init("bora", "ボラ"), .init("unagi", "オオウナギ")]
-        case .kelp: [.init("suzuki", "スズキ"), .init("sake", "シロザケ"), .init("benizake", "ベニザケ"),
-                     .init("sakuramasu", "サクラマス"), .init("kasago", "カサゴ"), .init("karei", "マコガレイ"),
-                     .init("nekozame", "ネコザメ")]
+        case .kelp: [.init("suzuki", "スズキ"), .init("buri", "ブリ"), .init("aji", "マアジ"), .init("sake", "シロザケ"),
+                     .init("benizake", "ベニザケ"), .init("sakuramasu", "サクラマス"), .init("kasago", "カサゴ"),
+                     .init("karei", "マコガレイ"), .init("nekozame", "ネコザメ")]
         case .okiai: [.init("bluefin_tuna", "クロマグロ"), .init("buri", "ブリ"), .init("kanpachi", "カンパチ"),
                       .init("hiramasa", "ヒラマサ"), .init("ishidai", "イシダイ"), .init("ishigakidai", "イシガキダイ"),
                       .init("gure", "グレ（メジナ）"), .init("aji", "マアジ")]
@@ -114,11 +114,92 @@ enum Habitat: String, CaseIterable, Identifiable {
         case .amazon, .ocean, .arctic, .antarctic, .churaumi, .hakkeijima, .kasai, .kaiyukan, .georgia, .atlantis: []
         }
     }
+    var defaultLures: [LureOption] {
+        switch self {
+        case .genryu: [.dryFly, .streamerFly]
+        case .kushiro: [.streamerFly, .dryFly]
+        case .mangrove: [.streamerFly, .fukase, .liveAji]
+        case .iso: [.aoriika, .fukase, .ishidaiRig, .liveAji, .metalJig]
+        case .okiai: [.liveAji, .metalJig, .fukase, .aoriika, .ishidaiRig]
+        case .kelp: [.metalJig, .liveAji, .fukase]
+        case .night: [.liveAji, .metalJig, .aoriika]
+        case .reef: [.fukase, .metalJig]
+        case .trench: [.metalJig, .aoriika]
+        default: []
+        }
+    }
     /// Every species once; those that live in two rivers count for both.
     static let allSpecies: Set<String> = Set(allCases.flatMap(\.quarry).map(\.key))
 }
 
 typealias HabitatOption = Habitat
+
+enum LureOption: String, CaseIterable, Identifiable {
+    case liveAji = "live_aji"
+    case fukase = "fukase"
+    case metalJig = "metal_jig"
+    case aoriika = "aoriika"
+    case ishidaiRig = "ishidai_rig"
+    case dryFly = "dry_fly"
+    case streamerFly = "streamer_fly"
+
+    var id: String { rawValue }
+    var shortTitle: String {
+        switch self {
+        case .liveAji: "活きアジ"
+        case .fukase: "フカセ"
+        case .metalJig: "ジグ"
+        case .aoriika: "活きイカ"
+        case .ishidaiRig: "石鯛ウニ"
+        case .dryFly: "ドライ"
+        case .streamerFly: "ストリーマー"
+        }
+    }
+    var title: String {
+        switch self {
+        case .liveAji: "活きアジ泳がせ"
+        case .fukase: "フカセ円錐ウキ"
+        case .metalJig: "ショアジギング"
+        case .aoriika: "活きイカ泳がせ"
+        case .ishidaiRig: "石鯛ウニ底物"
+        case .dryFly: "ドライ毛鉤"
+        case .streamerFly: "ストリーマー"
+        }
+    }
+}
+
+enum HookSpotInfo: String, Equatable {
+    case kannuki, upperJaw = "upper_jaw", swallow, lipTip = "lip_tip", lowerJaw = "lower_jaw", foulDorsal = "foul_dorsal", foulTail = "foul_tail"
+
+    enum Tone { case safe, caution, danger }
+
+    var label: String {
+        switch self {
+        case .kannuki: "カンヌキ貫通"
+        case .upperJaw: "上顎ガッチリ"
+        case .swallow: "丸呑み・歯切れ注意"
+        case .lipTip: "口先皮一枚"
+        case .lowerJaw: "下顎薄皮"
+        case .foulDorsal: "背スレ掛かり"
+        case .foulTail: "尾スレ掛かり"
+        }
+    }
+    var advice: String {
+        switch self {
+        case .kannuki, .upperJaw: "急なテンション抜けに注意してください"
+        case .swallow: "歯で糸が擦れやすい位置です"
+        case .lipTip, .lowerJaw: "薄皮掛かりです。強引な巻き上げに注意"
+        case .foulDorsal, .foulTail: "スレ掛かりです。引きが強くなります"
+        }
+    }
+    var tone: Tone {
+        switch self {
+        case .kannuki, .upperJaw: .safe
+        case .swallow: .caution
+        case .lipTip, .lowerJaw, .foulDorsal, .foulTail: .danger
+        }
+    }
+}
 
 struct Species: Identifiable, Hashable {
     let key: String
@@ -129,7 +210,7 @@ struct Species: Identifiable, Hashable {
 
 enum GamePhase: String {
     case idle = "IDLE", casting = "CASTING", waiting = "WAITING", bite = "BITE", fighting = "FIGHTING"
-    case landed = "LANDED", brokeOff = "BROKE_OFF", escaped = "ESCAPED", miss = "MISS"
+    case landed = "LANDED", brokeOff = "BROKE_OFF", escaped = "ESCAPED", hookOut = "HOOK_OUT", miss = "MISS"
 
     /// The line is out: the habitat and the orientation of the scene must not change under the player.
     var isBusy: Bool { [.casting, .waiting, .bite, .fighting, .landed].contains(self) }
@@ -139,7 +220,9 @@ enum GamePhase: String {
 struct GameState: Equatable {
     var phase = GamePhase.idle
     var species = "", name = ""
-    var tension = 0.0, progress = 0.0, drag = 0.55, bite = 0.0
+    var tension = 0.0, progress = 0.0, drag = 0.55, bite = 0.0, hold = 1.0
+    var hookSpot: HookSpotInfo?
+    var why = ""
     var isRunning = false
     var cm = 0.0, kg = 0.0, rank = "", isRecord = false
     static let biteWindow = 1.5
@@ -154,6 +237,9 @@ struct GameState: Equatable {
         progress = json.number("progress")
         drag = json.number("drag", 0.55)
         bite = json.number("bite")
+        hold = json.number("hold", 1.0)
+        if let h = json["hook"] as? String, !h.isEmpty { hookSpot = HookSpotInfo(rawValue: h) }
+        why = json["why"] as? String ?? ""
         isRunning = json.number("running") > 0
         cm = json.number("cm")
         kg = json.number("kg")

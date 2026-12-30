@@ -2,6 +2,18 @@
 
 All notable changes to **Local Waters** are documented here.
 
+## [v5.0.1] — iOS / iPadOS「地元水槽」v5.0.0 (Build 5) Full Feature Parity & Official Web Launch (2026-12-30)
+
+### Added & Changed
+- **Native iOS / iPadOS「地元水槽」v5.0.0 (Build 5) Full v5 Feature Parity (`ios/LocalWaters/`)**:
+  - Updated `MARKETING_VERSION` to `"5.0.0"` and `CURRENT_PROJECT_VERSION` to `"5"`.
+  - Replaced iOS 16+ SF Symbols with universal iOS 15.0+ safe symbols across `GameTypes.swift` and `LocalWatersPreviewApp.swift`.
+  - Added full 7-lure horizontal selector (`LureOption`), 7-spot anatomical hook physics badge (`HookSpotInfo`), `ホールド` stamina bar, `HOOK_OUT` toast & advice, primary `給餌ショー` button on all 6 aquariums, tappable `潮汐` cycle pill, `人魚` sparkle toggle, `急襲` action on `cretaceous`, universal puffer/harisenbon tap, and v5 haptics.
+  - Default habitat set to `churaumi` (`美ら海`).
+  - Verified on iOS Simulator (`iPhone 17 Pro`, `cv-review --mode ui`: `0` warnings) and signed Release deployed to iPhone / iPad devices.
+- **Web Bridge (`web/app.js`)**: Forwarded `lure`, `lures`, `mermaid`, `tide`, and `tideState` over `iosBridge` in `applyMeta()`.
+- **Official Website & Release Blog**: Published at `https://womnara.com/local-waters/` and `https://womnara.com/blog/2026-12-local-waters-v5/`.
+
 ## [v5.0.0] — World Aquariums, Polar 3D Seas & Master Angler Engine (2026-12-30)
 
 ### Major Additions
